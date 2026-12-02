@@ -96,7 +96,17 @@ class MainActivity : ComponentActivity() {
 @OptIn(UnstableApi::class)
 @Composable
 private fun GitzHome() {
-    var videoUri by remember { mutableStateOf<Uri?>(null) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val savedPreferences = remember {
+        context.getSharedPreferences("gitz_editor_state", android.content.Context.MODE_PRIVATE)
+    }
+    var videoUri by remember {
+        mutableStateOf(
+            savedPreferences.getString("last_video_uri", null)?.let { saved ->
+                runCatching { Uri.parse(saved) }.getOrNull()
+            }
+        )
+    }
     var format by remember { mutableStateOf("9:16") }
     var style by remember { mutableStateOf("Modern") }
     var exportMessage by remember { mutableStateOf<String?>(null) }
@@ -114,7 +124,6 @@ private fun GitzHome() {
     var previewClips by remember { mutableStateOf<List<Pair<Long, Long>>?>(null) }
     var previewBusy by remember { mutableStateOf(false) }
     var previewStatus by remember { mutableStateOf<String?>(null) }
-    val context = androidx.compose.ui.platform.LocalContext.current
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val transcriptLines = remember(captionWords) { buildCaptionLines(captionWords) }
 
@@ -211,6 +220,7 @@ private fun GitzHome() {
                 // Provider does not support persistable document permissions.
             }
             videoUri = uri
+            savedPreferences.edit().putString("last_video_uri", uri.toString()).apply()
             previewClips = null
             previewStatus = null
             captionWords = emptyList()
