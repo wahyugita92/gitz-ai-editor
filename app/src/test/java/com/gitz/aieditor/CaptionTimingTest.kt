@@ -179,4 +179,20 @@ class CaptionTimingTest {
         )
     }
 
+    @Test
+    fun autoZoomStartsAtOneAndEasesToMaximumScale() {
+        assertEquals(1f, AutoZoomEffect.scaleAt(0L), 0.0001f)
+        assertEquals(1.03f, AutoZoomEffect.scaleAt(AutoZoomEffect.DURATION_US / 2L), 0.0001f)
+        assertEquals(AutoZoomEffect.MAX_SCALE, AutoZoomEffect.scaleAt(AutoZoomEffect.DURATION_US), 0.0001f)
+        assertEquals(AutoZoomEffect.MAX_SCALE, AutoZoomEffect.scaleAt(AutoZoomEffect.DURATION_US * 2L), 0.0001f)
+    }
+
+    @Test
+    fun autoZoomNeverScalesBelowOneOrAboveMaximum() {
+        for (timeUs in listOf(-1_000_000L, 0L, 250_000L, 700_000L, 1_400_000L, 4_000_000L)) {
+            val scale = AutoZoomEffect.scaleAt(timeUs)
+            assert(scale >= 1f && scale <= AutoZoomEffect.MAX_SCALE)
+        }
+    }
+
 }
