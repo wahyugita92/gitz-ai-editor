@@ -121,6 +121,7 @@ private fun GitzHome() {
     var lastExportFile by remember { mutableStateOf<File?>(null) }
     var captionBusy by remember { mutableStateOf(false) }
     var captionStatus by remember { mutableStateOf<String?>(null) }
+    var captionSuccessMessage by remember { mutableStateOf<String?>(null) }
     var captionWords by remember { mutableStateOf<List<CaptionWord>>(emptyList()) }
     var captionProgress by remember { mutableStateOf(0) }
     var captionStyle by remember { mutableStateOf(CaptionStyleConfig()) }
@@ -168,10 +169,13 @@ private fun GitzHome() {
                     captionWords = words
                     captionBusy = false
                     captionStatus = if (words.isEmpty()) {
-                        "Tidak ditemukan ucapan yang bisa dijadikan caption."
+                        "Tidak ditemukan ucapan yang bisa dijadikan caption. Coba video dengan suara yang lebih jelas."
                     } else {
-                        "Berhasil membuat ${words.size} kata caption. Caption siap diatur dan disertakan saat Auto Edit."
+                        "Berhasil membuat Auto Caption · ${words.size} kata."
                     }
+                    captionSuccessMessage = if (words.isNotEmpty()) {
+                        "Berhasil membuat Auto Caption!\n\n${words.size} kata berhasil dikenali. Caption sekarang aktif di preview dan akan disertakan saat Auto Edit."
+                    } else null
                 }
             } catch (error: Throwable) {
                 mainHandler.post {
@@ -338,18 +342,20 @@ private fun GitzHome() {
         Button(
             onClick = { videoUri?.let { startCaption(it) } },
             enabled = videoUri != null && !captionBusy && !isExporting,
-            modifier = Modifier.fillMaxWidth().height(50.dp),
+            modifier = Modifier.fillMaxWidth().height(54.dp),
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFF164E63),
+                containerColor = Color(0xFF087E9B),
                 disabledContainerColor = Color(0xFF292D38)
             )
         ) {
-            Text(if (captionBusy) "MEMBUAT CAPTION..." else "AUTO CAPTION", fontWeight = FontWeight.Bold)
+            androidx.compose.material3.Icon(Icons.Outlined.AutoAwesome, contentDescription = null)
+            Spacer(Modifier.width(9.dp))
+            Text(if (captionBusy) "SEDANG MEMBUAT CAPTION..." else if (captionWords.isNotEmpty()) "BUAT ULANG AUTO CAPTION" else "BUAT AUTO CAPTION", fontWeight = FontWeight.ExtraBold, letterSpacing = 0.5.sp)
         }
         if (captionStatus != null) {
             Spacer(Modifier.height(7.dp))
-            Text(captionStatus!!, color = Muted, fontSize = 11.sp)
+            Text(captionStatus!!, color = if (captionStatus!!.startsWith("Berhasil")) Color(0xFF86EFAC) else Color(0xFFB8C4D8), fontSize = 12.sp, fontWeight = if (captionStatus!!.startsWith("Berhasil")) FontWeight.Bold else FontWeight.Medium)
             if (captionBusy && captionProgress > 0) {
                 androidx.compose.material3.LinearProgressIndicator(
                     progress = { captionProgress / 100f },
@@ -633,6 +639,20 @@ private fun GitzHome() {
         Spacer(Modifier.height(24.dp))
     }
 
+    if (captionSuccessMessage != null) {
+        AlertDialog(
+            onDismissRequest = { captionSuccessMessage = null },
+            title = { Text("Berhasil membuat Auto Caption", color = Color(0xFF86EFAC)) },
+            text = { Text(captionSuccessMessage!!) },
+            confirmButton = {
+                TextButton(onClick = { captionSuccessMessage = null }) { Text("Lihat caption") }
+            },
+            containerColor = Panel,
+            titleContentColor = Color.White,
+            textContentColor = Muted
+        )
+    }
+
     if (editingCaptionLineIndex != null) {
         AlertDialog(
             onDismissRequest = { editingCaptionLineIndex = null },
@@ -750,33 +770,12 @@ private fun VideoPreview(
     DisposableEffect(player) {
         onDispose { player.release() }
     }
-    DisposableEffect(player, previewClips, autoZoomEnabled, outputFormat) {
-        fun applyClipEffects(index: Int) {
-            val effects = mutableListOf<androidx.media3.common.Effect>()
-            val targetAspectRatio = when (outputFormat) {
-                "9:16" -> 9f / 16f
-                "16:9" -> 16f / 9f
-                else -> null
-            }
-            if (targetAspectRatio != null) {
-                effects.add(Presentation.createForAspectRatio(
-                    targetAspectRatio,
-                    Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
-                ))
-            }
-            val clip = previewClips?.getOrNull(index)
-            val shouldZoom = autoZoomEnabled && index % 2 == 1 &&
-                clip != null && clip.second - clip.first >= 1_200L
-            if (shouldZoom) effects.add(AutoZoomEffect.create())
-            player.setVideoEffects(effects)
-        }
-
+    DisposableEffect(player, previewClips, outputFormat) {
         val listener = object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 val index = player.currentMediaItemIndex.coerceAtLeast(0)
                 activeClipIndex = index
                 positionMs = 0L
-                applyClipEffects(index)
             }
 
             override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
@@ -787,7 +786,8 @@ private fun VideoPreview(
         }
         player.addListener(listener)
 
-        val mediaItems = previewClips?.map { (startMs, endMs) ->
+        val mediaItems = previewClips?.mapNotNull { (startMs, endMs) ->
+            if (startMs < 0L || endMs <= startMs) return@mapNotNull null
             val clipping = MediaItem.ClippingConfiguration.Builder()
                 .setStartPositionMs(startMs)
                 .setEndPositionMs(endMs)
@@ -796,14 +796,15 @@ private fun VideoPreview(
                 .setUri(uri)
                 .setClippingConfiguration(clipping)
                 .build()
-        } ?: listOf(MediaItem.fromUri(uri))
+        }?.takeIf { it.isNotEmpty() } ?: listOf(MediaItem.fromUri(uri))
 
-        // Rebuild the preview whenever the selected output format or edit preview changes.
+        // Rebuild the preview whenever the selected edit preview changes.
+        // Keep ExoPlayer preview on the device decoder path; GL video effects are reserved
+        // for export because they can leave a black surface on older Android devices.
         // Auto-play makes the first decoded frame visible instead of leaving a black idle surface.
         player.setMediaItems(mediaItems, /* resetPosition = */ true)
         activeClipIndex = 0
         positionMs = 0L
-        applyClipEffects(0)
         player.prepare()
         player.playWhenReady = true
 
