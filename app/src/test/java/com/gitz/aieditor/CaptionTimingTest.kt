@@ -132,4 +132,51 @@ class CaptionTimingTest {
         assertEquals(listOf(CaptionWord("second", 0L, 100L)), mapCaptionWordsToClip(source, 200L, 300L))
     }
 
+    @Test
+    fun manualCaptionEditPreservesExistingWordTimingWhenWordCountIsUnchanged() {
+        val source = listOf(
+            CaptionWord("helo", 100L, 180L),
+            CaptionWord("dunia", 190L, 280L)
+        )
+
+        assertEquals(
+            listOf(
+                CaptionWord("Halo", 100L, 180L),
+                CaptionWord("semua!", 190L, 280L)
+            ),
+            replaceCaptionLineText(source, 0, "Halo semua!")
+        )
+    }
+
+    @Test
+    fun manualCaptionEditRedistributesTimingWhenWordCountChanges() {
+        val source = listOf(
+            CaptionWord("Halo", 100L, 200L),
+            CaptionWord("dunia!", 200L, 400L)
+        )
+
+        assertEquals(
+            listOf(
+                CaptionWord("Hai", 100L, 200L),
+                CaptionWord("semuanya", 200L, 300L),
+                CaptionWord("!", 300L, 400L)
+            ),
+            replaceCaptionLineText(source, 0, "Hai semuanya !")
+        )
+    }
+
+    @Test
+    fun emptyManualCaptionEditRemovesSelectedLine() {
+        val source = listOf(
+            CaptionWord("hapus", 100L, 200L),
+            CaptionWord("ini", 210L, 300L),
+            CaptionWord("tetap", 400L, 500L)
+        )
+
+        assertEquals(
+            listOf(CaptionWord("tetap", 400L, 500L)),
+            replaceCaptionLineText(source, 0, "")
+        )
+    }
+
 }
