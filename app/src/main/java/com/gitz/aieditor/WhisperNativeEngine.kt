@@ -4,12 +4,21 @@ import java.io.Closeable
 
 /**
  * Thin JNI bridge to whisper.cpp.
- *
- * Create and use this engine on a worker thread (Dispatchers.IO), never on the
- * UI thread. Close it as soon as a transcription job finishes to release RAM.
- * Audio must be mono Float32 PCM at 16 kHz.
+ * Create and use this engine on a worker thread, never on the UI thread.
+ * Audio input must be mono Float32 PCM at 16 kHz.
  */
 class WhisperNativeEngine private constructor(private var handle: Long) : Closeable {
+
+    private external fun nativeInit(modelPath: String): Long
+    private external fun nativeFree(handle: Long)
+    private external fun nativeTranscribe(
+        handle: Long, audio: FloatArray, language: String, threads: Int
+    ): Int
+    private external fun nativeSegmentCount(handle: Long): Int
+    private external fun nativeTokenCount(handle: Long, segment: Int): Int
+    private external fun nativeTokenText(handle: Long, segment: Int, token: Int): String
+    private external fun nativeTokenStart(handle: Long, segment: Int, token: Int): Long
+    private external fun nativeTokenEnd(handle: Long, segment: Int, token: Int): Long
 
     fun transcribe(
         monoPcm16k: FloatArray,
@@ -54,20 +63,11 @@ class WhisperNativeEngine private constructor(private var handle: Long) : Closea
 
         fun open(modelPath: String): WhisperNativeEngine {
             require(modelPath.isNotBlank()) { "Lokasi model belum tersedia" }
-            val pointer = nativeInit(modelPath)
+            val engine = WhisperNativeEngine(0L)
+            val pointer = engine.nativeInit(modelPath)
             check(pointer != 0L) { "Model Whisper tidak bisa dibuka" }
-            return WhisperNativeEngine(pointer)
+            engine.handle = pointer
+            return engine
         }
-
-        @JvmStatic private external fun nativeInit(modelPath: String): Long
-        @JvmStatic private external fun nativeFree(handle: Long)
-        @JvmStatic private external fun nativeTranscribe(
-            handle: Long, audio: FloatArray, language: String, threads: Int
-        ): Int
-        @JvmStatic private external fun nativeSegmentCount(handle: Long): Int
-        @JvmStatic private external fun nativeTokenCount(handle: Long, segment: Int): Int
-        @JvmStatic private external fun nativeTokenText(handle: Long, segment: Int, token: Int): String
-        @JvmStatic private external fun nativeTokenStart(handle: Long, segment: Int, token: Int): Long
-        @JvmStatic private external fun nativeTokenEnd(handle: Long, segment: Int, token: Int): Long
     }
 }
