@@ -15,7 +15,7 @@ object WhisperTranscriptionPipeline {
         language: String = "id",
         threads: Int = 2,
         onChunkStarted: ((chunkNumber: Int) -> Unit)? = null,
-        onInferenceProgress: ((chunkNumber: Int, percent: Int) -> Unit)? = null
+        onChunkCompleted: ((chunkNumber: Int, wordsFound: Int) -> Unit)? = null
     ): List<CaptionWord> {
         require(threads in 1..2) { "Gunakan 1 atau 2 thread pada perangkat ringan" }
         check(WhisperModelStore.isModelReady(context)) {
@@ -32,14 +32,16 @@ object WhisperTranscriptionPipeline {
                 val offsetCentiseconds = startMs / 10L
                 val timedTokens = engine.transcribe(
                     samples, language, threads,
-                    onProgress = { percent -> onInferenceProgress?.invoke(currentChunk, percent) }
+                    onProgress = { /* Whisper reports coarse internal progress; do not present it as user progress. */ }
                 ).map { token ->
                     token.copy(
                         startCentiseconds = token.startCentiseconds + offsetCentiseconds,
                         endCentiseconds = token.endCentiseconds + offsetCentiseconds
                     )
                 }
-                words += assembleCaptionWords(timedTokens)
+                val chunkWords = assembleCaptionWords(timedTokens)
+                words += chunkWords
+                onChunkCompleted?.invoke(currentChunk, chunkWords.size)
             }
         }
         return words.sortedBy { it.startMs }
