@@ -162,8 +162,8 @@ private fun GitzHome() {
             try {
                 val words = WhisperTranscriptionPipeline.transcribeVideo(
                     context.applicationContext, source, language = "id", threads = 2
-                ) { completed ->
-                    mainHandler.post { captionStatus = "Memproses audio... bagian $completed selesai" }
+                ) { chunk ->
+                    mainHandler.post { captionStatus = "Mengenali ucapan... bagian $chunk (audio diproses bertahap)" }
                 }
                 mainHandler.post {
                     captionWords = words
