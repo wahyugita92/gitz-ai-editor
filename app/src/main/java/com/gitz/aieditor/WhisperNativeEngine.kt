@@ -9,10 +9,15 @@ import java.io.Closeable
  */
 class WhisperNativeEngine private constructor(private var handle: Long) : Closeable {
 
+    private fun interface NativeProgressCallback {
+        fun onProgress(percent: Int)
+    }
+
     private external fun nativeInit(modelPath: String): Long
     private external fun nativeFree(handle: Long)
     private external fun nativeTranscribe(
-        handle: Long, audio: FloatArray, language: String, threads: Int
+        handle: Long, audio: FloatArray, language: String, threads: Int,
+        progressCallback: NativeProgressCallback
     ): Int
     private external fun nativeSegmentCount(handle: Long): Int
     private external fun nativeTokenCount(handle: Long, segment: Int): Int
@@ -23,13 +28,15 @@ class WhisperNativeEngine private constructor(private var handle: Long) : Closea
     fun transcribe(
         monoPcm16k: FloatArray,
         language: String = "id",
-        threads: Int = 2
+        threads: Int = 2,
+        onProgress: ((percent: Int) -> Unit)? = null
     ): List<TimedTranscriptToken> {
         check(handle != 0L) { "Whisper engine sudah ditutup" }
         require(monoPcm16k.isNotEmpty()) { "Audio kosong" }
         require(threads in 1..2) { "Whisper dibatasi maksimal 2 thread di perangkat ringan" }
 
-        val status = nativeTranscribe(handle, monoPcm16k, language, threads)
+        val callback = NativeProgressCallback { percent -> onProgress?.invoke(percent) }
+        val status = nativeTranscribe(handle, monoPcm16k, language, threads, callback)
         check(status == 0) { "Transkripsi Whisper gagal (kode $status)" }
 
         val result = ArrayList<TimedTranscriptToken>()
