@@ -8,6 +8,23 @@
 #define LOG_TAG "GitzWhisper"
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
 
+struct JavaProgressCallback {
+    JNIEnv *env;
+    jobject callback;
+    jmethodID method;
+};
+
+static void whisper_progress(
+        whisper_context *, whisper_state *, int progress, void * user_data) {
+    auto *data = static_cast<JavaProgressCallback *>(user_data);
+    if (data == nullptr || data->env == nullptr || data->callback == nullptr || data->method == nullptr) return;
+    data->env->CallVoidMethod(data->callback, data->method, static_cast<jint>(progress));
+    if (data->env->ExceptionCheck()) {
+        data->env->ExceptionDescribe();
+        data->env->ExceptionClear();
+    }
+}
+
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_gitz_aieditor_WhisperNativeEngine_nativeInit(
         JNIEnv *env, jobject, jstring model_path) {
@@ -32,7 +49,7 @@ Java_com_gitz_aieditor_WhisperNativeEngine_nativeFree(
 extern "C" JNIEXPORT jint JNICALL
 Java_com_gitz_aieditor_WhisperNativeEngine_nativeTranscribe(
         JNIEnv *env, jobject, jlong handle, jfloatArray audio,
-        jstring language, jint requested_threads) {
+        jstring language, jint requested_threads, jobject progress_callback) {
     auto *ctx = reinterpret_cast<whisper_context *>(handle);
     if (ctx == nullptr || audio == nullptr) return -1;
 
@@ -55,16 +72,21 @@ Java_com_gitz_aieditor_WhisperNativeEngine_nativeTranscribe(
     params.no_context = true;
     params.single_segment = false;
     params.token_timestamps = true;
-
-    // Keep decoding bounded on entry-level phones: greedy best_of=1 avoids
-    // evaluating multiple candidate sequences for every audio chunk.
     params.greedy.best_of = 1;
-    // Do not repeat decoding with progressively higher temperatures on
-    // uncertain/noisy audio; one deterministic pass is more predictable.
     params.temperature = 0.0f;
     params.temperature_inc = 0.0f;
-    // Ten seconds of speech should fit comfortably; cap pathological output.
     params.max_tokens = 128;
+
+    JavaProgressCallback callbackData{env, progress_callback, nullptr};
+    if (progress_callback != nullptr) {
+        jclass callbackClass = env->GetObjectClass(progress_callback);
+        callbackData.method = env->GetMethodID(callbackClass, "onProgress", "(I)V");
+        if (callbackData.method != nullptr) {
+            params.progress_callback = whisper_progress;
+            params.progress_callback_user_data = &callbackData;
+        }
+        env->DeleteLocalRef(callbackClass);
+    }
 
     const int result = whisper_full(ctx, params, samples, sample_count);
     if (language_chars != nullptr) env->ReleaseStringUTFChars(language, language_chars);
