@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.transformer.EditedMediaItemSequence
@@ -636,24 +637,73 @@ private fun FormatOption(
     }
 }
 
+@OptIn(UnstableApi::class)
 @Composable
-private fun VideoPreview(uri: Uri, words: List<CaptionWord>, captionStyle: CaptionStyleConfig) {
+private fun VideoPreview(
+    uri: Uri,
+    words: List<CaptionWord>,
+    captionStyle: CaptionStyleConfig,
+    clips: List<Pair<Long, Long>>?,
+    autoZoomEnabled: Boolean
+) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val player = remember(uri) {
-        ExoPlayer.Builder(context).build().apply {
-            setMediaItem(MediaItem.fromUri(uri))
-            prepare()
-            playWhenReady = false
-        }
-    }
+    val player = remember(uri) { ExoPlayer.Builder(context).build() }
     var positionMs by remember(uri) { mutableStateOf(0L) }
-    val captionLines = remember(words) { buildCaptionLines(words) }
-    val activeLineIndex = activeCaptionLineIndex(captionLines, positionMs)
+    var activeClipIndex by remember(uri) { mutableStateOf(0) }
+    val previewClips = clips?.takeIf { it.isNotEmpty() }
 
     DisposableEffect(player) {
         onDispose { player.release() }
     }
-    DisposableEffect(player, words.isNotEmpty()) {
+    DisposableEffect(player, previewClips, autoZoomEnabled) {
+        fun applyClipZoom(index: Int) {
+            val clip = previewClips?.getOrNull(index)
+            val shouldZoom = autoZoomEnabled && index % 2 == 1 &&
+                clip != null && clip.second - clip.first >= 1_200L
+            player.setVideoEffects(if (shouldZoom) listOf(AutoZoomEffect.create()) else emptyList())
+        }
+
+        val listener = object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                val index = player.currentMediaItemIndex.coerceAtLeast(0)
+                activeClipIndex = index
+                positionMs = 0L
+                applyClipZoom(index)
+            }
+        }
+        player.addListener(listener)
+
+        val mediaItems = previewClips?.map { (startMs, endMs) ->
+            val clipping = MediaItem.ClippingConfiguration.Builder()
+                .setStartPositionMs(startMs)
+                .setEndPositionMs(endMs)
+                .build()
+            MediaItem.Builder()
+                .setUri(uri)
+                .setClippingConfiguration(clipping)
+                .build()
+        } ?: listOf(MediaItem.fromUri(uri))
+
+        player.setMediaItems(mediaItems)
+        activeClipIndex = 0
+        applyClipZoom(0)
+        player.prepare()
+        player.playWhenReady = false
+
+        onDispose {
+            player.removeListener(listener)
+            player.setVideoEffects(emptyList())
+        }
+    }
+
+    val displayWords = remember(words, previewClips, activeClipIndex) {
+        val clip = previewClips?.getOrNull(activeClipIndex)
+        if (clip != null) mapCaptionWordsToClip(words, clip.first, clip.second) else words
+    }
+    val captionLines = remember(displayWords) { buildCaptionLines(displayWords) }
+    val activeLineIndex = activeCaptionLineIndex(captionLines, positionMs)
+
+    DisposableEffect(player, displayWords.isNotEmpty()) {
         val handler = Handler(Looper.getMainLooper())
         val ticker = object : Runnable {
             override fun run() {
@@ -661,7 +711,7 @@ private fun VideoPreview(uri: Uri, words: List<CaptionWord>, captionStyle: Capti
                 handler.postDelayed(this, 120L)
             }
         }
-        if (words.isNotEmpty()) handler.post(ticker)
+        if (displayWords.isNotEmpty()) handler.post(ticker)
         onDispose { handler.removeCallbacks(ticker) }
     }
 
