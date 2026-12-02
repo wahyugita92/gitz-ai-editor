@@ -222,6 +222,9 @@ private fun GitzHome() {
                             val editedItems = SilenceAutoEditor.createEditedItems(source, analysis.clips)
                             val folder = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir
                             val output = File(folder, "Gitz_AutoEdit_" + System.currentTimeMillis() + ".mp4")
+                            // Generate a quiet, original whoosh at each join between kept clips.
+                            val soundEffectsFile = File(context.cacheDir, "gitz_sfx_" + System.currentTimeMillis() + ".wav")
+                            AutoSoundEffects.createWhooshTrack(soundEffectsFile, analysis.clips)
                             // Run every Transformer operation on one dedicated Looper.
                             // Media3 requires Transformer to be accessed from the same thread
                             // on which it was created.
@@ -231,13 +234,18 @@ private fun GitzHome() {
 
                             transformerHandler.post {
                                 try {
-                                    val sequence = EditedMediaItemSequence.Builder(editedItems).build()
-                                    val composition = Composition.Builder(listOf(sequence)).build()
+                                    val videoSequence = EditedMediaItemSequence.Builder(editedItems).build()
+                                    val soundItem = androidx.media3.transformer.EditedMediaItem.Builder(
+                                        MediaItem.fromUri(Uri.fromFile(soundEffectsFile))
+                                    ).build()
+                                    val soundSequence = EditedMediaItemSequence.withAudioFrom(listOf(soundItem))
+                                    // Media3 mixes overlapping audio-only sequences with the source audio.
+                                    val composition = Composition.Builder(listOf(videoSequence, soundSequence)).build()
                                     val transformer = Transformer.Builder(context)
                                         .addListener(object : Transformer.Listener {
                                             override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                                                 val removedSeconds = analysis.removedMs / 1000.0
-                                                val message = "AUTO EDIT selesai!\\n\\nDurasi awal: ${analysis.originalDurationMs / 1000.0} detik\\nBagian yang dipotong: ${"%.1f".format(java.util.Locale.US, removedSeconds)} detik\\nJumlah klip: ${analysis.clips.size}\\n\\nFile MP4 tersimpan di:\\n${output.absolutePath}\\n\\nTahap ini mendeteksi keheningan dari audio lalu menyambungkan kembali bagian yang berisi suara."
+                                                val message = "AUTO EDIT selesai!\\n\\nDurasi awal: ${analysis.originalDurationMs / 1000.0} detik\\nBagian yang dipotong: ${"%.1f".format(java.util.Locale.US, removedSeconds)} detik\\nJumlah klip: ${analysis.clips.size}\\nEfek whoosh: ${(analysis.clips.size - 1).coerceAtLeast(0)} titik sambungan\\n\\nFile MP4 tersimpan di:\\n${output.absolutePath}\\n\\nTahap ini memotong jeda hening dan menambahkan efek suara halus pada sambungan klip."
                                                 mainHandler.post {
                                                     isExporting = false
                                                     lastExportFile = output
