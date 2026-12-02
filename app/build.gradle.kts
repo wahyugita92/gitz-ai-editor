@@ -40,10 +40,10 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
 
-    implementation("androidx.media3:media3-exoplayer:1.5.1")
-    implementation("androidx.media3:media3-transformer:1.5.1")
-    implementation("androidx.media3:media3-effect:1.5.1")
-    implementation("androidx.media3:media3-ui:1.5.1")
+    implementation("androidx.media3:media3-exoplayer:1.6.0")
+    implementation("androidx.media3:media3-transformer:1.6.0")
+    implementation("androidx.media3:media3-effect:1.6.0")
+    implementation("androidx.media3:media3-ui:1.6.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
