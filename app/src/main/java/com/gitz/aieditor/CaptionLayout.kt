@@ -56,11 +56,13 @@ fun buildCaptionLines(
 }
 
 /**
- * Resolves which words should be shown for each supported animation mode.
+ * Resolves the active/emphasized word state for each animation mode.
  * The returned Boolean list is aligned with CaptionLine.words:
- * true means the word should use the active/highlight color.
+ * - WORD_HIGHLIGHT: only the active word is highlighted; all words remain visible.
+ * - WORD_REPLACE: only the active word is rendered by the caller.
+ * - WORD_ACCUMULATE: words up to and including the active word are emphasized.
  */
-fun captionWordVisibility(
+fun captionWordEmphasis(
     line: CaptionLine,
     positionMs: Long,
     mode: CaptionAnimationMode
