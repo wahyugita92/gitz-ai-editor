@@ -161,6 +161,7 @@ object SilenceAutoEditor {
     }
 
     fun createEditedItems(
+        context: Context,
         uri: Uri,
         clips: List<Pair<Long, Long>>,
         enhanceVoice: Boolean = false,
@@ -210,7 +211,7 @@ object SilenceAutoEditor {
                     }
                 }
                 if (clipCaptionWords.isNotEmpty()) {
-                    overlays.add(CaptionCanvasOverlay(clipCaptionWords, captionStyle))
+                    overlays.add(CaptionCanvasOverlay(clipCaptionWords, captionStyle, context.resources.getFont(captionStyle.font.androidFontRes())))
                 }
             }
             if (overlays.isNotEmpty()) videoEffects.add(OverlayEffect(overlays))
