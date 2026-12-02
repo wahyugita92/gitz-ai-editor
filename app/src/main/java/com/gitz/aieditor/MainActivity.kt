@@ -2,6 +2,8 @@ package com.gitz.aieditor
 
 import android.net.Uri
 import android.os.Bundle
+import android.os.Environment
+import java.io.File
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -54,6 +56,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.ExportException
+import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.Composition
+import androidx.media3.transformer.Transformer
 import androidx.media3.ui.PlayerView
 
 private val Background = Color(0xFF090B10)
@@ -83,7 +90,9 @@ private fun GitzHome() {
     var videoUri by remember { mutableStateOf<Uri?>(null) }
     var format by remember { mutableStateOf("9:16") }
     var style by remember { mutableStateOf("Modern") }
-    var showAutoEditInfo by remember { mutableStateOf(false) }
+    var exportMessage by remember { mutableStateOf<String?>(null) }
+    var isExporting by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     val videoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -194,33 +203,53 @@ private fun GitzHome() {
 
         Spacer(Modifier.height(22.dp))
         Button(
-            onClick = { showAutoEditInfo = true },
-            enabled = videoUri != null,
+            onClick = {
+                val source = videoUri
+                if (source != null && !isExporting) {
+                    isExporting = true
+                    exportMessage = null
+                    val folder = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir
+                    val output = File(folder, "Gitz_Edit_" + System.currentTimeMillis() + ".mp4")
+                    val item = EditedMediaItem.Builder(MediaItem.fromUri(source)).build()
+                    val transformer = Transformer.Builder(context)
+                        .addListener(object : Transformer.Listener {
+                            override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                                isExporting = false
+                                exportMessage = "Video berhasil diproses dan disimpan di:\n" + output.absolutePath + "\n\nTahap pertama ini mengekspor ulang video ke MP4. Pemotongan jeda, subtitle, zoom, dan visual otomatis akan ditambahkan berikutnya."
+                            }
+                            override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
+                                isExporting = false
+                                exportMessage = "Gagal memproses video: " + (exportException.message ?: "format video belum didukung")
+                            }
+                        }).build()
+                    try { transformer.start(item, output.absolutePath) }
+                    catch (e: Exception) { isExporting = false; exportMessage = "Tidak bisa memulai proses: " + e.message }
+                }
+            },
+            enabled = videoUri != null && !isExporting,
             modifier = Modifier.fillMaxWidth().height(56.dp),
             shape = RoundedCornerShape(16.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Accent, disabledContainerColor = Color(0xFF292D38))
         ) {
             androidx.compose.material3.Icon(Icons.Outlined.AutoAwesome, contentDescription = null)
             Spacer(Modifier.width(9.dp))
-            Text("AUTO EDIT", fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text(if (isExporting) "MEMPROSES VIDEO..." else "AUTO EDIT", fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
         }
         Spacer(Modifier.height(10.dp))
         Text(
-            "Pilih format dan style, lalu tekan AUTO EDIT.",
+            if (isExporting) "Sedang membuat file MP4. Jangan tutup aplikasi dulu." else "Tahap pertama: ekspor ulang video menjadi MP4.",
             modifier = Modifier.fillMaxWidth(), color = Color(0xFF9AA3B2),
             fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
         Spacer(Modifier.height(24.dp))
     }
 
-    if (showAutoEditInfo) {
+    if (exportMessage != null) {
         AlertDialog(
-            onDismissRequest = { showAutoEditInfo = false },
-            title = { Text("Mesin Auto Edit belum tersedia") },
-            text = { Text("Tombol dan pilihan format sekarang sudah dibuat interaktif. Proses AI seperti memotong jeda, membuat subtitle, zoom otomatis, motion graphic, dan B-roll masih perlu kita bangun di tahap berikutnya.") },
-            confirmButton = {
-                TextButton(onClick = { showAutoEditInfo = false }) { Text("Mengerti") }
-            },
+            onDismissRequest = { if (!isExporting) exportMessage = null },
+            title = { Text(if (exportMessage!!.startsWith("Video berhasil")) "Selesai diproses" else "Proses video") },
+            text = { Text(exportMessage!!) },
+            confirmButton = { TextButton(onClick = { exportMessage = null }) { Text("Mengerti") } },
             containerColor = Panel,
             titleContentColor = Color.White,
             textContentColor = Muted
