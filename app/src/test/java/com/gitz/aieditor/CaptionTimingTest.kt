@@ -1,0 +1,74 @@
+package com.gitz.aieditor
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class CaptionTimingTest {
+    @Test
+    fun activeWordUsesStartInclusiveAndEndExclusiveBounds() {
+        val words = listOf(
+            CaptionWord("Halo", 100L, 300L),
+            CaptionWord("dunia!", 300L, 550L)
+        )
+
+        assertEquals(0, activeCaptionWordIndex(words, 100L))
+        assertEquals(0, activeCaptionWordIndex(words, 299L))
+        assertEquals(1, activeCaptionWordIndex(words, 300L))
+        assertEquals(-1, activeCaptionWordIndex(words, 550L))
+        assertEquals(-1, activeCaptionWordIndex(words, -1L))
+    }
+
+    @Test
+    fun captionLinesSplitAtPunctuationAndWordLimit() {
+        val words = listOf(
+            CaptionWord("Halo,", 0L, 100L),
+            CaptionWord("semua.", 110L, 220L),
+            CaptionWord("Apa", 300L, 380L),
+            CaptionWord("kabar", 390L, 470L),
+            CaptionWord("hari", 480L, 540L),
+            CaptionWord("ini?", 550L, 640L)
+        )
+
+        val lines = buildCaptionLines(words, wordsPerLine = 3)
+
+        assertEquals(listOf("Halo,", "semua."), lines.take(2).map { it.text })
+        assertEquals("Apa kabar hari", lines[2].text)
+        assertEquals("ini?", lines[3].text)
+    }
+
+    @Test
+    fun highlightModeKeepsAllWordsVisibleAndHighlightsOnlyActiveWord() {
+        val line = CaptionLine(
+            words = listOf(
+                CaptionWord("Satu", 0L, 100L),
+                CaptionWord("dua", 100L, 200L),
+                CaptionWord("tiga", 200L, 300L)
+            ),
+            startMs = 0L,
+            endMs = 300L
+        )
+
+        assertEquals(
+            listOf(false, true, false),
+            captionWordEmphasis(line, 150L, CaptionAnimationMode.WORD_HIGHLIGHT)
+        )
+    }
+
+    @Test
+    fun accumulateModeEmphasizesWordsUpToCurrentWord() {
+        val line = CaptionLine(
+            words = listOf(
+                CaptionWord("Satu", 0L, 100L),
+                CaptionWord("dua", 100L, 200L),
+                CaptionWord("tiga", 200L, 300L)
+            ),
+            startMs = 0L,
+            endMs = 300L
+        )
+
+        assertEquals(
+            listOf(true, true, false),
+            captionWordEmphasis(line, 150L, CaptionAnimationMode.WORD_ACCUMULATE)
+        )
+    }
+}
