@@ -285,7 +285,7 @@ private fun GitzHome() {
         }
         Spacer(Modifier.height(10.dp))
         Text(
-            if (isExporting) "Menganalisis suara dan merender potongan video. Jangan tutup aplikasi." else "Auto Edit saat ini memotong jeda hening. Motion graphic akan dikembangkan bertahap.",
+            if (isExporting) "Menganalisis suara dan merender potongan video. Jangan tutup aplikasi." else "Auto Edit memotong jeda hening dan menambahkan animasi lower-third di awal video.",
             modifier = Modifier.fillMaxWidth(), color = Color(0xFF9AA3B2),
             fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
