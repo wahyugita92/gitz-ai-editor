@@ -69,7 +69,7 @@ fun CaptionPreviewOverlay(
                         color = wordColor,
                         fontSize = style.fontSizeSp.sp,
                         fontWeight = FontWeight.SemiBold,
-                        fontFamily = FontFamily.SansSerif
+                        fontFamily = style.font.composeFontFamily()
                     )
                 }
             }
