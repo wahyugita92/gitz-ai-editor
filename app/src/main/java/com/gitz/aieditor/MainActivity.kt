@@ -456,6 +456,9 @@ private fun VideoPreview(uri: Uri, words: List<CaptionWord>) {
     val activeLineIndex = activeCaptionLineIndex(captionLines, positionMs)
 
     DisposableEffect(player) {
+        onDispose { player.release() }
+    }
+    DisposableEffect(player, words.isNotEmpty()) {
         val handler = Handler(Looper.getMainLooper())
         val ticker = object : Runnable {
             override fun run() {
@@ -463,11 +466,8 @@ private fun VideoPreview(uri: Uri, words: List<CaptionWord>) {
                 handler.postDelayed(this, 120L)
             }
         }
-        handler.post(ticker)
-        onDispose {
-            handler.removeCallbacks(ticker)
-            player.release()
-        }
+        if (words.isNotEmpty()) handler.post(ticker)
+        onDispose { handler.removeCallbacks(ticker) }
     }
 
     Box(
