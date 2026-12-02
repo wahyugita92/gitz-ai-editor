@@ -99,7 +99,66 @@ private fun GitzHome() {
     var exportMessage by remember { mutableStateOf<String?>(null) }
     var isExporting by remember { mutableStateOf(false) }
     var lastExportFile by remember { mutableStateOf<File?>(null) }
+    var captionBusy by remember { mutableStateOf(false) }
+    var captionStatus by remember { mutableStateOf<String?>(null) }
+    var captionWords by remember { mutableStateOf<List<CaptionWord>>(emptyList()) }
+    var captionProgress by remember { mutableStateOf(0) }
     val context = androidx.compose.ui.platform.LocalContext.current
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+
+    fun runCaptionTranscription(source: Uri) {
+        captionStatus = "Memproses audio video..."
+        Thread {
+            try {
+                val words = WhisperTranscriptionPipeline.transcribeVideo(
+                    context.applicationContext, source, language = "id", threads = 2
+                ) { completed ->
+                    mainHandler.post { captionStatus = "Memproses audio... bagian $completed selesai" }
+                }
+                mainHandler.post {
+                    captionWords = words
+                    captionBusy = false
+                    captionStatus = if (words.isEmpty()) {
+                        "Tidak ditemukan ucapan yang bisa dijadikan caption."
+                    } else {
+                        "Berhasil membuat ${words.size} kata caption. Ini masih hasil transkrip; belum ditempel ke video."
+                    }
+                }
+            } catch (error: Throwable) {
+                mainHandler.post {
+                    captionBusy = false
+                    captionStatus = "Auto Caption gagal: " + (error.message ?: error.javaClass.simpleName)
+                }
+            }
+        }.start()
+    }
+
+    fun startCaption(source: Uri) {
+        if (captionBusy) return
+        captionBusy = true
+        captionProgress = 0
+        captionWords = emptyList()
+        captionStatus = "Memeriksa model Whisper..."
+        WhisperModelStore.download(
+            context.applicationContext,
+            onProgress = { downloaded, total ->
+                val percent = if (total > 0L) (downloaded * 100L / total).toInt() else 0
+                mainHandler.post {
+                    captionProgress = percent.coerceIn(0, 100)
+                    captionStatus = "Mengunduh model Whisper... $captionProgress%"
+                }
+            },
+            onComplete = { result ->
+                mainHandler.post {
+                    result.onSuccess { runCaptionTranscription(source) }
+                    result.onFailure { error ->
+                        captionBusy = false
+                        captionStatus = "Model Whisper gagal disiapkan: " + (error.message ?: error.javaClass.simpleName)
+                    }
+                }
+            }
+        )
+    }
 
     val videoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -171,6 +230,41 @@ private fun GitzHome() {
                 color = Muted, fontSize = 11.sp,
                 modifier = Modifier.clickable { videoPicker.launch(arrayOf("video/*")) }
             )
+        }
+
+        Spacer(Modifier.height(18.dp))
+        Button(
+            onClick = { videoUri?.let { startCaption(it) } },
+            enabled = videoUri != null && !captionBusy && !isExporting,
+            modifier = Modifier.fillMaxWidth().height(50.dp),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Color(0xFF164E63),
+                disabledContainerColor = Color(0xFF292D38)
+            )
+        ) {
+            Text(if (captionBusy) "MEMBUAT CAPTION..." else "AUTO CAPTION", fontWeight = FontWeight.Bold)
+        }
+        if (captionStatus != null) {
+            Spacer(Modifier.height(7.dp))
+            Text(captionStatus!!, color = Muted, fontSize = 11.sp)
+            if (captionBusy && captionProgress > 0) {
+                androidx.compose.material3.LinearProgressIndicator(
+                    progress = { captionProgress / 100f },
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                    color = Color(0xFF22D3EE)
+                )
+            }
+        }
+        if (captionWords.isNotEmpty()) {
+            Spacer(Modifier.height(9.dp))
+            Text("HASIL TRANSKRIP (${captionWords.size} kata)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF67E8F9))
+            buildCaptionLines(captionWords).take(8).forEach { line ->
+                Text(line.text, color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(top = 5.dp))
+            }
+            if (buildCaptionLines(captionWords).size > 8) {
+                Text("Dan seterusnya...", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+            }
         }
 
         Spacer(Modifier.height(20.dp))
