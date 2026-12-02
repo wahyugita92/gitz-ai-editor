@@ -325,15 +325,25 @@ private fun GitzHome() {
         Button(
             onClick = { videoUri?.let { prepareEditPreview(it) } },
             enabled = videoUri != null && !previewBusy && !captionBusy && !isExporting,
-            modifier = Modifier.fillMaxWidth().height(46.dp),
-            shape = RoundedCornerShape(13.dp),
+            modifier = Modifier.fillMaxWidth().height(58.dp),
+            shape = RoundedCornerShape(15.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFF263449),
-                disabledContainerColor = Color(0xFF292D38)
+                containerColor = Color(0xFF22D3EE),
+                contentColor = Color(0xFF071018),
+                disabledContainerColor = Color(0xFF292D38),
+                disabledContentColor = Color(0xFF8993A4)
             )
         ) {
-            Text(if (previewBusy) "MENYIAPKAN PREVIEW..." else "PREVIEW AUTO EDIT", fontWeight = FontWeight.Bold)
+            Text("▶", fontSize = 20.sp, fontWeight = FontWeight.Black)
+            Spacer(Modifier.width(10.dp))
+            Text(if (previewBusy) "MENYIAPKAN PREVIEW..." else "LIHAT PREVIEW AUTO EDIT", fontWeight = FontWeight.ExtraBold, letterSpacing = 0.3.sp)
         }
+        Text(
+            if (previewBusy) "Sedang menganalisis jeda video..." else "Cek hasil potongan dan susunan klip sebelum menekan AUTO EDIT.",
+            color = Color(0xFF9AA3B2), fontSize = 11.sp,
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
         if (previewStatus != null) {
             Text(previewStatus!!, color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
         }
@@ -567,7 +577,8 @@ private fun GitzHome() {
                             // Audio analysis runs in the background so the UI stays responsive.
                             val analysis = SilenceAutoEditor.analyze(context, source)
                             val editedItems = SilenceAutoEditor.createEditedItems(context, source, analysis.clips, enhanceVoice, format, style, captionWords, captionStyle, autoZoomEnabled, visualUri, visualDurationSeconds)
-                            val folder = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir
+                            val moviesFolder = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir
+                            val folder = File(moviesFolder, "Gitz AI Editor").apply { mkdirs() }
                             val output = File(folder, "Gitz_AutoEdit_" + System.currentTimeMillis() + ".mp4")
                             // Run every Transformer operation on one dedicated Looper.
                             // Media3 requires Transformer to be accessed from the same thread
@@ -705,18 +716,21 @@ private fun GitzHome() {
                     if (lastExportFile != null && exportMessage!!.startsWith("AUTO EDIT selesai")) {
                         TextButton(onClick = {
                             try {
-                                val fileUri = androidx.core.content.FileProvider.getUriForFile(
-                                    context, context.packageName + ".fileprovider", lastExportFile!!
+                                val outputFolder = lastExportFile!!.parentFile
+                                    ?: throw IllegalStateException("Folder hasil tidak ditemukan")
+                                val folderUri = androidx.core.content.FileProvider.getUriForFile(
+                                    context, context.packageName + ".fileprovider", outputFolder
                                 )
                                 val openIntent = Intent(Intent.ACTION_VIEW).apply {
-                                    setDataAndType(fileUri, "video/mp4")
+                                    setDataAndType(folderUri, "resource/folder")
                                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                 }
-                                context.startActivity(Intent.createChooser(openIntent, "Buka hasil Auto Edit"))
+                                context.startActivity(Intent.createChooser(openIntent, "Buka folder hasil Auto Edit"))
                             } catch (e: Exception) {
-                                exportMessage = "Tidak bisa membuka video: " + (e.message ?: "aplikasi pemutar video tidak ditemukan")
+                                exportMessage = "Tidak bisa membuka folder secara otomatis. Hasil tersimpan di:\n" +
+                                    (lastExportFile?.parentFile?.absolutePath ?: "folder Movies/Gitz AI Editor")
                             }
-                        }) { Text("Buka hasil export") }
+                        }) { Text("Buka folder hasil") }
                     }
                     TextButton(onClick = { exportMessage = null }) { Text("Mengerti") }
                 }
