@@ -7,6 +7,7 @@ plugins {
 android {
     namespace = "com.gitz.aieditor"
     compileSdk = 35
+    ndkVersion = "27.2.12479018"
 
     defaultConfig {
         applicationId = "com.gitz.aieditor"
@@ -14,7 +15,6 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
-        ndkVersion = "27.2.12479018"
 
         externalNativeBuild {
             cmake {
