@@ -100,6 +100,9 @@ private fun GitzHome() {
     val savedPreferences = remember {
         context.getSharedPreferences("gitz_editor_state", android.content.Context.MODE_PRIVATE)
     }
+    var visualUri by remember {
+        mutableStateOf(savedPreferences.getString("visual_uri", null)?.let { saved -> runCatching { Uri.parse(saved) }.getOrNull() })
+    }
     var videoUri by remember {
         mutableStateOf(
             savedPreferences.getString("last_video_uri", null)?.let { saved ->
@@ -200,6 +203,20 @@ private fun GitzHome() {
                 }
             }
         )
+    }
+
+    val visualPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: SecurityException) {
+            } catch (_: UnsupportedOperationException) {
+            }
+            visualUri = uri
+            savedPreferences.edit().putString("visual_uri", uri.toString()).apply()
+        }
     }
 
     val videoPicker = rememberLauncherForActivityResult(
@@ -488,6 +505,23 @@ private fun GitzHome() {
             FormatOption("Mati", "Tanpa zoom", !autoZoomEnabled, Modifier.weight(1f)) { autoZoomEnabled = false }
         }
 
+        Spacer(Modifier.height(18.dp))
+        Text("VISUAL PENDUKUNG", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Muted, letterSpacing = 1.sp)
+        Spacer(Modifier.height(8.dp))
+        Button(
+            onClick = { visualPicker.launch(arrayOf("image/*")) },
+            enabled = !isExporting,
+            modifier = Modifier.fillMaxWidth().height(44.dp),
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263449))
+        ) {
+            Text(if (visualUri == null) "PILIH GAMBAR B-ROLL" else "GANTI GAMBAR B-ROLL")
+        }
+        Text(
+            if (visualUri == null) "Opsional: pilih satu foto dari galeri. Foto akan menjadi cutaway 2 detik di awal hasil export." else "Gambar pendukung dipilih. Cutaway 2 detik akan masuk ke MP4.",
+            color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 5.dp)
+        )
+
         Spacer(Modifier.height(22.dp))
         Button(
             onClick = {
@@ -500,7 +534,7 @@ private fun GitzHome() {
                         try {
                             // Audio analysis runs in the background so the UI stays responsive.
                             val analysis = SilenceAutoEditor.analyze(context, source)
-                            val editedItems = SilenceAutoEditor.createEditedItems(context, source, analysis.clips, enhanceVoice, format, style, captionWords, captionStyle, autoZoomEnabled)
+                            val editedItems = SilenceAutoEditor.createEditedItems(context, source, analysis.clips, enhanceVoice, format, style, captionWords, captionStyle, autoZoomEnabled, visualUri)
                             val folder = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir
                             val output = File(folder, "Gitz_AutoEdit_" + System.currentTimeMillis() + ".mp4")
                             // Run every Transformer operation on one dedicated Looper.
