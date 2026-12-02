@@ -1,6 +1,7 @@
 package com.gitz.aieditor
 
 import android.net.Uri
+import android.content.Intent
 import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
@@ -97,6 +98,7 @@ private fun GitzHome() {
     var style by remember { mutableStateOf("Modern") }
     var exportMessage by remember { mutableStateOf<String?>(null) }
     var isExporting by remember { mutableStateOf(false) }
+    var lastExportFile by remember { mutableStateOf<File?>(null) }
     val context = androidx.compose.ui.platform.LocalContext.current
 
     val videoPicker = rememberLauncherForActivityResult(
@@ -238,6 +240,7 @@ private fun GitzHome() {
                                                 val message = "AUTO EDIT selesai!\\n\\nDurasi awal: ${analysis.originalDurationMs / 1000.0} detik\\nBagian yang dipotong: ${"%.1f".format(java.util.Locale.US, removedSeconds)} detik\\nJumlah klip: ${analysis.clips.size}\\n\\nFile MP4 tersimpan di:\\n${output.absolutePath}\\n\\nTahap ini mendeteksi keheningan dari audio lalu menyambungkan kembali bagian yang berisi suara."
                                                 mainHandler.post {
                                                     isExporting = false
+                                                    lastExportFile = output
                                                     exportMessage = message
                                                 }
                                                 transformerThread.quitSafely()
@@ -294,7 +297,27 @@ private fun GitzHome() {
             onDismissRequest = { if (!isExporting) exportMessage = null },
             title = { Text(if (exportMessage!!.startsWith("Video berhasil")) "Selesai diproses" else "Proses video") },
             text = { Text(exportMessage!!) },
-            confirmButton = { TextButton(onClick = { exportMessage = null }) { Text("Mengerti") } },
+            confirmButton = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (lastExportFile != null && exportMessage!!.startsWith("AUTO EDIT selesai")) {
+                        TextButton(onClick = {
+                            try {
+                                val fileUri = androidx.core.content.FileProvider.getUriForFile(
+                                    context, context.packageName + ".fileprovider", lastExportFile!!
+                                )
+                                val openIntent = Intent(Intent.ACTION_VIEW).apply {
+                                    setDataAndType(fileUri, "video/mp4")
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                context.startActivity(Intent.createChooser(openIntent, "Buka hasil Auto Edit"))
+                            } catch (e: Exception) {
+                                exportMessage = "Tidak bisa membuka video: " + (e.message ?: "aplikasi pemutar video tidak ditemukan")
+                            }
+                        }) { Text("Buka hasil export") }
+                    }
+                    TextButton(onClick = { exportMessage = null }) { Text("Mengerti") }
+                }
+            },
             containerColor = Panel,
             titleContentColor = Color.White,
             textContentColor = Muted
