@@ -214,34 +214,41 @@ private fun GitzHome() {
                     exportMessage = null
                     Thread {
                         try {
+                            // Audio analysis runs in the background so the UI stays responsive.
                             val analysis = SilenceAutoEditor.analyze(context, source)
                             val editedItems = SilenceAutoEditor.createEditedItems(source, analysis.clips)
-                            val sequence = EditedMediaItemSequence.Builder(editedItems).build()
-                            val composition = Composition.Builder(listOf(sequence)).build()
                             val folder = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir
                             val output = File(folder, "Gitz_AutoEdit_" + System.currentTimeMillis() + ".mp4")
                             val mainHandler = Handler(Looper.getMainLooper())
-                            val transformer = Transformer.Builder(context)
-                                .addListener(object : Transformer.Listener {
-                                    override fun onCompleted(composition: Composition, exportResult: ExportResult) {
-                                        mainHandler.post {
-                                            isExporting = false
-                                            val removedSeconds = analysis.removedMs / 1000.0
-                                            exportMessage = "AUTO EDIT selesai!\n\nDurasi awal: ${analysis.originalDurationMs / 1000.0} detik\nBagian yang dipotong: ${"%.1f".format(java.util.Locale.US, removedSeconds)} detik\nJumlah klip: ${analysis.clips.size}\n\nFile MP4 tersimpan di:\n${output.absolutePath}\n\nTahap ini mendeteksi keheningan dari audio lalu menyambungkan kembali bagian yang berisi suara."
-                                        }
-                                    }
-                                    override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
-                                        mainHandler.post {
-                                            isExporting = false
-                                            exportMessage = "Gagal merender hasil Auto Edit: " + (exportException.message ?: "format video belum didukung")
-                                        }
-                                    }
-                                }).build()
-                            transformer.start(composition, output.absolutePath)
+
+                            // Media3 Transformer must be created and accessed on one consistent thread.
+                            // Create and start it on the main thread.
+                            mainHandler.post {
+                                try {
+                                    val sequence = EditedMediaItemSequence.Builder(editedItems).build()
+                                    val composition = Composition.Builder(listOf(sequence)).build()
+                                    val transformer = Transformer.Builder(context)
+                                        .addListener(object : Transformer.Listener {
+                                            override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                                                isExporting = false
+                                                val removedSeconds = analysis.removedMs / 1000.0
+                                                exportMessage = "AUTO EDIT selesai!\\n\\nDurasi awal: ${analysis.originalDurationMs / 1000.0} detik\\nBagian yang dipotong: ${"%.1f".format(java.util.Locale.US, removedSeconds)} detik\\nJumlah klip: ${analysis.clips.size}\\n\\nFile MP4 tersimpan di:\\n${output.absolutePath}\\n\\nTahap ini mendeteksi keheningan dari audio lalu menyambungkan kembali bagian yang berisi suara."
+                                            }
+                                            override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
+                                                isExporting = false
+                                                exportMessage = "Gagal merender hasil Auto Edit: " + (exportException.message ?: "format video belum didukung")
+                                            }
+                                        }).build()
+                                    transformer.start(composition, output.absolutePath)
+                                } catch (e: Exception) {
+                                    isExporting = false
+                                    exportMessage = "Gagal memulai Transformer: " + (e.message ?: e.javaClass.simpleName)
+                                }
+                            }
                         } catch (e: Exception) {
                             Handler(Looper.getMainLooper()).post {
                                 isExporting = false
-                                exportMessage = "Auto Edit gagal: " + (e.message ?: "audio video tidak dapat dianalisis")
+                                exportMessage = "Auto Edit gagal saat analisis: " + (e.message ?: e.javaClass.simpleName)
                             }
                         }
                     }.start()
