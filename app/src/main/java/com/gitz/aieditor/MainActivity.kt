@@ -222,7 +222,7 @@ private fun GitzHome() {
                 }
             }
         } else {
-            VideoPreview(uri = videoUri!!)
+            VideoPreview(uri = videoUri!!, words = captionWords)
             Spacer(Modifier.height(8.dp))
             Text("Video berhasil dipilih", color = Color(0xFF86EFAC), fontSize = 12.sp, fontWeight = FontWeight.Medium)
             Text(
@@ -442,7 +442,7 @@ private fun FormatOption(
 }
 
 @Composable
-private fun VideoPreview(uri: Uri) {
+private fun VideoPreview(uri: Uri, words: List<CaptionWord>) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val player = remember(uri) {
         ExoPlayer.Builder(context).build().apply {
@@ -451,10 +451,39 @@ private fun VideoPreview(uri: Uri) {
             playWhenReady = false
         }
     }
-    DisposableEffect(player) { onDispose { player.release() } }
-    AndroidView(
-        factory = { viewContext -> PlayerView(viewContext).apply { this.player = player; useController = true } },
-        update = { it.player = player },
-        modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(18.dp))
-    )
+    var positionMs by remember(uri) { mutableStateOf(0L) }
+    val captionLines = remember(words) { buildCaptionLines(words) }
+    val activeLineIndex = activeCaptionLineIndex(captionLines, positionMs)
+
+    DisposableEffect(player) {
+        val handler = Handler(Looper.getMainLooper())
+        val ticker = object : Runnable {
+            override fun run() {
+                positionMs = player.currentPosition.coerceAtLeast(0L)
+                handler.postDelayed(this, 120L)
+            }
+        }
+        handler.post(ticker)
+        onDispose {
+            handler.removeCallbacks(ticker)
+            player.release()
+        }
+    }
+
+    Box(
+        modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+            .clip(RoundedCornerShape(18.dp))
+    ) {
+        AndroidView(
+            factory = { viewContext -> PlayerView(viewContext).apply { this.player = player; useController = true } },
+            update = { it.player = player },
+            modifier = Modifier.fillMaxSize()
+        )
+        CaptionPreviewOverlay(
+            line = captionLines.getOrNull(activeLineIndex),
+            positionMs = positionMs,
+            style = CaptionStyleConfig(),
+            modifier = Modifier.fillMaxSize()
+        )
+    }
 }
