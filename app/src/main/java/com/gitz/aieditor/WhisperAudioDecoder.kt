@@ -107,7 +107,7 @@ object WhisperAudioDecoder {
                         } else AudioFormat.ENCODING_PCM_16BIT
                     }
                     outputIndex >= 0 -> {
-                        val pending = ArrayList<FloatArray>(1)
+                        val pending = ArrayList<Pair<FloatArray, Long>>(1)
                         val outputBuffer = codec.getOutputBuffer(outputIndex)
                         if (outputBuffer != null && info.size > 0) {
                             val buffer = outputBuffer.duplicate().order(ByteOrder.LITTLE_ENDIAN)
@@ -134,7 +134,8 @@ object WhisperAudioDecoder {
                                 mono /= max(1, channels)
                                 if (sourceFrameIndex.toDouble() >= nextOutputSourceFrame) {
                                     if (chunkCount == chunkCapacity) {
-                                        pending += chunk.copyOf(chunkCount)
+                                        val readyStartMs = totalOutputSamples * 1000L / TARGET_RATE
+                                        pending += chunk.copyOf(chunkCount) to readyStartMs
                                         totalOutputSamples += chunkCount
                                         chunkCount = 0
                                     }
@@ -146,10 +147,7 @@ object WhisperAudioDecoder {
                         }
                         codec.releaseOutputBuffer(outputIndex, false)
                         // Run potentially expensive transcription only after releasing codec buffers.
-                        for (ready in pending) {
-                            val startMs = totalOutputSamples * 1000L / TARGET_RATE
-                            onChunk(ready, startMs)
-                        }
+                        for ((ready, startMs) in pending) onChunk(ready, startMs)
                         if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {
                             outputDone = true
                             emitChunk(finalChunk = true)
