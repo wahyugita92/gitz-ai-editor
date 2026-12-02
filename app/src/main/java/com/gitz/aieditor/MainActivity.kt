@@ -838,8 +838,6 @@ private fun VideoPreview(
                 PlayerView(viewContext).apply {
                     this.player = player
                     useController = true
-                    // TextureView composes reliably inside clipped Compose layouts on older Android.
-                    setUseTextureView(true)
                     resizeMode = if (outputFormat == "Original") {
                         androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
                     } else {
