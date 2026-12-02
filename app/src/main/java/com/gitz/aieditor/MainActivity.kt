@@ -39,6 +39,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -104,6 +105,7 @@ private fun GitzHome() {
     var captionWords by remember { mutableStateOf<List<CaptionWord>>(emptyList()) }
     var captionProgress by remember { mutableStateOf(0) }
     var captionStyle by remember { mutableStateOf(CaptionStyleConfig()) }
+    var customCaptionColorHex by remember { mutableStateOf("FFD54F") }
     val context = androidx.compose.ui.platform.LocalContext.current
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
@@ -321,6 +323,21 @@ private fun GitzHome() {
                     }
                 }
             }
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(
+                value = customCaptionColorHex,
+                onValueChange = { input ->
+                    val hex = input.filter { it.isDigit() || it.lowercaseChar() in 'a'..'f' }.take(8).uppercase()
+                    customCaptionColorHex = hex
+                    if (hex.length == 6 || hex.length == 8) {
+                        val argb = if (hex.length == 6) ("FF" + hex).toLong(16) else hex.toLong(16)
+                        captionStyle = captionStyle.copy(activeWordColor = argb)
+                    }
+                },
+                label = { Text("Warna custom HEX (6 atau 8 digit)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
             Spacer(Modifier.height(12.dp))
             Text("Posisi caption", fontSize = 12.sp, color = Color.White)
             Spacer(Modifier.height(6.dp))
