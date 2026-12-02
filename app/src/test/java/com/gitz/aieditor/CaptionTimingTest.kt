@@ -71,4 +71,34 @@ class CaptionTimingTest {
             captionWordEmphasis(line, 150L, CaptionAnimationMode.WORD_ACCUMULATE)
         )
     }
+    @Test
+    fun whisperSubwordTokensBecomeWordsWithMillisecondTimestamps() {
+        val tokens = listOf(
+            TimedTranscriptToken(" Hel", 10L, 18L),
+            TimedTranscriptToken("lo", 18L, 24L),
+            TimedTranscriptToken(" dunia", 25L, 39L),
+            TimedTranscriptToken("!", 39L, 41L)
+        )
+
+        assertEquals(
+            listOf(
+                CaptionWord("Hello", 100L, 240L),
+                CaptionWord("dunia!", 250L, 410L)
+            ),
+            assembleCaptionWords(tokens)
+        )
+    }
+
+    @Test
+    fun invalidWhisperTokensAreIgnored() {
+        val tokens = listOf(
+            TimedTranscriptToken(" ", 0L, 10L),
+            TimedTranscriptToken(" halo", -1L, 10L),
+            TimedTranscriptToken(" dunia", 20L, 20L),
+            TimedTranscriptToken(" aman", 30L, 45L)
+        )
+
+        assertEquals(listOf(CaptionWord("aman", 300L, 450L)), assembleCaptionWords(tokens))
+    }
+
 }
