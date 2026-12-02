@@ -1,0 +1,73 @@
+package com.gitz.aieditor
+
+/**
+ * Stable data contract shared by transcription, caption preview and video rendering.
+ * Times are absolute milliseconds on the source-video timeline.
+ */
+data class CaptionWord(
+    val text: String,
+    val startMs: Long,
+    val endMs: Long
+) {
+    init {
+        require(text.isNotBlank()) { "Caption word must not be blank" }
+        require(startMs >= 0L) { "Caption start time cannot be negative" }
+        require(endMs > startMs) { "Caption end must be after start" }
+    }
+}
+
+enum class CaptionAnimationMode {
+    WORD_HIGHLIGHT,
+    WORD_REPLACE,
+    WORD_ACCUMULATE
+}
+
+enum class CaptionFontPreset(val displayName: String) {
+    POPPINS_SEMIBOLD("Poppins SemiBold"),
+    MONTSERRAT("Montserrat"),
+    INTER("Inter"),
+    ROBOTO_CONDENSED("Roboto Condensed")
+}
+
+data class CaptionStyleConfig(
+    val font: CaptionFontPreset = CaptionFontPreset.POPPINS_SEMIBOLD,
+    val animation: CaptionAnimationMode = CaptionAnimationMode.WORD_HIGHLIGHT,
+    val activeWordColor: Long = 0xFFFFD54F,
+    val inactiveWordColor: Long = 0xFFFFFFFF,
+    val position: CaptionPosition = CaptionPosition.BOTTOM_CENTER,
+    val fontSizeSp: Float = 30f,
+    val wordsPerLine: Int = 6
+) {
+    init {
+        require(fontSizeSp in 12f..64f) { "Caption font size must be between 12 and 64sp" }
+        require(wordsPerLine in 1..10) { "Words per line must be between 1 and 10" }
+    }
+}
+
+enum class CaptionPosition {
+    TOP_CENTER,
+    CENTER,
+    BOTTOM_CENTER
+}
+
+/** Presets use ARGB values so they can be passed directly to Android Color. */
+object CaptionColorPresets {
+    val colors: Map<String, Long> = linkedMapOf(
+        "Kuning" to 0xFFFFD54F,
+        "Putih" to 0xFFFFFFFF,
+        "Cyan" to 0xFF22D3EE,
+        "Hijau" to 0xFF4ADE80,
+        "Merah" to 0xFFEF4444,
+        "Ungu" to 0xFFA78BFA,
+        "Pink" to 0xFFF472B6
+    )
+}
+
+/**
+ * Returns the index of the word currently spoken at a playback position.
+ * -1 means no word is active at that moment.
+ */
+fun activeCaptionWordIndex(words: List<CaptionWord>, positionMs: Long): Int {
+    if (positionMs < 0L) return -1
+    return words.indexOfFirst { positionMs >= it.startMs && positionMs < it.endMs }
+}
