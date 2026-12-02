@@ -213,13 +213,14 @@ private fun GitzHome() {
             onClick = {
                 val source = videoUri
                 if (source != null && !isExporting) {
+                    val enhanceVoice = style == "Podcast"
                     isExporting = true
                     exportMessage = null
                     Thread {
                         try {
                             // Audio analysis runs in the background so the UI stays responsive.
                             val analysis = SilenceAutoEditor.analyze(context, source)
-                            val editedItems = SilenceAutoEditor.createEditedItems(source, analysis.clips)
+                            val editedItems = SilenceAutoEditor.createEditedItems(source, analysis.clips, enhanceVoice)
                             val folder = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir
                             val output = File(folder, "Gitz_AutoEdit_" + System.currentTimeMillis() + ".mp4")
                             // Run every Transformer operation on one dedicated Looper.
@@ -237,7 +238,7 @@ private fun GitzHome() {
                                         .addListener(object : Transformer.Listener {
                                             override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                                                 val removedSeconds = analysis.removedMs / 1000.0
-                                                val message = "AUTO EDIT selesai!\\n\\nDurasi awal: ${analysis.originalDurationMs / 1000.0} detik\\nBagian yang dipotong: ${"%.1f".format(java.util.Locale.US, removedSeconds)} detik\\nJumlah klip: ${analysis.clips.size}\\n\\nFile MP4 tersimpan di:\\n${output.absolutePath}\\n\\nTahap ini memotong jeda hening. Motion graphic dan efek suaranya akan ditambahkan pada tahap berikutnya."
+                                                val message = "AUTO EDIT selesai!\\n\\nDurasi awal: ${analysis.originalDurationMs / 1000.0} detik\\nBagian yang dipotong: ${"%.1f".format(java.util.Locale.US, removedSeconds)} detik\\nJumlah klip: ${analysis.clips.size}\\n\\nFile MP4 tersimpan di:\\n${output.absolutePath}\\n\\nMotion graphic lower-third: aktif. ${if (enhanceVoice) "Podcast Voice Enhance: aktif (noise reduction ringan, EQ, compression, limiter)." else "Audio asli dipertahankan karena style bukan Podcast."}"
                                                 mainHandler.post {
                                                     isExporting = false
                                                     lastExportFile = output
