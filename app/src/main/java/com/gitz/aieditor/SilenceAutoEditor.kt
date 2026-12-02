@@ -165,7 +165,9 @@ object SilenceAutoEditor {
         clips: List<Pair<Long, Long>>,
         enhanceVoice: Boolean = false,
         outputFormat: String = "Original",
-        editingStyle: String = "Modern"
+        editingStyle: String = "Modern",
+        captionWords: List<CaptionWord> = emptyList(),
+        captionStyle: CaptionStyleConfig = CaptionStyleConfig()
     ): List<EditedMediaItem> {
         return clips.mapIndexed { index, (startMs, endMs) ->
             val clipping = MediaItem.ClippingConfiguration.Builder()
@@ -196,6 +198,21 @@ object SilenceAutoEditor {
             val overlays = mutableListOf<androidx.media3.effect.TextureOverlay>()
             if (editingStyle == "Cinematic") overlays.add(CinematicBarsOverlay())
             if (index == 0) overlays.add(IntroLowerThirdOverlay())
+
+            // Remap source-video word timestamps to this clipped item's local timeline.
+            if (captionWords.isNotEmpty()) {
+                val clipCaptionWords = captionWords.mapNotNull { word ->
+                    if (word.endMs <= startMs || word.startMs >= endMs) null
+                    else {
+                        val localStart = (word.startMs - startMs).coerceAtLeast(0L)
+                        val localEnd = (word.endMs - startMs).coerceAtMost(endMs - startMs)
+                        if (localEnd > localStart) CaptionWord(word.text, localStart, localEnd) else null
+                    }
+                }
+                if (clipCaptionWords.isNotEmpty()) {
+                    overlays.add(CaptionCanvasOverlay(clipCaptionWords, captionStyle))
+                }
+            }
             if (overlays.isNotEmpty()) videoEffects.add(OverlayEffect(overlays))
 
             // Podcast polish is applied to every retained clip, with a fresh processor instance per item.
