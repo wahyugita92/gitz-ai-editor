@@ -103,6 +103,7 @@ private fun GitzHome() {
     var captionStatus by remember { mutableStateOf<String?>(null) }
     var captionWords by remember { mutableStateOf<List<CaptionWord>>(emptyList()) }
     var captionProgress by remember { mutableStateOf(0) }
+    var captionStyle by remember { mutableStateOf(CaptionStyleConfig()) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
@@ -222,7 +223,7 @@ private fun GitzHome() {
                 }
             }
         } else {
-            VideoPreview(uri = videoUri!!, words = captionWords)
+            VideoPreview(uri = videoUri!!, words = captionWords, captionStyle = captionStyle)
             Spacer(Modifier.height(8.dp))
             Text("Video berhasil dipilih", color = Color(0xFF86EFAC), fontSize = 12.sp, fontWeight = FontWeight.Medium)
             Text(
@@ -265,6 +266,76 @@ private fun GitzHome() {
             if (buildCaptionLines(captionWords).size > 8) {
                 Text("Dan seterusnya...", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
             }
+        }
+
+        if (captionWords.isNotEmpty()) {
+            Spacer(Modifier.height(18.dp))
+            Text("PENGATURAN CAPTION", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Muted, letterSpacing = 1.sp)
+            Spacer(Modifier.height(9.dp))
+            Text("Font", fontSize = 12.sp, color = Color.White)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                listOf(CaptionFontPreset.POPPINS_SEMIBOLD, CaptionFontPreset.MONTSERRAT).forEach { preset ->
+                    FormatOption(preset.displayName, "", captionStyle.font == preset, Modifier.weight(1f)) {
+                        captionStyle = captionStyle.copy(font = preset)
+                    }
+                }
+            }
+            Spacer(Modifier.height(7.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                listOf(CaptionFontPreset.INTER, CaptionFontPreset.ROBOTO_CONDENSED).forEach { preset ->
+                    FormatOption(preset.displayName, "", captionStyle.font == preset, Modifier.weight(1f)) {
+                        captionStyle = captionStyle.copy(font = preset)
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Text("Animasi kata", fontSize = 12.sp, color = Color.White)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                listOf(
+                    CaptionAnimationMode.WORD_HIGHLIGHT to "A · Highlight",
+                    CaptionAnimationMode.WORD_REPLACE to "B · Satu kata",
+                    CaptionAnimationMode.WORD_ACCUMULATE to "C · Bertahap"
+                ).forEach { (mode, label) ->
+                    FormatOption(label, "", captionStyle.animation == mode, Modifier.weight(1f)) {
+                        captionStyle = captionStyle.copy(animation = mode)
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Text("Warna kata aktif", fontSize = 12.sp, color = Color.White)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                CaptionColorPresets.colors.entries.take(4).forEach { (name, value) ->
+                    FormatOption(name, "", captionStyle.activeWordColor == value, Modifier.weight(1f)) {
+                        captionStyle = captionStyle.copy(activeWordColor = value)
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                CaptionColorPresets.colors.entries.drop(4).forEach { (name, value) ->
+                    FormatOption(name, "", captionStyle.activeWordColor == value, Modifier.weight(1f)) {
+                        captionStyle = captionStyle.copy(activeWordColor = value)
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Text("Posisi caption", fontSize = 12.sp, color = Color.White)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                listOf(
+                    CaptionPosition.TOP_CENTER to "Atas",
+                    CaptionPosition.CENTER to "Tengah",
+                    CaptionPosition.BOTTOM_CENTER to "Bawah"
+                ).forEach { (position, label) ->
+                    FormatOption(label, "", captionStyle.position == position, Modifier.weight(1f)) {
+                        captionStyle = captionStyle.copy(position = position)
+                    }
+                }
+            }
+            Text("Perubahan langsung terlihat di preview.", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 6.dp))
         }
 
         Spacer(Modifier.height(20.dp))
@@ -442,7 +513,7 @@ private fun FormatOption(
 }
 
 @Composable
-private fun VideoPreview(uri: Uri, words: List<CaptionWord>) {
+private fun VideoPreview(uri: Uri, words: List<CaptionWord>, captionStyle: CaptionStyleConfig) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val player = remember(uri) {
         ExoPlayer.Builder(context).build().apply {
@@ -482,7 +553,7 @@ private fun VideoPreview(uri: Uri, words: List<CaptionWord>) {
         CaptionPreviewOverlay(
             line = captionLines.getOrNull(activeLineIndex),
             positionMs = positionMs,
-            style = CaptionStyleConfig(),
+            style = captionStyle,
             modifier = Modifier.fillMaxSize()
         )
     }
