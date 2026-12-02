@@ -85,3 +85,26 @@ fun activeCaptionLineIndex(lines: List<CaptionLine>, positionMs: Long): Int {
     if (positionMs < 0L) return -1
     return lines.indexOfFirst { positionMs >= it.startMs && positionMs < it.endMs }
 }
+
+/**
+ * Converts source-video caption timestamps to the local timeline of a retained clip.
+ * Words outside [clipStartMs, clipEndMs) are dropped and crossing words are clipped.
+ */
+fun mapCaptionWordsToClip(
+    words: List<CaptionWord>,
+    clipStartMs: Long,
+    clipEndMs: Long
+): List<CaptionWord> {
+    require(clipStartMs >= 0L && clipEndMs > clipStartMs) {
+        "Clip range must be a positive, non-empty interval"
+    }
+    return words.mapNotNull { word ->
+        if (word.endMs <= clipStartMs || word.startMs >= clipEndMs) {
+            null
+        } else {
+            val localStart = (word.startMs - clipStartMs).coerceAtLeast(0L)
+            val localEnd = (word.endMs - clipStartMs).coerceAtMost(clipEndMs - clipStartMs)
+            if (localEnd > localStart) CaptionWord(word.text, localStart, localEnd) else null
+        }
+    }
+}
