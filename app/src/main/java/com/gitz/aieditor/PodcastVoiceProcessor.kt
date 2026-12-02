@@ -36,7 +36,8 @@ class PodcastVoiceProcessor : BaseAudioProcessor() {
         return inputAudioFormat
     }
 
-    override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {
+    @Suppress("DEPRECATION")
+    override fun onFlush() {
         resetState()
     }
 
