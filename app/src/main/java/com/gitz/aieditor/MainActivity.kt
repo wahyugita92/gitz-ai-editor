@@ -4,6 +4,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
 import java.io.File
 import androidx.activity.ComponentActivity
@@ -219,30 +220,46 @@ private fun GitzHome() {
                             val editedItems = SilenceAutoEditor.createEditedItems(source, analysis.clips)
                             val folder = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir
                             val output = File(folder, "Gitz_AutoEdit_" + System.currentTimeMillis() + ".mp4")
+                            // Run every Transformer operation on one dedicated Looper.
+                            // Media3 requires Transformer to be accessed from the same thread
+                            // on which it was created.
+                            val transformerThread = HandlerThread("GitzTransformer").apply { start() }
+                            val transformerHandler = Handler(transformerThread.looper)
                             val mainHandler = Handler(Looper.getMainLooper())
 
-                            // Media3 Transformer must be created and accessed on one consistent thread.
-                            // Create and start it on the main thread.
-                            mainHandler.post {
+                            transformerHandler.post {
                                 try {
                                     val sequence = EditedMediaItemSequence.Builder(editedItems).build()
                                     val composition = Composition.Builder(listOf(sequence)).build()
                                     val transformer = Transformer.Builder(context)
                                         .addListener(object : Transformer.Listener {
                                             override fun onCompleted(composition: Composition, exportResult: ExportResult) {
-                                                isExporting = false
                                                 val removedSeconds = analysis.removedMs / 1000.0
-                                                exportMessage = "AUTO EDIT selesai!\\n\\nDurasi awal: ${analysis.originalDurationMs / 1000.0} detik\\nBagian yang dipotong: ${"%.1f".format(java.util.Locale.US, removedSeconds)} detik\\nJumlah klip: ${analysis.clips.size}\\n\\nFile MP4 tersimpan di:\\n${output.absolutePath}\\n\\nTahap ini mendeteksi keheningan dari audio lalu menyambungkan kembali bagian yang berisi suara."
+                                                val message = "AUTO EDIT selesai!\\n\\nDurasi awal: ${analysis.originalDurationMs / 1000.0} detik\\nBagian yang dipotong: ${"%.1f".format(java.util.Locale.US, removedSeconds)} detik\\nJumlah klip: ${analysis.clips.size}\\n\\nFile MP4 tersimpan di:\\n${output.absolutePath}\\n\\nTahap ini mendeteksi keheningan dari audio lalu menyambungkan kembali bagian yang berisi suara."
+                                                mainHandler.post {
+                                                    isExporting = false
+                                                    exportMessage = message
+                                                }
+                                                transformerThread.quitSafely()
                                             }
+
                                             override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
-                                                isExporting = false
-                                                exportMessage = "Gagal merender hasil Auto Edit: " + (exportException.message ?: "format video belum didukung")
+                                                val message = "Gagal merender hasil Auto Edit: " + (exportException.message ?: "format video belum didukung")
+                                                mainHandler.post {
+                                                    isExporting = false
+                                                    exportMessage = message
+                                                }
+                                                transformerThread.quitSafely()
                                             }
                                         }).build()
                                     transformer.start(composition, output.absolutePath)
                                 } catch (e: Exception) {
-                                    isExporting = false
-                                    exportMessage = "Gagal memulai Transformer: " + (e.message ?: e.javaClass.simpleName)
+                                    val message = "Gagal memulai Transformer: " + (e.message ?: e.javaClass.simpleName)
+                                    mainHandler.post {
+                                        isExporting = false
+                                        exportMessage = message
+                                    }
+                                    transformerThread.quitSafely()
                                 }
                             }
                         } catch (e: Exception) {
