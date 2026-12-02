@@ -113,7 +113,7 @@ class PodcastVoiceProcessor : BaseAudioProcessor() {
             processed += bytesPerSample
         }
 
-        input.position(input.position() + usableBytes)
+        // getShort()/getFloat() already advanced the input buffer by usableBytes.
         output.flip()
     }
 }
