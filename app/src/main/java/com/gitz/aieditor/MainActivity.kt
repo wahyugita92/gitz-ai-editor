@@ -57,6 +57,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -124,6 +125,8 @@ private fun GitzHome() {
     var captionSuccessMessage by remember { mutableStateOf<String?>(null) }
     var captionWords by remember { mutableStateOf<List<CaptionWord>>(emptyList()) }
     var captionProgress by remember { mutableStateOf(0) }
+    var settingsDialogOpen by remember { mutableStateOf(false) }
+    var groqApiKey by remember { mutableStateOf(GroqApiKeyStore.load(context).orEmpty()) }
     var captionStyle by remember { mutableStateOf(CaptionStyleConfig()) }
     var customCaptionColorHex by remember { mutableStateOf("FFD54F") }
     var editingCaptionLineIndex by remember { mutableStateOf<Int?>(null) }
@@ -156,21 +159,22 @@ private fun GitzHome() {
         }.start()
     }
 
-    fun runCaptionTranscription(source: Uri) {
-        captionStatus = "Memproses audio video..."
+    fun runCaptionTranscription(source: Uri, apiKey: String) {
+        captionStatus = "Menyiapkan audio untuk dikirim..."
         Thread {
             try {
-                val words = WhisperTranscriptionPipeline.transcribeVideo(
-                    context.applicationContext, source, language = "id", threads = 2
-                ,
+                val words = GroqTranscriptionPipeline.transcribeVideo(
+                    context.applicationContext,
+                    source,
+                    apiKey,
                     onChunkStarted = { chunk ->
                         mainHandler.post {
-                            captionStatus = "Mengenali ucapan bagian $chunk... menyiapkan audio"
+                            captionStatus = "Mengirim audio bagian $chunk ke layanan transkripsi..."
                         }
                     },
                     onChunkCompleted = { chunk, wordsFound ->
                         mainHandler.post {
-                            captionStatus = "Bagian $chunk selesai · $wordsFound kata ditemukan. Melanjutkan..."
+                            captionStatus = "Bagian $chunk selesai · $wordsFound kata ditemukan."
                         }
                     }
                 )
@@ -183,7 +187,7 @@ private fun GitzHome() {
                         "Berhasil membuat Auto Caption · ${words.size} kata."
                     }
                     captionSuccessMessage = if (words.isNotEmpty()) {
-                        "Berhasil membuat Auto Caption!\n\n${words.size} kata berhasil dikenali. Caption sekarang aktif di preview dan akan disertakan saat Auto Edit."
+                        "Berhasil membuat Auto Caption!\\n\\n${words.size} kata berhasil dikenali. Caption sekarang aktif di preview dan akan disertakan saat Auto Edit."
                     } else null
                 }
             } catch (error: Throwable) {
@@ -197,29 +201,16 @@ private fun GitzHome() {
 
     fun startCaption(source: Uri) {
         if (captionBusy) return
+        val apiKey = groqApiKey.trim()
+        if (apiKey.isBlank()) {
+            captionStatus = "Masukkan Groq API key terlebih dahulu di Pengaturan."
+            settingsDialogOpen = true
+            return
+        }
         captionBusy = true
         captionProgress = 0
         captionWords = emptyList()
-        captionStatus = "Memeriksa model Whisper..."
-        WhisperModelStore.download(
-            context.applicationContext,
-            onProgress = { downloaded, total ->
-                val percent = if (total > 0L) (downloaded * 100L / total).toInt() else 0
-                mainHandler.post {
-                    captionProgress = percent.coerceIn(0, 100)
-                    captionStatus = "Mengunduh model Whisper... $captionProgress%"
-                }
-            },
-            onComplete = { result ->
-                mainHandler.post {
-                    result.onSuccess { runCaptionTranscription(source) }
-                    result.onFailure { error ->
-                        captionBusy = false
-                        captionStatus = "Model Whisper gagal disiapkan: " + (error.message ?: error.javaClass.simpleName)
-                    }
-                }
-            }
-        )
+        runCaptionTranscription(source, apiKey)
     }
 
     val visualPicker = rememberLauncherForActivityResult(
@@ -281,10 +272,14 @@ private fun GitzHome() {
                 Text("GITZ AI EDITOR", fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
                 Text("Your video, edited smarter", fontSize = 11.sp, color = Muted)
             }
-            Surface(shape = CircleShape, color = Panel) {
+            Surface(
+                shape = CircleShape,
+                color = Panel,
+                modifier = Modifier.clickable { settingsDialogOpen = true }
+            ) {
                 androidx.compose.material3.Icon(
                     imageVector = Icons.Outlined.Settings,
-                    contentDescription = "Settings",
+                    contentDescription = "Pengaturan API",
                     tint = Color.White,
                     modifier = Modifier.padding(10.dp).size(20.dp)
                 )
@@ -657,6 +652,64 @@ private fun GitzHome() {
             fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
         Spacer(Modifier.height(24.dp))
+    }
+
+    if (settingsDialogOpen) {
+        AlertDialog(
+            onDismissRequest = { settingsDialogOpen = false },
+            title = { Text("Pengaturan Auto Caption") },
+            text = {
+                Column {
+                    Text(
+                        "Auto Caption memakai Groq Whisper Turbo secara online. API key disimpan terenkripsi di perangkat. Pengeditan caption dan export tetap offline.",
+                        color = Muted,
+                        fontSize = 12.sp
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = groqApiKey,
+                        onValueChange = { groqApiKey = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Groq API Key") },
+                        placeholder = { Text("gsk_...") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation()
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Buat API key gratis di console.groq.com. Kuota dan batas pemakaian ditentukan oleh Groq.",
+                        color = Muted,
+                        fontSize = 11.sp
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    runCatching {
+                        GroqApiKeyStore.save(context, groqApiKey.trim())
+                    }.onSuccess {
+                        settingsDialogOpen = false
+                        captionStatus = if (groqApiKey.isBlank()) "API key dihapus." else "API key tersimpan dengan aman."
+                    }.onFailure { error ->
+                        captionStatus = "Gagal menyimpan API key: " + (error.message ?: "kesalahan penyimpanan")
+                    }
+                }) { Text("Simpan") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        groqApiKey = ""
+                        runCatching { GroqApiKeyStore.delete(context) }
+                        settingsDialogOpen = false
+                        captionStatus = "API key dihapus."
+                    }) { Text("Hapus key") }
+                    TextButton(onClick = { settingsDialogOpen = false }) { Text("Tutup") }
+                }
+            },
+            containerColor = Panel,
+            titleContentColor = Color.White,
+            textContentColor = Muted
+        )
     }
 
     if (captionSuccessMessage != null) {
