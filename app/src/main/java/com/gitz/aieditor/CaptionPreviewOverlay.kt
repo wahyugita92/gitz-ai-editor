@@ -9,10 +9,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -43,6 +43,7 @@ fun CaptionPreviewOverlay(
         CaptionPosition.BOTTOM_CENTER -> Alignment.BottomCenter
     }
     val emphasis = captionWordEmphasis(line, positionMs, style.animation)
+    val captionFontFamily = remember(style.font) { style.font.composeFontFamily() }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -69,7 +70,7 @@ fun CaptionPreviewOverlay(
                         color = wordColor,
                         fontSize = style.fontSizeSp.sp,
                         fontWeight = FontWeight.SemiBold,
-                        fontFamily = style.font.composeFontFamily()
+                        fontFamily = captionFontFamily
                     )
                 }
             }
