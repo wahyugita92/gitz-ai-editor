@@ -202,14 +202,7 @@ object SilenceAutoEditor {
 
             // Remap source-video word timestamps to this clipped item's local timeline.
             if (captionWords.isNotEmpty()) {
-                val clipCaptionWords = captionWords.mapNotNull { word ->
-                    if (word.endMs <= startMs || word.startMs >= endMs) null
-                    else {
-                        val localStart = (word.startMs - startMs).coerceAtLeast(0L)
-                        val localEnd = (word.endMs - startMs).coerceAtMost(endMs - startMs)
-                        if (localEnd > localStart) CaptionWord(word.text, localStart, localEnd) else null
-                    }
-                }
+                val clipCaptionWords = mapCaptionWordsToClip(captionWords, startMs, endMs)
                 if (clipCaptionWords.isNotEmpty()) {
                     overlays.add(CaptionCanvasOverlay(clipCaptionWords, captionStyle, context.resources.getFont(captionStyle.font.androidFontRes())))
                 }
