@@ -195,7 +195,28 @@ private fun GitzHome() {
 
     val videoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
-    ) { uri -> if (uri != null) { videoUri = uri; previewClips = null; previewStatus = null; captionWords = emptyList() } }
+    ) { uri ->
+        if (uri != null) {
+            // Keep read access after the picker activity ends and across app restarts.
+            // Some document providers do not grant persistable permissions, so retain
+            // the current-session URI even when persistence is unsupported.
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (_: SecurityException) {
+                // The URI remains usable for this session if persistence is unavailable.
+            } catch (_: UnsupportedOperationException) {
+                // Provider does not support persistable document permissions.
+            }
+            videoUri = uri
+            previewClips = null
+            previewStatus = null
+            captionWords = emptyList()
+            captionStatus = null
+        }
+    }
 
     Column(
         modifier = Modifier
