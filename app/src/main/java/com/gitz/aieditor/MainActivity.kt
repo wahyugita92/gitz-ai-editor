@@ -68,6 +68,7 @@ import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.Transformer
+import androidx.media3.effect.Presentation
 import androidx.media3.ui.PlayerView
 
 private val Background = Color(0xFF090B10)
@@ -254,7 +255,7 @@ private fun GitzHome() {
                 }
             }
         } else {
-            VideoPreview(uri = videoUri!!, words = captionWords, captionStyle = captionStyle, clips = previewClips, autoZoomEnabled = autoZoomEnabled)
+            VideoPreview(uri = videoUri!!, words = captionWords, captionStyle = captionStyle, clips = previewClips, autoZoomEnabled = autoZoomEnabled, outputFormat = format)
             Spacer(Modifier.height(8.dp))
             Text("Video berhasil dipilih", color = Color(0xFF86EFAC), fontSize = 12.sp, fontWeight = FontWeight.Medium)
             Text(
@@ -644,23 +645,38 @@ private fun VideoPreview(
     words: List<CaptionWord>,
     captionStyle: CaptionStyleConfig,
     clips: List<Pair<Long, Long>>?,
-    autoZoomEnabled: Boolean
+    autoZoomEnabled: Boolean,
+    outputFormat: String
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val player = remember(uri) { ExoPlayer.Builder(context).build() }
     var positionMs by remember(uri) { mutableStateOf(0L) }
     var activeClipIndex by remember(uri) { mutableStateOf(0) }
+    var sourceAspectRatio by remember(uri) { mutableStateOf(16f / 9f) }
     val previewClips = clips?.takeIf { it.isNotEmpty() }
 
     DisposableEffect(player) {
         onDispose { player.release() }
     }
-    DisposableEffect(player, previewClips, autoZoomEnabled) {
-        fun applyClipZoom(index: Int) {
+    DisposableEffect(player, previewClips, autoZoomEnabled, outputFormat) {
+        fun applyClipEffects(index: Int) {
+            val effects = mutableListOf<androidx.media3.common.Effect>()
+            val targetAspectRatio = when (outputFormat) {
+                "9:16" -> 9f / 16f
+                "16:9" -> 16f / 9f
+                else -> null
+            }
+            if (targetAspectRatio != null) {
+                effects.add(Presentation.createForAspectRatio(
+                    targetAspectRatio,
+                    Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
+                ))
+            }
             val clip = previewClips?.getOrNull(index)
             val shouldZoom = autoZoomEnabled && index % 2 == 1 &&
                 clip != null && clip.second - clip.first >= 1_200L
-            player.setVideoEffects(if (shouldZoom) listOf(AutoZoomEffect.create()) else emptyList())
+            if (shouldZoom) effects.add(AutoZoomEffect.create())
+            player.setVideoEffects(effects)
         }
 
         val listener = object : Player.Listener {
@@ -668,7 +684,13 @@ private fun VideoPreview(
                 val index = player.currentMediaItemIndex.coerceAtLeast(0)
                 activeClipIndex = index
                 positionMs = 0L
-                applyClipZoom(index)
+                applyClipEffects(index)
+            }
+
+            override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
+                if (videoSize.width > 0 && videoSize.height > 0) {
+                    sourceAspectRatio = videoSize.width.toFloat() / videoSize.height.toFloat()
+                }
             }
         }
         player.addListener(listener)
@@ -686,7 +708,7 @@ private fun VideoPreview(
 
         player.setMediaItems(mediaItems)
         activeClipIndex = 0
-        applyClipZoom(0)
+        applyClipEffects(0)
         player.prepare()
         player.playWhenReady = false
 
@@ -716,7 +738,7 @@ private fun VideoPreview(
     }
 
     Box(
-        modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+        modifier = Modifier.fillMaxWidth().aspectRatio(when (outputFormat) { "9:16" -> 9f / 16f; "16:9" -> 16f / 9f; else -> sourceAspectRatio })
             .clip(RoundedCornerShape(18.dp))
     ) {
         AndroidView(
