@@ -1,0 +1,173 @@
+package com.gitz.aieditor
+
+import android.content.Context
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.os.Build
+import androidx.media3.common.MediaItem
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.transformer.EditedMediaItem
+import java.nio.ByteOrder
+import kotlin.math.sqrt
+
+@UnstableApi
+object SilenceAutoEditor {
+    data class Result(
+        val clips: List<Pair<Long, Long>>,
+        val originalDurationMs: Long,
+        val removedMs: Long
+    )
+
+    fun analyze(context: Context, uri: Uri): Result {
+        val retriever = MediaMetadataRetriever()
+        val durationMs = try {
+            retriever.setDataSource(context, uri)
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+        } finally {
+            retriever.release()
+        }
+        require(durationMs > 0L) { "Durasi video tidak terbaca." }
+
+        val extractor = MediaExtractor()
+        var decoder: MediaCodec? = null
+        try {
+            extractor.setDataSource(context, uri, null)
+            var audioTrack = -1
+            var audioFormat: MediaFormat? = null
+            for (i in 0 until extractor.trackCount) {
+                val candidate = extractor.getTrackFormat(i)
+                val mime = candidate.getString(MediaFormat.KEY_MIME) ?: continue
+                if (mime.startsWith("audio/")) {
+                    audioTrack = i
+                    audioFormat = candidate
+                    break
+                }
+            }
+            require(audioTrack >= 0 && audioFormat != null) { "Video ini tidak memiliki audio untuk dianalisis." }
+            extractor.selectTrack(audioTrack)
+            val mime = audioFormat.getString(MediaFormat.KEY_MIME)!!
+            decoder = MediaCodec.createDecoderByType(mime)
+            decoder.configure(audioFormat, null, null, 0)
+            decoder.start()
+
+            val voiced = HashMap<Int, Boolean>()
+            var inputDone = false
+            var outputDone = false
+            var outputSampleRate = if (audioFormat.containsKey(MediaFormat.KEY_SAMPLE_RATE)) audioFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE) else 44100
+            var outputChannels = if (audioFormat.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) audioFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT) else 2
+            val info = MediaCodec.BufferInfo()
+            var guard = 0
+
+            while (!outputDone && guard++ < 200000) {
+                if (!inputDone) {
+                    val inputIndex = decoder.dequeueInputBuffer(10000)
+                    if (inputIndex >= 0) {
+                        val inputBuffer = decoder.getInputBuffer(inputIndex)!!
+                        val size = extractor.readSampleData(inputBuffer, 0)
+                        if (size < 0) {
+                            decoder.queueInputBuffer(inputIndex, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                            inputDone = true
+                        } else {
+                            decoder.queueInputBuffer(inputIndex, 0, size, extractor.sampleTime, extractor.sampleFlags)
+                            extractor.advance()
+                        }
+                    }
+                }
+
+                when (val outputIndex = decoder.dequeueOutputBuffer(info, 10000)) {
+                    MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                        val out = decoder.outputFormat
+                        if (out.containsKey(MediaFormat.KEY_SAMPLE_RATE)) outputSampleRate = out.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                        if (out.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) outputChannels = out.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                    }
+                    MediaCodec.INFO_TRY_AGAIN_LATER -> Unit
+                    else -> if (outputIndex >= 0) {
+                        val buffer = decoder.getOutputBuffer(outputIndex)
+                        if (buffer != null && info.size > 0 && info.presentationTimeUs >= 0) {
+                            buffer.position(info.offset)
+                            buffer.limit(info.offset + info.size)
+                            val pcm = buffer.slice().order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+                            var sumSquares = 0.0
+                            var count = 0
+                            while (pcm.hasRemaining()) {
+                                val sample = pcm.get().toDouble() / 32768.0
+                                sumSquares += sample * sample
+                                count++
+                            }
+                            val rms = if (count == 0) 0.0 else sqrt(sumSquares / count)
+                            val frameCount = count / outputChannels.coerceAtLeast(1)
+                            val chunkMs = (frameCount * 1000L / outputSampleRate.coerceAtLeast(1)).coerceAtLeast(1L)
+                            val startBucket = (info.presentationTimeUs / 100000L).toInt()
+                            val endBucket = ((info.presentationTimeUs / 1000L + chunkMs) / 100L).toInt()
+                            for (bucket in startBucket..endBucket) {
+                                if (rms >= 0.018) voiced[bucket] = true
+                                else if (!voiced.containsKey(bucket)) voiced[bucket] = false
+                            }
+                        }
+                        outputDone = (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
+                        decoder.releaseOutputBuffer(outputIndex, false)
+                    }
+                }
+            }
+
+            val totalBuckets = ((durationMs + 99L) / 100L).toInt()
+            val active = (0 until totalBuckets).map { voiced[it] == true }
+            val minSilenceBuckets = 5
+            val paddingMs = 120L
+            val clips = mutableListOf<Pair<Long, Long>>()
+            var runStart = -1
+            var lastVoice = -1
+            var i = 0
+            while (i < totalBuckets) {
+                if (active[i]) {
+                    if (runStart < 0) runStart = i
+                    lastVoice = i
+                    i++
+                } else if (runStart >= 0) {
+                    var j = i
+                    while (j < totalBuckets && !active[j]) j++
+                    val silenceLength = j - i
+                    if (silenceLength >= minSilenceBuckets || j >= totalBuckets) {
+                        val start = (runStart * 100L - paddingMs).coerceAtLeast(0L)
+                        val end = (lastVoice * 100L + 100L + paddingMs).coerceAtMost(durationMs)
+                        if (end - start >= 300L) clips.add(start to end)
+                        runStart = -1
+                    }
+                    i = j
+                } else {
+                    i++
+                }
+            }
+            if (runStart >= 0) {
+                val start = (runStart * 100L - paddingMs).coerceAtLeast(0L)
+                val end = durationMs
+                if (end - start >= 300L) clips.add(start to end)
+            }
+
+            val safeClips = if (clips.isEmpty()) listOf(0L to durationMs) else clips
+            val keptMs = safeClips.sumOf { it.second - it.first }
+            return Result(safeClips, durationMs, (durationMs - keptMs).coerceAtLeast(0L))
+        } finally {
+            try { decoder?.stop() } catch (_: Exception) { }
+            try { decoder?.release() } catch (_: Exception) { }
+            extractor.release()
+        }
+    }
+
+    fun createEditedItems(uri: Uri, clips: List<Pair<Long, Long>>): List<EditedMediaItem> {
+        return clips.map { (startMs, endMs) ->
+            val clipping = MediaItem.ClippingConfiguration.Builder()
+                .setStartPositionMs(startMs)
+                .setEndPositionMs(endMs)
+                .build()
+            val item = MediaItem.Builder()
+                .setUri(uri)
+                .setClippingConfiguration(clipping)
+                .build()
+            EditedMediaItem.Builder(item).build()
+        }
+    }
+}
