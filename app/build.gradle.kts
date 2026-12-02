@@ -7,7 +7,6 @@ plugins {
 android {
     namespace = "com.gitz.aieditor"
     compileSdk = 35
-    ndkVersion = "27.2.12479018"
 
     defaultConfig {
         applicationId = "com.gitz.aieditor"
@@ -16,9 +15,6 @@ android {
         versionCode = 1
         versionName = "1.0"
 
-        ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
-        }
     }
 
     compileOptions {
