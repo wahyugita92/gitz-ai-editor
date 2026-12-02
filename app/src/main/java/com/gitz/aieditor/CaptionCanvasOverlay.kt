@@ -15,9 +15,9 @@ import kotlin.math.min
 @UnstableApi
 class CaptionCanvasOverlay(
     sourceWords: List<CaptionWord>,
-    private val style: CaptionStyleConfig
+    private val captionStyle: CaptionStyleConfig
 ) : CanvasOverlay(true) {
-    private val lines = buildCaptionLines(sourceWords, style.wordsPerLine)
+    private val lines = buildCaptionLines(sourceWords, captionStyle.wordsPerLine)
     private val panelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = android.graphics.Color.argb(170, 0, 0, 0)
         style = Paint.Style.FILL
@@ -26,7 +26,7 @@ class CaptionCanvasOverlay(
         color = android.graphics.Color.WHITE
         textAlign = Paint.Align.LEFT
         typeface = Typeface.create(
-            if (style.font == CaptionFontPreset.ROBOTO_CONDENSED) "sans-serif-condensed" else "sans-serif",
+            if (captionStyle.font == CaptionFontPreset.ROBOTO_CONDENSED) "sans-serif-condensed" else "sans-serif",
             Typeface.BOLD
         )
     }
@@ -40,20 +40,20 @@ class CaptionCanvasOverlay(
         if (activeIndex < 0) return
 
         val scale = min(canvas.width / 1080f, canvas.height / 1920f).coerceAtLeast(0.35f)
-        textPaint.textSize = style.fontSizeSp * 3f * scale
-        val visible = when (style.animation) {
+        textPaint.textSize = captionStyle.fontSizeSp * 3f * scale
+        val visible = when (captionStyle.animation) {
             CaptionAnimationMode.WORD_REPLACE -> listOf(activeIndex)
             CaptionAnimationMode.WORD_HIGHLIGHT -> line.words.indices.toList()
             CaptionAnimationMode.WORD_ACCUMULATE -> (0..activeIndex).toList()
         }
         val pieces = visible.map { index ->
             val word = line.words[index]
-            val highlighted = when (style.animation) {
+            val highlighted = when (captionStyle.animation) {
                 CaptionAnimationMode.WORD_HIGHLIGHT -> index == activeIndex
                 CaptionAnimationMode.WORD_REPLACE -> true
                 CaptionAnimationMode.WORD_ACCUMULATE -> index == activeIndex
             }
-            Triple(word.text, if (highlighted) style.activeWordColor.toInt() else style.inactiveWordColor.toInt(), index)
+            Triple(word.text, if (highlighted) captionStyle.activeWordColor.toInt() else captionStyle.inactiveWordColor.toInt(), index)
         }
         if (pieces.isEmpty()) return
 
@@ -72,7 +72,7 @@ class CaptionCanvasOverlay(
         val boxWidth = finalTotal + horizontalPadding * 2f
         val boxHeight = textPaint.textSize + verticalPadding * 2f
         val left = (canvas.width - boxWidth) / 2f
-        val centerY = when (style.position) {
+        val centerY = when (captionStyle.position) {
             CaptionPosition.TOP_CENTER -> canvas.height * 0.18f
             CaptionPosition.CENTER -> canvas.height * 0.50f
             CaptionPosition.BOTTOM_CENTER -> canvas.height * 0.82f
