@@ -170,7 +170,8 @@ object SilenceAutoEditor {
         captionWords: List<CaptionWord> = emptyList(),
         captionStyle: CaptionStyleConfig = CaptionStyleConfig(),
         autoZoomEnabled: Boolean = true,
-        visualUri: Uri? = null
+        visualUri: Uri? = null,
+        visualDurationSeconds: Int = 2
     ): List<EditedMediaItem> {
         return clips.mapIndexed { index, (startMs, endMs) ->
             val clipping = MediaItem.ClippingConfiguration.Builder()
@@ -204,7 +205,7 @@ object SilenceAutoEditor {
 
             // Cinematic style adds subtle widescreen-style black bars.
             val overlays = mutableListOf<androidx.media3.effect.TextureOverlay>()
-            if (index == 0 && visualUri != null) overlays.add(ImageCutawayOverlay(context, visualUri))
+            if (index == 0 && visualUri != null) overlays.add(ImageCutawayOverlay(context, visualUri, visualDurationSeconds * 1_000_000L))
             if (editingStyle == "Cinematic") overlays.add(CinematicBarsOverlay())
             if (index == 0) overlays.add(IntroLowerThirdOverlay())
 
