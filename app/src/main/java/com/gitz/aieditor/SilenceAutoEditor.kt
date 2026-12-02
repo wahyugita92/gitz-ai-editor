@@ -159,7 +159,7 @@ object SilenceAutoEditor {
         }
     }
 
-    fun createEditedItems(uri: Uri, clips: List<Pair<Long, Long>>): List<EditedMediaItem> {
+    fun createEditedItems(uri: Uri, clips: List<Pair<Long, Long>>, enhanceVoice: Boolean = false): List<EditedMediaItem> {
         return clips.mapIndexed { index, (startMs, endMs) ->
             val clipping = MediaItem.ClippingConfiguration.Builder()
                 .setStartPositionMs(startMs)
@@ -171,15 +171,16 @@ object SilenceAutoEditor {
                 .build()
 
             val builder = EditedMediaItem.Builder(item)
-            // Apply one animated lower-third at the beginning of the final video,
-            // not at every silence-cut boundary.
-            if (index == 0) {
-                builder.setEffects(
-                    Effects(
-                        emptyList(),
-                        listOf(OverlayEffect(listOf(IntroLowerThirdOverlay())))
-                    )
-                )
+            // Podcast polish is applied to every retained clip, with a fresh
+            // processor instance per item. The lower-third appears only once.
+            val audioProcessors = if (enhanceVoice) listOf(PodcastVoiceProcessor()) else emptyList()
+            val videoEffects = if (index == 0) {
+                listOf(OverlayEffect(listOf(IntroLowerThirdOverlay())))
+            } else {
+                emptyList()
+            }
+            if (enhanceVoice || index == 0) {
+                builder.setEffects(Effects(audioProcessors, videoEffects))
             }
             builder.build()
         }
