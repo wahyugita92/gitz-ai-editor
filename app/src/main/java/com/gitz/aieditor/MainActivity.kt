@@ -125,7 +125,7 @@ private fun GitzHome() {
                     captionStatus = if (words.isEmpty()) {
                         "Tidak ditemukan ucapan yang bisa dijadikan caption."
                     } else {
-                        "Berhasil membuat ${words.size} kata caption. Ini masih hasil transkrip; belum ditempel ke video."
+                        "Berhasil membuat ${words.size} kata caption. Caption siap diatur dan disertakan saat Auto Edit."
                     }
                 }
             } catch (error: Throwable) {
@@ -403,7 +403,7 @@ private fun GitzHome() {
                         try {
                             // Audio analysis runs in the background so the UI stays responsive.
                             val analysis = SilenceAutoEditor.analyze(context, source)
-                            val editedItems = SilenceAutoEditor.createEditedItems(source, analysis.clips, enhanceVoice, format, style, captionWords, captionStyle)
+                            val editedItems = SilenceAutoEditor.createEditedItems(context, source, analysis.clips, enhanceVoice, format, style, captionWords, captionStyle)
                             val folder = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir
                             val output = File(folder, "Gitz_AutoEdit_" + System.currentTimeMillis() + ".mp4")
                             // Run every Transformer operation on one dedicated Looper.
@@ -469,7 +469,7 @@ private fun GitzHome() {
         }
         Spacer(Modifier.height(10.dp))
         Text(
-            if (isExporting) "Menganalisis suara dan merender potongan video. Jangan tutup aplikasi." else "Auto Edit memotong jeda hening dan menambahkan animasi lower-third di awal video.",
+            if (isExporting) "Menganalisis suara dan merender potongan video. Jangan tutup aplikasi." else "Auto Edit memotong jeda hening, menambahkan lower-third, dan menyertakan caption jika sudah dibuat.",
             modifier = Modifier.fillMaxWidth(), color = Color(0xFF9AA3B2),
             fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
