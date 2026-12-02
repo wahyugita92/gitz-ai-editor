@@ -36,6 +36,7 @@ class CaptionCanvasOverlay(
         val line = lines.getOrNull(lineIndex) ?: return
         val activeIndex = line.words.indexOfFirst { timeMs >= it.startMs && timeMs < it.endMs }
         if (activeIndex < 0) return
+        val emphasis = captionWordEmphasis(line, timeMs, captionStyle.animation)
 
         val scale = min(canvas.width / 1080f, canvas.height / 1920f).coerceAtLeast(0.35f)
         textPaint.textSize = captionStyle.fontSizeSp * 3f * scale
@@ -46,11 +47,7 @@ class CaptionCanvasOverlay(
         }
         val pieces = visible.map { index ->
             val word = line.words[index]
-            val highlighted = when (captionStyle.animation) {
-                CaptionAnimationMode.WORD_HIGHLIGHT -> index == activeIndex
-                CaptionAnimationMode.WORD_REPLACE -> true
-                CaptionAnimationMode.WORD_ACCUMULATE -> index == activeIndex
-            }
+            val highlighted = emphasis.getOrElse(index) { false }
             Triple(word.text, if (highlighted) captionStyle.activeWordColor.toInt() else captionStyle.inactiveWordColor.toInt(), index)
         }
         if (pieces.isEmpty()) return
