@@ -3,6 +3,8 @@ package com.gitz.aieditor
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import java.io.File
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -56,7 +58,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Composition
@@ -85,6 +88,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(UnstableApi::class)
 @Composable
 private fun GitzHome() {
     var videoUri by remember { mutableStateOf<Uri?>(null) }
@@ -208,22 +212,39 @@ private fun GitzHome() {
                 if (source != null && !isExporting) {
                     isExporting = true
                     exportMessage = null
-                    val folder = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir
-                    val output = File(folder, "Gitz_Edit_" + System.currentTimeMillis() + ".mp4")
-                    val item = EditedMediaItem.Builder(MediaItem.fromUri(source)).build()
-                    val transformer = Transformer.Builder(context)
-                        .addListener(object : Transformer.Listener {
-                            override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                    Thread {
+                        try {
+                            val analysis = SilenceAutoEditor.analyze(context, source)
+                            val editedItems = SilenceAutoEditor.createEditedItems(source, analysis.clips)
+                            val sequence = EditedMediaItemSequence.withAudioAndVideoFrom(editedItems)
+                            val composition = Composition.Builder(sequence).build()
+                            val folder = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir
+                            val output = File(folder, "Gitz_AutoEdit_" + System.currentTimeMillis() + ".mp4")
+                            val mainHandler = Handler(Looper.getMainLooper())
+                            val transformer = Transformer.Builder(context)
+                                .addListener(object : Transformer.Listener {
+                                    override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                                        mainHandler.post {
+                                            isExporting = false
+                                            val removedSeconds = analysis.removedMs / 1000.0
+                                            exportMessage = "AUTO EDIT selesai!\n\nDurasi awal: ${analysis.originalDurationMs / 1000.0} detik\nBagian yang dipotong: ${"%.1f".format(java.util.Locale.US, removedSeconds)} detik\nJumlah klip: ${analysis.clips.size}\n\nFile MP4 tersimpan di:\n${output.absolutePath}\n\nTahap ini mendeteksi keheningan dari audio lalu menyambungkan kembali bagian yang berisi suara."
+                                        }
+                                    }
+                                    override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
+                                        mainHandler.post {
+                                            isExporting = false
+                                            exportMessage = "Gagal merender hasil Auto Edit: " + (exportException.message ?: "format video belum didukung")
+                                        }
+                                    }
+                                }).build()
+                            transformer.start(composition, output.absolutePath)
+                        } catch (e: Exception) {
+                            Handler(Looper.getMainLooper()).post {
                                 isExporting = false
-                                exportMessage = "Video berhasil diproses dan disimpan di:\n" + output.absolutePath + "\n\nTahap pertama ini mengekspor ulang video ke MP4. Pemotongan jeda, subtitle, zoom, dan visual otomatis akan ditambahkan berikutnya."
+                                exportMessage = "Auto Edit gagal: " + (e.message ?: "audio video tidak dapat dianalisis")
                             }
-                            override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
-                                isExporting = false
-                                exportMessage = "Gagal memproses video: " + (exportException.message ?: "format video belum didukung")
-                            }
-                        }).build()
-                    try { transformer.start(item, output.absolutePath) }
-                    catch (e: Exception) { isExporting = false; exportMessage = "Tidak bisa memulai proses: " + e.message }
+                        }
+                    }.start()
                 }
             },
             enabled = videoUri != null && !isExporting,
@@ -233,11 +254,11 @@ private fun GitzHome() {
         ) {
             androidx.compose.material3.Icon(Icons.Outlined.AutoAwesome, contentDescription = null)
             Spacer(Modifier.width(9.dp))
-            Text(if (isExporting) "MEMPROSES VIDEO..." else "AUTO EDIT", fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text(if (isExporting) "ANALISIS & EDIT VIDEO..." else "AUTO EDIT", fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
         }
         Spacer(Modifier.height(10.dp))
         Text(
-            if (isExporting) "Sedang membuat file MP4. Jangan tutup aplikasi dulu." else "Tahap pertama: ekspor ulang video menjadi MP4.",
+            if (isExporting) "Menganalisis suara dan merender potongan video. Jangan tutup aplikasi." else "Auto Edit tahap 1: deteksi jeda dan potong bagian hening.",
             modifier = Modifier.fillMaxWidth(), color = Color(0xFF9AA3B2),
             fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
