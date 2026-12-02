@@ -108,6 +108,7 @@ private fun GitzHome() {
     var customCaptionColorHex by remember { mutableStateOf("FFD54F") }
     val context = androidx.compose.ui.platform.LocalContext.current
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    val transcriptLines = remember(captionWords) { buildCaptionLines(captionWords) }
 
     fun runCaptionTranscription(source: Uri) {
         captionStatus = "Memproses audio video..."
@@ -262,10 +263,10 @@ private fun GitzHome() {
         if (captionWords.isNotEmpty()) {
             Spacer(Modifier.height(9.dp))
             Text("HASIL TRANSKRIP (${captionWords.size} kata)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF67E8F9))
-            buildCaptionLines(captionWords).take(8).forEach { line ->
+            transcriptLines.take(8).forEach { line ->
                 Text(line.text, color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(top = 5.dp))
             }
-            if (buildCaptionLines(captionWords).size > 8) {
+            if (transcriptLines.size > 8) {
                 Text("Dan seterusnya...", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
             }
         }
