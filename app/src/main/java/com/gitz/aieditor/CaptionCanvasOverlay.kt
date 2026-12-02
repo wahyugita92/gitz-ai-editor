@@ -15,7 +15,8 @@ import kotlin.math.min
 @UnstableApi
 class CaptionCanvasOverlay(
     sourceWords: List<CaptionWord>,
-    private val captionStyle: CaptionStyleConfig
+    private val captionStyle: CaptionStyleConfig,
+    typeface: Typeface
 ) : CanvasOverlay(true) {
     private val lines = buildCaptionLines(sourceWords, captionStyle.wordsPerLine)
     private val panelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -25,10 +26,7 @@ class CaptionCanvasOverlay(
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = android.graphics.Color.WHITE
         textAlign = Paint.Align.LEFT
-        typeface = Typeface.create(
-            if (captionStyle.font == CaptionFontPreset.ROBOTO_CONDENSED) "sans-serif-condensed" else "sans-serif",
-            Typeface.BOLD
-        )
+        this.typeface = typeface
     }
 
     override fun onDraw(canvas: Canvas, presentationTimeUs: Long) {
