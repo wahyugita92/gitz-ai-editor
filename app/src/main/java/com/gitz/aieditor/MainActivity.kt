@@ -306,7 +306,7 @@ private fun GitzHome() {
                 }
             }
         } else {
-            VideoPreview(uri = videoUri!!, words = captionWords, captionStyle = captionStyle, clips = previewClips, autoZoomEnabled = autoZoomEnabled, outputFormat = format)
+            VideoPreview(uri = videoUri!!, words = captionWords, captionStyle = captionStyle, clips = previewClips, autoZoomEnabled = autoZoomEnabled, outputFormat = format, editingStyle = style)
             Spacer(Modifier.height(8.dp))
             Text("Video berhasil dipilih", color = Color(0xFF86EFAC), fontSize = 12.sp, fontWeight = FontWeight.Medium)
             Text(
@@ -736,7 +736,8 @@ private fun VideoPreview(
     captionStyle: CaptionStyleConfig,
     clips: List<Pair<Long, Long>>?,
     autoZoomEnabled: Boolean,
-    outputFormat: String
+    outputFormat: String,
+    editingStyle: String
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val player = remember(uri) { ExoPlayer.Builder(context).build() }
@@ -861,5 +862,9 @@ private fun VideoPreview(
             style = captionStyle,
             modifier = Modifier.fillMaxSize()
         )
+        if (editingStyle == "Cinematic") {
+            Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().fillMaxHeight(0.075f).background(Color.Black))
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.075f).background(Color.Black))
+        }
     }
 }
