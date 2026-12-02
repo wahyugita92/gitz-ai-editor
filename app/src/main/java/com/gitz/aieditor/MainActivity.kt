@@ -796,11 +796,14 @@ private fun VideoPreview(
                 .build()
         } ?: listOf(MediaItem.fromUri(uri))
 
-        player.setMediaItems(mediaItems)
+        // Rebuild the preview whenever the selected output format or edit preview changes.
+        // Auto-play makes the first decoded frame visible instead of leaving a black idle surface.
+        player.setMediaItems(mediaItems, /* resetPosition = */ true)
         activeClipIndex = 0
+        positionMs = 0L
         applyClipEffects(0)
         player.prepare()
-        player.playWhenReady = false
+        player.playWhenReady = true
 
         onDispose {
             player.removeListener(listener)
@@ -831,8 +834,27 @@ private fun VideoPreview(
             .clip(RoundedCornerShape(18.dp))
     ) {
         AndroidView(
-            factory = { viewContext -> PlayerView(viewContext).apply { this.player = player; useController = true } },
-            update = { it.player = player },
+            factory = { viewContext ->
+                PlayerView(viewContext).apply {
+                    this.player = player
+                    useController = true
+                    // TextureView composes reliably inside clipped Compose layouts on older Android.
+                    setUseTextureView(true)
+                    resizeMode = if (outputFormat == "Original") {
+                        androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    } else {
+                        androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                    }
+                }
+            },
+            update = {
+                it.player = player
+                it.resizeMode = if (outputFormat == "Original") {
+                    androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                } else {
+                    androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                }
+            },
             modifier = Modifier.fillMaxSize()
         )
         CaptionPreviewOverlay(
