@@ -48,7 +48,6 @@ Java_com_gitz_aieditor_WhisperNativeEngine_nativeTranscribe(
     params.print_progress = false;
     params.print_timestamps = false;
     params.print_special = false;
-    params.print_confidence = false;
     params.translate = false;
     params.language = (language_chars != nullptr && language_chars[0] != '\0')
             ? language_chars : "id";
@@ -56,7 +55,6 @@ Java_com_gitz_aieditor_WhisperNativeEngine_nativeTranscribe(
     params.no_context = true;
     params.single_segment = false;
     params.token_timestamps = true;
-    params.max_len = 1;
     params.max_tokens = 0;
 
     const int result = whisper_full(ctx, params, samples, sample_count);
