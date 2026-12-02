@@ -216,8 +216,8 @@ private fun GitzHome() {
                         try {
                             val analysis = SilenceAutoEditor.analyze(context, source)
                             val editedItems = SilenceAutoEditor.createEditedItems(source, analysis.clips)
-                            val sequence = EditedMediaItemSequence.withAudioAndVideoFrom(editedItems)
-                            val composition = Composition.Builder(sequence).build()
+                            val sequence = EditedMediaItemSequence.Builder(editedItems).build()
+                            val composition = Composition.Builder(listOf(sequence)).build()
                             val folder = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir
                             val output = File(folder, "Gitz_AutoEdit_" + System.currentTimeMillis() + ".mp4")
                             val mainHandler = Handler(Looper.getMainLooper())
