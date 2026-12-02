@@ -837,9 +837,11 @@ private fun VideoPreview(
     ) {
         AndroidView(
             factory = { viewContext ->
-                PlayerView(viewContext).apply {
+                // TextureView renders reliably inside a clipped/scrolling Compose layout.
+                // The default SurfaceView can appear black when embedded in this preview card.
+                (android.view.LayoutInflater.from(viewContext)
+                    .inflate(R.layout.player_preview, null, false) as PlayerView).apply {
                     this.player = player
-                    useController = true
                     resizeMode = if (outputFormat == "Original") {
                         androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
                     } else {
