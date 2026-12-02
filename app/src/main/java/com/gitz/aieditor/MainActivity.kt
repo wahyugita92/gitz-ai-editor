@@ -168,9 +168,9 @@ private fun GitzHome() {
                             captionStatus = "Mengenali ucapan bagian $chunk... menyiapkan audio"
                         }
                     },
-                    onInferenceProgress = { chunk, percent ->
+                    onChunkCompleted = { chunk, wordsFound ->
                         mainHandler.post {
-                            captionStatus = "Mengenali ucapan bagian $chunk... $percent%"
+                            captionStatus = "Bagian $chunk selesai · $wordsFound kata ditemukan. Melanjutkan..."
                         }
                     }
                 )
