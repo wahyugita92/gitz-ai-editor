@@ -714,7 +714,6 @@ private fun VideoPreview(
 
         onDispose {
             player.removeListener(listener)
-            player.setVideoEffects(emptyList())
         }
     }
 
