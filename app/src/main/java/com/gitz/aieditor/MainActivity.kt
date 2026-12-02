@@ -1,0 +1,308 @@
+package com.gitz.aieditor
+
+import android.net.Uri
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Expand
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+
+private val Background = Color(0xFF090B10)
+private val Panel = Color(0xFF151923)
+private val Accent = Color(0xFF8B5CF6)
+private val Muted = Color(0xFF9AA3B2)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            MaterialTheme(
+                colorScheme = darkColorScheme(
+                    primary = Accent,
+                    background = Background,
+                    surface = Panel,
+                    onBackground = Color.White,
+                    onSurface = Color.White
+                )
+            ) {
+                GitzHome()
+            }
+        }
+    }
+}
+
+@Composable
+private fun GitzHome() {
+    var videoUri by remember { mutableStateOf<Uri?>(null) }
+    var format by remember { mutableStateOf("9:16") }
+    var style by remember { mutableStateOf("Modern") }
+
+    val videoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            videoUri = uri
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Background)
+            .padding(horizontal = 20.dp)
+    ) {
+        Spacer(Modifier.height(22.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Brush.linearGradient(listOf(Accent, Color(0xFF22D3EE)))),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("G", fontSize = 25.sp, fontWeight = FontWeight.Black, color = Color.White)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text("GITZ AI EDITOR", fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
+                Text("Your video, edited smarter", fontSize = 11.sp, color = Muted)
+            }
+            Surface(shape = CircleShape, color = Panel) {
+                androidx.compose.material3.Icon(
+                    imageVector = Icons.Outlined.Settings,
+                    contentDescription = "Settings",
+                    tint = Color.White,
+                    modifier = Modifier.padding(10.dp).size(20.dp)
+                )
+            }
+        }
+
+        Spacer(Modifier.height(28.dp))
+        Text("Make something", fontSize = 27.sp, fontWeight = FontWeight.Bold)
+        Text("great today.", fontSize = 27.sp, fontWeight = FontWeight.Bold, color = Accent)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Masukkan video talking head. Biar AI bantu mengerjakan editing yang repetitif.",
+            fontSize = 13.sp,
+            color = Muted,
+            lineHeight = 19.sp
+        )
+
+        Spacer(Modifier.height(22.dp))
+        if (videoUri == null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1.65f)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Panel)
+                    .border(1.dp, Color(0xFF343B4B), RoundedCornerShape(22.dp))
+                    .clickable { videoPicker.launch(arrayOf("video/*")) },
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        modifier = Modifier.size(58.dp).clip(CircleShape).background(Color(0xFF29233E)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        androidx.compose.material3.Icon(
+                            Icons.Outlined.FolderOpen,
+                            contentDescription = null,
+                            tint = Color(0xFFB9A1FF),
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text("Pilih video dari galeri", fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(4.dp))
+                    Text("MP4, MOV, dan format video lainnya", fontSize = 11.sp, color = Muted)
+                }
+            }
+        } else {
+            VideoPreview(uri = videoUri!!)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Video berhasil dipilih",
+                color = Color(0xFF86EFAC),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                "Ketuk area video untuk memilih video lain.",
+                color = Muted,
+                fontSize = 11.sp,
+                modifier = Modifier.clickable { videoPicker.launch(arrayOf("video/*")) }
+            )
+        }
+
+        Spacer(Modifier.height(20.dp))
+        Text("OUTPUT FORMAT", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Muted, letterSpacing = 1.sp)
+        Spacer(Modifier.height(9.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FormatOption("9:16", "Vertical", format == "9:16", Modifier.weight(1f)) { format = "9:16" }
+            FormatOption("16:9", "Horizontal", format == "16:9", Modifier.weight(1f)) { format = "16:9" }
+            FormatOption("Original", "Asli", format == "Original", Modifier.weight(1f)) { format = "Original" }
+        }
+
+        Spacer(Modifier.height(19.dp))
+        Text("EDITING STYLE", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Muted, letterSpacing = 1.sp)
+        Spacer(Modifier.height(9.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            listOf("Modern", "Cinematic", "Podcast").forEach { item ->
+                val selected = style == item
+                Surface(
+                    modifier = Modifier.weight(1f).clickable { style = item },
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (selected) Color(0xFF30264D) else Panel,
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        if (selected) Accent else Color(0xFF252B38)
+                    )
+                ) {
+                    Text(
+                        item,
+                        modifier = Modifier.padding(vertical = 12.dp),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        fontSize = 12.sp,
+                        color = if (selected) Color.White else Muted,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(22.dp))
+        Button(
+            onClick = { /* Auto-edit engine will be connected in the next development stage. */ },
+            enabled = videoUri != null,
+            modifier = Modifier.fillMaxWidth().height(54.dp),
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Accent,
+                disabledContainerColor = Color(0xFF292D38)
+            )
+        ) {
+            androidx.compose.material3.Icon(Icons.Outlined.AutoAwesome, contentDescription = null)
+            Spacer(Modifier.width(9.dp))
+            Text("AUTO EDIT", fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(
+            "Tahap awal: import dan preview video. Mesin AI editing dibangun bertahap.",
+            modifier = Modifier.fillMaxWidth(),
+            color = Color(0xFF737D8D),
+            fontSize = 10.sp,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+        Spacer(Modifier.height(20.dp))
+    }
+}
+
+@Composable
+private fun FormatOption(
+    ratio: String,
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = modifier.clickable(onClick = onClick),
+        shape = RoundedCornerShape(13.dp),
+        color = if (selected) Color(0xFF30264D) else Panel,
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            if (selected) Accent else Color(0xFF252B38)
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 11.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(ratio, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(label, fontSize = 10.sp, color = if (selected) Color(0xFFC9B8FF) else Muted)
+        }
+    }
+}
+
+@Composable
+private fun VideoPreview(uri: Uri) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val player = remember(uri) {
+        ExoPlayer.Builder(context).build().apply {
+            setMediaItem(MediaItem.fromUri(uri))
+            prepare()
+            playWhenReady = false
+        }
+    }
+
+    DisposableEffect(player) {
+        onDispose { player.release() }
+    }
+
+    AndroidView(
+        factory = { viewContext ->
+            PlayerView(viewContext).apply {
+                this.player = player
+                useController = true
+            }
+        },
+        update = { it.player = player },
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(16f / 9f)
+            .clip(RoundedCornerShape(18.dp))
+    )
+}
