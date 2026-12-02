@@ -108,3 +108,42 @@ fun mapCaptionWordsToClip(
         }
     }
 }
+
+/**
+ * Replaces the text of one caption line while preserving its timing.
+ * If the number of words changes, the original line interval is divided evenly.
+ * An empty replacement removes the selected line.
+ */
+fun replaceCaptionLineText(
+    words: List<CaptionWord>,
+    lineIndex: Int,
+    replacementText: String
+): List<CaptionWord> {
+    val lines = buildCaptionLines(words)
+    require(lineIndex in lines.indices) { "Caption line index is out of range" }
+    val line = lines[lineIndex]
+    val tokens = replacementText.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+    val replacement = when {
+        tokens.isEmpty() -> emptyList()
+        tokens.size == line.words.size -> tokens.mapIndexed { index, token ->
+            CaptionWord(token, line.words[index].startMs, line.words[index].endMs)
+        }
+        else -> {
+            val duration = line.endMs - line.startMs
+            require(duration >= tokens.size.toLong()) { "Too many words for this caption timing interval" }
+            tokens.mapIndexed { index, token ->
+                val start = line.startMs + duration * index / tokens.size
+                val end = line.startMs + duration * (index + 1) / tokens.size
+                CaptionWord(token, start, end)
+            }
+        }
+    }
+
+    val firstIndex = words.indexOf(line.words.first())
+    val lastIndex = words.indexOf(line.words.last())
+    require(firstIndex >= 0 && lastIndex >= firstIndex) { "Caption words are not present in the source list" }
+    return words.toMutableList().apply {
+        subList(firstIndex, lastIndex + 1).clear()
+        addAll(firstIndex, replacement)
+    }
+}
