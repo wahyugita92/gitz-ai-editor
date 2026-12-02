@@ -101,4 +101,35 @@ class CaptionTimingTest {
         assertEquals(listOf(CaptionWord("aman", 300L, 450L)), assembleCaptionWords(tokens))
     }
 
+    @Test
+    fun captionWordsAreRemappedToEachRetainedClipTimeline() {
+        val source = listOf(
+            CaptionWord("before", 0L, 90L),
+            CaptionWord("crossing-start", 80L, 130L),
+            CaptionWord("inside", 150L, 220L),
+            CaptionWord("crossing-end", 280L, 340L),
+            CaptionWord("after", 350L, 400L)
+        )
+
+        assertEquals(
+            listOf(
+                CaptionWord("crossing-start", 0L, 30L),
+                CaptionWord("inside", 70L, 140L),
+                CaptionWord("crossing-end", 200L, 250L)
+            ),
+            mapCaptionWordsToClip(source, 100L, 350L)
+        )
+    }
+
+    @Test
+    fun captionWordsDoNotLeakAcrossAdjacentClips() {
+        val source = listOf(
+            CaptionWord("first", 100L, 200L),
+            CaptionWord("second", 200L, 300L)
+        )
+
+        assertEquals(listOf(CaptionWord("first", 0L, 100L)), mapCaptionWordsToClip(source, 100L, 200L))
+        assertEquals(listOf(CaptionWord("second", 0L, 100L)), mapCaptionWordsToClip(source, 200L, 300L))
+    }
+
 }
