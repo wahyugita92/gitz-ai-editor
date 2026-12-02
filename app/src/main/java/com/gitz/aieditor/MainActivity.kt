@@ -109,9 +109,33 @@ private fun GitzHome() {
     var editingCaptionLineIndex by remember { mutableStateOf<Int?>(null) }
     var editingCaptionLineText by remember { mutableStateOf("") }
     var autoZoomEnabled by remember { mutableStateOf(true) }
+    var previewClips by remember { mutableStateOf<List<Pair<Long, Long>>?>(null) }
+    var previewBusy by remember { mutableStateOf(false) }
+    var previewStatus by remember { mutableStateOf<String?>(null) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val transcriptLines = remember(captionWords) { buildCaptionLines(captionWords) }
+
+    fun prepareEditPreview(source: Uri) {
+        if (previewBusy || isExporting) return
+        previewBusy = true
+        previewStatus = "Menganalisis jeda untuk preview..."
+        Thread {
+            try {
+                val analysis = SilenceAutoEditor.analyze(context.applicationContext, source)
+                mainHandler.post {
+                    previewClips = analysis.clips
+                    previewBusy = false
+                    previewStatus = "Preview siap: ${analysis.clips.size} klip, ${analysis.removedMs / 1000.0} detik jeda dipotong."
+                }
+            } catch (error: Throwable) {
+                mainHandler.post {
+                    previewBusy = false
+                    previewStatus = "Gagal menyiapkan preview: " + (error.message ?: error.javaClass.simpleName)
+                }
+            }
+        }.start()
+    }
 
     fun runCaptionTranscription(source: Uri) {
         captionStatus = "Memproses audio video..."
@@ -169,7 +193,7 @@ private fun GitzHome() {
 
     val videoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
-    ) { uri -> if (uri != null) videoUri = uri }
+    ) { uri -> if (uri != null) { videoUri = uri; previewClips = null; previewStatus = null; captionWords = emptyList() } }
 
     Column(
         modifier = Modifier
@@ -229,7 +253,7 @@ private fun GitzHome() {
                 }
             }
         } else {
-            VideoPreview(uri = videoUri!!, words = captionWords, captionStyle = captionStyle)
+            VideoPreview(uri = videoUri!!, words = captionWords, captionStyle = captionStyle, clips = previewClips, autoZoomEnabled = autoZoomEnabled)
             Spacer(Modifier.height(8.dp))
             Text("Video berhasil dipilih", color = Color(0xFF86EFAC), fontSize = 12.sp, fontWeight = FontWeight.Medium)
             Text(
@@ -237,6 +261,23 @@ private fun GitzHome() {
                 color = Muted, fontSize = 11.sp,
                 modifier = Modifier.clickable { videoPicker.launch(arrayOf("video/*")) }
             )
+        }
+
+        Spacer(Modifier.height(14.dp))
+        Button(
+            onClick = { videoUri?.let { prepareEditPreview(it) } },
+            enabled = videoUri != null && !previewBusy && !captionBusy && !isExporting,
+            modifier = Modifier.fillMaxWidth().height(46.dp),
+            shape = RoundedCornerShape(13.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Color(0xFF263449),
+                disabledContainerColor = Color(0xFF292D38)
+            )
+        ) {
+            Text(if (previewBusy) "MENYIAPKAN PREVIEW..." else "PREVIEW AUTO EDIT", fontWeight = FontWeight.Bold)
+        }
+        if (previewStatus != null) {
+            Text(previewStatus!!, color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
         }
 
         Spacer(Modifier.height(18.dp))
