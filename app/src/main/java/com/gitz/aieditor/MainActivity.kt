@@ -106,6 +106,8 @@ private fun GitzHome() {
     var captionProgress by remember { mutableStateOf(0) }
     var captionStyle by remember { mutableStateOf(CaptionStyleConfig()) }
     var customCaptionColorHex by remember { mutableStateOf("FFD54F") }
+    var editingCaptionLineIndex by remember { mutableStateOf<Int?>(null) }
+    var editingCaptionLineText by remember { mutableStateOf("") }
     val context = androidx.compose.ui.platform.LocalContext.current
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val transcriptLines = remember(captionWords) { buildCaptionLines(captionWords) }
@@ -263,8 +265,20 @@ private fun GitzHome() {
         if (captionWords.isNotEmpty()) {
             Spacer(Modifier.height(9.dp))
             Text("HASIL TRANSKRIP (${captionWords.size} kata)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF67E8F9))
-            transcriptLines.take(8).forEach { line ->
-                Text(line.text, color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(top = 5.dp))
+            Text("Ketuk baris caption untuk mengoreksi teks.", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 3.dp))
+            transcriptLines.take(8).forEachIndexed { index, line ->
+                Text(
+                    line.text,
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            editingCaptionLineIndex = index
+                            editingCaptionLineText = line.text
+                        }
+                        .padding(top = 7.dp, bottom = 3.dp)
+                )
             }
             if (transcriptLines.size > 8) {
                 Text("Dan seterusnya...", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
@@ -474,6 +488,48 @@ private fun GitzHome() {
             fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
         Spacer(Modifier.height(24.dp))
+    }
+
+    if (editingCaptionLineIndex != null) {
+        AlertDialog(
+            onDismissRequest = { editingCaptionLineIndex = null },
+            title = { Text("Edit teks caption") },
+            text = {
+                Column {
+                    Text("Timing kata tetap dipertahankan jika jumlah katanya sama.", color = Muted, fontSize = 12.sp)
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = editingCaptionLineText,
+                        onValueChange = { editingCaptionLineText = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2,
+                        maxLines = 4
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val index = editingCaptionLineIndex
+                    if (index != null) {
+                        runCatching {
+                            replaceCaptionLineText(captionWords, index, editingCaptionLineText)
+                        }.onSuccess { updated ->
+                            captionWords = updated
+                            captionStatus = "Teks caption berhasil diperbarui."
+                            editingCaptionLineIndex = null
+                        }.onFailure { error ->
+                            captionStatus = "Tidak bisa menyimpan caption: " + (error.message ?: "periksa teks")
+                        }
+                    }
+                }) { Text("Simpan") }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingCaptionLineIndex = null }) { Text("Batal") }
+            },
+            containerColor = Panel,
+            titleContentColor = Color.White,
+            textContentColor = Muted
+        )
     }
 
     if (exportMessage != null) {
