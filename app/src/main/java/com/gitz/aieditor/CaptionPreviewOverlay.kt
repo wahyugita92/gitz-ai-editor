@@ -1,0 +1,78 @@
+package com.gitz.aieditor
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/**
+ * Lightweight caption overlay for the in-app preview.
+ *
+ * The caller supplies the current source-video position, so this composable
+ * does not start a timer or perform any background work of its own.
+ */
+@Composable
+fun CaptionPreviewOverlay(
+    line: CaptionLine?,
+    positionMs: Long,
+    style: CaptionStyleConfig,
+    modifier: Modifier = Modifier
+) {
+    if (line == null) return
+
+    val activeIndex = line.words.indexOfFirst {
+        positionMs >= it.startMs && positionMs < it.endMs
+    }
+    if (activeIndex < 0) return
+
+    val alignment = when (style.position) {
+        CaptionPosition.TOP_CENTER -> Alignment.TopCenter
+        CaptionPosition.CENTER -> Alignment.Center
+        CaptionPosition.BOTTOM_CENTER -> Alignment.BottomCenter
+    }
+    val emphasis = captionWordEmphasis(line, positionMs, style.animation)
+
+    Box(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = alignment
+    ) {
+        Row(
+            modifier = Modifier
+                .padding(horizontal = 14.dp, vertical = 22.dp)
+                .background(Color.Black.copy(alpha = 0.62f), RoundedCornerShape(10.dp))
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            line.words.forEachIndexed { index, word ->
+                if (style.animation != CaptionAnimationMode.WORD_REPLACE || index == activeIndex) {
+                    val highlighted = emphasis.getOrElse(index) { false }
+                    val wordColor = if (highlighted) {
+                        Color(style.activeWordColor)
+                    } else {
+                        Color(style.inactiveWordColor)
+                    }
+                    Text(
+                        text = word.text,
+                        color = wordColor,
+                        fontSize = style.fontSizeSp.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.SansSerif
+                    )
+                }
+            }
+        }
+    }
+}
