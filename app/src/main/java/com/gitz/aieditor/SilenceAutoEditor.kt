@@ -168,7 +168,8 @@ object SilenceAutoEditor {
         outputFormat: String = "Original",
         editingStyle: String = "Modern",
         captionWords: List<CaptionWord> = emptyList(),
-        captionStyle: CaptionStyleConfig = CaptionStyleConfig()
+        captionStyle: CaptionStyleConfig = CaptionStyleConfig(),
+        autoZoomEnabled: Boolean = true
     ): List<EditedMediaItem> {
         return clips.mapIndexed { index, (startMs, endMs) ->
             val clipping = MediaItem.ClippingConfiguration.Builder()
@@ -193,6 +194,11 @@ object SilenceAutoEditor {
                     targetAspectRatio,
                     Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
                 ))
+            }
+
+            // Add a gentle push-in to alternating retained clips to create visual rhythm.
+            if (autoZoomEnabled && index % 2 == 1 && endMs - startMs >= 1_200L) {
+                videoEffects.add(AutoZoomEffect.create())
             }
 
             // Cinematic style adds subtle widescreen-style black bars.
