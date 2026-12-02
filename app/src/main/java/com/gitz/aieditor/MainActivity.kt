@@ -385,7 +385,7 @@ private fun GitzHome() {
                         try {
                             // Audio analysis runs in the background so the UI stays responsive.
                             val analysis = SilenceAutoEditor.analyze(context, source)
-                            val editedItems = SilenceAutoEditor.createEditedItems(source, analysis.clips, enhanceVoice, format, style)
+                            val editedItems = SilenceAutoEditor.createEditedItems(source, analysis.clips, enhanceVoice, format, style, captionWords, captionStyle)
                             val folder = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir
                             val output = File(folder, "Gitz_AutoEdit_" + System.currentTimeMillis() + ".mp4")
                             // Run every Transformer operation on one dedicated Looper.
