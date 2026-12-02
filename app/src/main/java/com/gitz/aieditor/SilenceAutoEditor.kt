@@ -11,6 +11,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.Effects
+import androidx.media3.effect.Presentation
 import androidx.media3.effect.OverlayEffect
 import java.nio.ByteOrder
 import kotlin.math.sqrt
@@ -159,7 +160,13 @@ object SilenceAutoEditor {
         }
     }
 
-    fun createEditedItems(uri: Uri, clips: List<Pair<Long, Long>>, enhanceVoice: Boolean = false): List<EditedMediaItem> {
+    fun createEditedItems(
+        uri: Uri,
+        clips: List<Pair<Long, Long>>,
+        enhanceVoice: Boolean = false,
+        outputFormat: String = "Original",
+        editingStyle: String = "Modern"
+    ): List<EditedMediaItem> {
         return clips.mapIndexed { index, (startMs, endMs) ->
             val clipping = MediaItem.ClippingConfiguration.Builder()
                 .setStartPositionMs(startMs)
@@ -171,15 +178,29 @@ object SilenceAutoEditor {
                 .build()
 
             val builder = EditedMediaItem.Builder(item)
-            // Podcast polish is applied to every retained clip, with a fresh
-            // processor instance per item. The lower-third appears only once.
-            val audioProcessors = if (enhanceVoice) listOf(PodcastVoiceProcessor()) else emptyList()
-            val videoEffects = if (index == 0) {
-                listOf(OverlayEffect(listOf(IntroLowerThirdOverlay())))
-            } else {
-                emptyList()
+            // Apply the selected aspect ratio to every retained clip.
+            val videoEffects = mutableListOf<androidx.media3.common.Effect>()
+            val targetAspectRatio = when (outputFormat) {
+                "9:16" -> 9f / 16f
+                "16:9" -> 16f / 9f
+                else -> null
             }
-            if (enhanceVoice || index == 0) {
+            if (targetAspectRatio != null) {
+                videoEffects.add(Presentation.createForAspectRatio(
+                    targetAspectRatio,
+                    Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
+                ))
+            }
+
+            // Cinematic style adds subtle widescreen-style black bars.
+            val overlays = mutableListOf<androidx.media3.effect.TextureOverlay>()
+            if (editingStyle == "Cinematic") overlays.add(CinematicBarsOverlay())
+            if (index == 0) overlays.add(IntroLowerThirdOverlay())
+            if (overlays.isNotEmpty()) videoEffects.add(OverlayEffect(overlays))
+
+            // Podcast polish is applied to every retained clip, with a fresh processor instance per item.
+            val audioProcessors = if (enhanceVoice) listOf(PodcastVoiceProcessor()) else emptyList()
+            if (audioProcessors.isNotEmpty() || videoEffects.isNotEmpty()) {
                 builder.setEffects(Effects(audioProcessors, videoEffects))
             }
             builder.build()
