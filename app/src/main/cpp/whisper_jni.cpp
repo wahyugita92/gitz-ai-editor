@@ -55,7 +55,16 @@ Java_com_gitz_aieditor_WhisperNativeEngine_nativeTranscribe(
     params.no_context = true;
     params.single_segment = false;
     params.token_timestamps = true;
-    params.max_tokens = 0;
+
+    // Keep decoding bounded on entry-level phones: greedy best_of=1 avoids
+    // evaluating multiple candidate sequences for every audio chunk.
+    params.greedy.best_of = 1;
+    // Do not repeat decoding with progressively higher temperatures on
+    // uncertain/noisy audio; one deterministic pass is more predictable.
+    params.temperature = 0.0f;
+    params.temperature_inc = 0.0f;
+    // Ten seconds of speech should fit comfortably; cap pathological output.
+    params.max_tokens = 128;
 
     const int result = whisper_full(ctx, params, samples, sample_count);
     if (language_chars != nullptr) env->ReleaseStringUTFChars(language, language_chars);
