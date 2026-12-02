@@ -169,7 +169,7 @@ class CaptionTimingTest {
     fun emptyManualCaptionEditRemovesSelectedLine() {
         val source = listOf(
             CaptionWord("hapus", 100L, 200L),
-            CaptionWord("ini", 210L, 300L),
+            CaptionWord("ini.", 210L, 300L),
             CaptionWord("tetap", 400L, 500L)
         )
 
