@@ -10,6 +10,8 @@ import android.os.Build
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.Effects
+import androidx.media3.effect.OverlayEffect
 import java.nio.ByteOrder
 import kotlin.math.sqrt
 
@@ -158,7 +160,7 @@ object SilenceAutoEditor {
     }
 
     fun createEditedItems(uri: Uri, clips: List<Pair<Long, Long>>): List<EditedMediaItem> {
-        return clips.map { (startMs, endMs) ->
+        return clips.mapIndexed { index, (startMs, endMs) ->
             val clipping = MediaItem.ClippingConfiguration.Builder()
                 .setStartPositionMs(startMs)
                 .setEndPositionMs(endMs)
@@ -167,7 +169,19 @@ object SilenceAutoEditor {
                 .setUri(uri)
                 .setClippingConfiguration(clipping)
                 .build()
-            EditedMediaItem.Builder(item).build()
+
+            val builder = EditedMediaItem.Builder(item)
+            // Apply one animated lower-third at the beginning of the final video,
+            // not at every silence-cut boundary.
+            if (index == 0) {
+                builder.setEffects(
+                    Effects(
+                        emptyList(),
+                        listOf(OverlayEffect(listOf(IntroLowerThirdOverlay())))
+                    )
+                )
+            }
+            builder.build()
         }
     }
 }
