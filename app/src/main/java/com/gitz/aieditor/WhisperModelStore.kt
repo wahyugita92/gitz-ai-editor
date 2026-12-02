@@ -75,6 +75,7 @@ object WhisperModelStore {
 
                 val total = connection.contentLengthLong.takeIf { it > 0L } ?: MODEL_SIZE_BYTES
                 var downloaded = 0L
+                var lastProgressReport = 0L
                 temporary.delete()
                 connection.inputStream.use { input ->
                     FileOutputStream(temporary).use { output ->
@@ -85,7 +86,10 @@ object WhisperModelStore {
                             if (count < 0) break
                             output.write(buffer, 0, count)
                             downloaded += count
-                            onProgress(downloaded, total)
+                            if (downloaded - lastProgressReport >= 512L * 1024L || downloaded >= total) {
+                                onProgress(downloaded, total)
+                                lastProgressReport = downloaded
+                            }
                         }
                         output.fd.sync()
                     }
