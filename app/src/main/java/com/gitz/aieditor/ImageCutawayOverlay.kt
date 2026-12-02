@@ -62,8 +62,12 @@ class ImageCutawayOverlay(
                 resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
                 if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
+                var sampleSize = 1
+                while (max(bounds.outWidth, bounds.outHeight) / (sampleSize * 2) >= 1280) {
+                    sampleSize *= 2
+                }
                 val options = BitmapFactory.Options().apply {
-                    inSampleSize = max(1, max(bounds.outWidth, bounds.outHeight) / 1280)
+                    inSampleSize = sampleSize
                     inPreferredConfig = Bitmap.Config.ARGB_8888
                 }
                 resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
