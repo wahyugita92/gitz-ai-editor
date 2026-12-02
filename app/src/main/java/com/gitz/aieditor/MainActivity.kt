@@ -108,6 +108,7 @@ private fun GitzHome() {
     var customCaptionColorHex by remember { mutableStateOf("FFD54F") }
     var editingCaptionLineIndex by remember { mutableStateOf<Int?>(null) }
     var editingCaptionLineText by remember { mutableStateOf("") }
+    var autoZoomEnabled by remember { mutableStateOf(true) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val transcriptLines = remember(captionWords) { buildCaptionLines(captionWords) }
@@ -405,6 +406,14 @@ private fun GitzHome() {
         }
         Text("Style dipilih: $style", color = Color(0xFFC9B8FF), fontSize = 11.sp, modifier = Modifier.padding(top = 7.dp))
 
+        Spacer(Modifier.height(16.dp))
+        Text("AUTO ZOOM", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Muted, letterSpacing = 1.sp)
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            FormatOption("Aktif", "Zoom halus", autoZoomEnabled, Modifier.weight(1f)) { autoZoomEnabled = true }
+            FormatOption("Mati", "Tanpa zoom", !autoZoomEnabled, Modifier.weight(1f)) { autoZoomEnabled = false }
+        }
+
         Spacer(Modifier.height(22.dp))
         Button(
             onClick = {
@@ -417,7 +426,7 @@ private fun GitzHome() {
                         try {
                             // Audio analysis runs in the background so the UI stays responsive.
                             val analysis = SilenceAutoEditor.analyze(context, source)
-                            val editedItems = SilenceAutoEditor.createEditedItems(context, source, analysis.clips, enhanceVoice, format, style, captionWords, captionStyle)
+                            val editedItems = SilenceAutoEditor.createEditedItems(context, source, analysis.clips, enhanceVoice, format, style, captionWords, captionStyle, autoZoomEnabled)
                             val folder = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir
                             val output = File(folder, "Gitz_AutoEdit_" + System.currentTimeMillis() + ".mp4")
                             // Run every Transformer operation on one dedicated Looper.
