@@ -114,8 +114,8 @@ class CaptionTimingTest {
         assertEquals(
             listOf(
                 CaptionWord("crossing-start", 0L, 30L),
-                CaptionWord("inside", 70L, 140L),
-                CaptionWord("crossing-end", 200L, 250L)
+                CaptionWord("inside", 50L, 120L),
+                CaptionWord("crossing-end", 180L, 240L)
             ),
             mapCaptionWordsToClip(source, 100L, 350L)
         )
