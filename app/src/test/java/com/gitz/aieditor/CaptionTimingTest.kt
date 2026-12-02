@@ -1,6 +1,7 @@
 package com.gitz.aieditor
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CaptionTimingTest {
@@ -191,7 +192,7 @@ class CaptionTimingTest {
     fun autoZoomNeverScalesBelowOneOrAboveMaximum() {
         for (timeUs in listOf(-1_000_000L, 0L, 250_000L, 700_000L, 1_400_000L, 4_000_000L)) {
             val scale = AutoZoomEffect.scaleAt(timeUs)
-            assert(scale >= 1f && scale <= AutoZoomEffect.MAX_SCALE)
+            assertTrue("scale out of bounds at $timeUs: $scale", scale >= 1f && scale <= AutoZoomEffect.MAX_SCALE)
         }
     }
 
