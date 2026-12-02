@@ -13,7 +13,7 @@ import kotlin.math.max
  * Decodes the selected video's audio to mono 16 kHz float PCM in bounded chunks.
  * It never holds the complete soundtrack in memory.
  */
-object WhisperAudioDecoder {
+object VideoAudioChunkDecoder {
     private const val TARGET_RATE = 16_000
     private const val CHUNK_SECONDS = 30
     private const val MIN_FINAL_SECONDS = 1
