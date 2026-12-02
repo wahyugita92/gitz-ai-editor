@@ -187,7 +187,7 @@ private fun GitzHome() {
                         "Berhasil membuat Auto Caption · ${words.size} kata."
                     }
                     captionSuccessMessage = if (words.isNotEmpty()) {
-                        "Berhasil membuat Auto Caption!\\n\\n${words.size} kata berhasil dikenali. Caption sekarang aktif di preview dan akan disertakan saat Auto Edit."
+                        "Berhasil membuat Auto Caption!\n\n${words.size} kata berhasil dikenali. Caption sekarang aktif di preview dan akan disertakan saat Auto Edit."
                     } else null
                 }
             } catch (error: Throwable) {
