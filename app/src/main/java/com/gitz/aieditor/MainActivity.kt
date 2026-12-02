@@ -261,7 +261,7 @@ private fun VideoPreview(uri: Uri) {
     }
     DisposableEffect(player) { onDispose { player.release() } }
     AndroidView(
-        factory = { viewContext -> PlayerView(viewContext).apply { player = this@VideoPreview.player; useController = true } },
+        factory = { viewContext -> PlayerView(viewContext).apply { this.player = player; useController = true } },
         update = { it.player = player },
         modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(18.dp))
     )
