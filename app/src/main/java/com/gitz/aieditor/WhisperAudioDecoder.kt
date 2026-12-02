@@ -15,7 +15,7 @@ import kotlin.math.max
  */
 object WhisperAudioDecoder {
     private const val TARGET_RATE = 16_000
-    private const val CHUNK_SECONDS = 25
+    private const val CHUNK_SECONDS = 10
     private const val MIN_FINAL_SECONDS = 1
     private const val TIMEOUT_US = 10_000L
 
