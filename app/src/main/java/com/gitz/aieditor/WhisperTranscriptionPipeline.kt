@@ -14,7 +14,8 @@ object WhisperTranscriptionPipeline {
         videoUri: Uri,
         language: String = "id",
         threads: Int = 2,
-        onChunkStarted: ((chunkNumber: Int) -> Unit)? = null
+        onChunkStarted: ((chunkNumber: Int) -> Unit)? = null,
+        onInferenceProgress: ((chunkNumber: Int, percent: Int) -> Unit)? = null
     ): List<CaptionWord> {
         require(threads in 1..2) { "Gunakan 1 atau 2 thread pada perangkat ringan" }
         check(WhisperModelStore.isModelReady(context)) {
@@ -26,16 +27,19 @@ object WhisperTranscriptionPipeline {
         WhisperNativeEngine.open(WhisperModelStore.modelFile(context).absolutePath).use { engine ->
             WhisperAudioDecoder.decodeInChunks(context, videoUri) { samples, startMs ->
                 completedChunks++
-                onChunkStarted?.invoke(completedChunks)
+                val currentChunk = completedChunks
+                onChunkStarted?.invoke(currentChunk)
                 val offsetCentiseconds = startMs / 10L
-                val timedTokens = engine.transcribe(samples, language, threads).map { token ->
+                val timedTokens = engine.transcribe(
+                    samples, language, threads,
+                    onProgress = { percent -> onInferenceProgress?.invoke(currentChunk, percent) }
+                ).map { token ->
                     token.copy(
                         startCentiseconds = token.startCentiseconds + offsetCentiseconds,
                         endCentiseconds = token.endCentiseconds + offsetCentiseconds
                     )
                 }
                 words += assembleCaptionWords(timedTokens)
-                
             }
         }
         return words.sortedBy { it.startMs }
