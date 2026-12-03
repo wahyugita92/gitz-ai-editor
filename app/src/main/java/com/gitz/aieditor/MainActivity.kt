@@ -138,6 +138,7 @@ private fun GitzHome() {
     var renameProject by remember { mutableStateOf<GitzProject?>(null) }
     var renameProjectName by remember { mutableStateOf("") }
     var deleteProject by remember { mutableStateOf<GitzProject?>(null) }
+    var resetEditDialogOpen by remember { mutableStateOf(false) }
     var visualUri by remember {
         mutableStateOf(savedPreferences.getString("visual_uri", null)?.let { saved -> runCatching { Uri.parse(saved) }.getOrNull() })
     }
@@ -471,9 +472,9 @@ private fun GitzHome() {
                     onClick = { toolDialog = "manualcut" }, onLongClick = { toolDialog = "manualcut" }, modifier = Modifier.weight(1f))
                 CompactTool("Keyframe", "${zoomKeyframes.size} titik", enabled = true,
                     onClick = { toolDialog = "zoom" }, onLongClick = { toolDialog = "zoom" }, modifier = Modifier.weight(1f))
-                CompactTool("Reset edit", "Preview asli", enabled = !isExporting,
-                    onClick = { manualCutRanges = emptyList(); previewClips = null; previewGeneration += 1L; previewStatus = "Potongan manual direset. Preview dikembalikan ke video asli." },
-                    onLongClick = { toolDialog = "manualcut" }, modifier = Modifier.weight(1f))
+                CompactTool("Reset edit", "Kembalikan pengaturan edit", enabled = !isExporting && !captionBusy,
+                    onClick = { resetEditDialogOpen = true },
+                    onLongClick = { resetEditDialogOpen = true }, modifier = Modifier.weight(1f))
             }
         }
 
@@ -638,6 +639,50 @@ private fun GitzHome() {
                 }
             }
         }
+    }
+
+    if (resetEditDialogOpen) {
+        AlertDialog(
+            onDismissRequest = { resetEditDialogOpen = false },
+            title = { Text("Reset semua edit?") },
+            text = {
+                Text(
+                    "Pengaturan edit proyek ini akan dikembalikan ke awal, termasuk caption, zoom, potongan manual, transisi, audio, dan visual tambahan. Video sumber, proyek, API key Groq, serta hasil render yang sudah dibuat tidak akan dihapus.",
+                    color = Muted
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    captionWords = emptyList()
+                    captionStyle = CaptionStyleConfig()
+                    format = "9:16"
+                    autoZoomEnabled = true
+                    voiceEnhancementStrength = 0.8f
+                    zoomKeyframes = emptyList()
+                    transitionStyle = "Cut"
+                    transitionDurationMs = 350
+                    manualCutRanges = emptyList()
+                    previewClips = null
+                    previewGeneration += 1L
+                    visualUri = null
+                    visualDurationSeconds = 2
+                    savedPreferences.edit().remove("visual_uri").apply()
+                    captionStatus = "Semua pengaturan edit dikembalikan ke awal."
+                    captionSuccessMessage = null
+                    previewStatus = "Preview dikembalikan ke video asli."
+                    undoHistory = emptyList()
+                    redoHistory = emptyList()
+                    lastHistorySnapshot = null
+                    resetEditDialogOpen = false
+                }) { Text("Reset edit", color = Color(0xFFFCA5A5)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { resetEditDialogOpen = false }) { Text("Batal") }
+            },
+            containerColor = Panel,
+            titleContentColor = Color.White,
+            textContentColor = Muted
+        )
     }
 
     if (projectDialogOpen) {
