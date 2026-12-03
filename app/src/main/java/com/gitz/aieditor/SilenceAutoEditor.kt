@@ -173,7 +173,10 @@ object SilenceAutoEditor {
         visualUri: Uri? = null,
         visualDurationSeconds: Int = 2
     ): List<EditedMediaItem> {
+        var sequenceStartMs = 0L
         return clips.mapIndexed { index, (startMs, endMs) ->
+            val currentSequenceStartMs = sequenceStartMs
+            sequenceStartMs += (endMs - startMs).coerceAtLeast(0L)
             val clipping = MediaItem.ClippingConfiguration.Builder()
                 .setStartPositionMs(startMs)
                 .setEndPositionMs(endMs)
@@ -213,7 +216,15 @@ object SilenceAutoEditor {
             if (captionWords.isNotEmpty()) {
                 val clipCaptionWords = mapCaptionWordsToClip(captionWords, startMs, endMs)
                 if (clipCaptionWords.isNotEmpty()) {
-                    overlays.add(CaptionCanvasOverlay(clipCaptionWords, captionStyle, context.resources.getFont(captionStyle.font.androidFontRes())))
+                    overlays.add(
+                        CaptionCanvasOverlay(
+                            clipCaptionWords,
+                            captionStyle,
+                            context.resources.getFont(captionStyle.font.androidFontRes()),
+                            currentSequenceStartMs,
+                            endMs - startMs
+                        )
+                    )
                 }
             }
             if (overlays.isNotEmpty()) videoEffects.add(OverlayEffect(overlays))
