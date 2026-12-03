@@ -36,7 +36,7 @@ data class CaptionStyleConfig(
     val inactiveWordColor: Long = 0xFFFFFFFF,
     val position: CaptionPosition = CaptionPosition.BOTTOM_CENTER,
     val fontSizeSp: Float = 20f,
-    val wordsPerLine: Int = 6
+    val wordsPerLine: Int = 3
 ) {
     init {
         require(fontSizeSp in 12f..64f) { "Caption font size must be between 12 and 64sp" }
