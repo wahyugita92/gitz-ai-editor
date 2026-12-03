@@ -172,7 +172,8 @@ object SilenceAutoEditor {
         autoZoomEnabled: Boolean = true,
         visualUri: Uri? = null,
         visualDurationSeconds: Int = 2,
-        voiceEnhancementStrength: Float = 0.8f
+        voiceEnhancementStrength: Float = 0.8f,
+        zoomKeyframes: List<ZoomKeyframe> = emptyList()
     ): List<EditedMediaItem> {
         var sequenceStartMs = 0L
         return clips.mapIndexed { index, (startMs, endMs) ->
@@ -203,7 +204,10 @@ object SilenceAutoEditor {
             }
 
             // Add a gentle push-in to alternating retained clips to create visual rhythm.
-            if (autoZoomEnabled && index % 2 == 1 && endMs - startMs >= 1_200L) {
+            val manualZoom = AutoZoomEffect.createManual(zoomKeyframes, startMs, endMs)
+            if (manualZoom != null) {
+                videoEffects.add(manualZoom)
+            } else if (autoZoomEnabled && index % 2 == 1 && endMs - startMs >= 1_200L) {
                 videoEffects.add(AutoZoomEffect.create())
             }
 
