@@ -84,12 +84,15 @@ class CaptionCanvasOverlay(
         val verticalPadding = 13f * scale
         val boxWidth = finalTotal + horizontalPadding * 2f
         val boxHeight = textPaint.textSize + verticalPadding * 2f
-        val left = (canvas.width - boxWidth) / 2f
-        val centerY = when (captionStyle.position) {
+        val left = ((canvas.width - boxWidth) / 2f + canvas.width * captionStyle.offsetX)
+            .coerceIn(0f, (canvas.width - boxWidth).coerceAtLeast(0f))
+        val anchorY = when (captionStyle.position) {
             CaptionPosition.TOP_CENTER -> canvas.height * 0.18f
             CaptionPosition.CENTER -> canvas.height * 0.50f
             CaptionPosition.BOTTOM_CENTER -> canvas.height * 0.82f
         }
+        val centerY = (anchorY + canvas.height * captionStyle.offsetY)
+            .coerceIn(boxHeight / 2f, canvas.height - boxHeight / 2f)
         val top = centerY - boxHeight / 2f
         canvas.drawRoundRect(
             RectF(left, top, left + boxWidth, top + boxHeight),
