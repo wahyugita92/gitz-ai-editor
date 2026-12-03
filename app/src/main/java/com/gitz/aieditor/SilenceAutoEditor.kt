@@ -246,7 +246,6 @@ object SilenceAutoEditor {
             val overlays = mutableListOf<androidx.media3.effect.TextureOverlay>()
             if (index == 0 && visualUri != null) overlays.add(ImageCutawayOverlay(context, visualUri, visualDurationSeconds * 1_000_000L))
             if (editingStyle == "Cinematic") overlays.add(CinematicBarsOverlay())
-            if (index == 0) overlays.add(IntroLowerThirdOverlay())
             if ((transitionStyle == "Fade through black" || transitionStyle == "Fade through white") && clips.size > 1) {
                 overlays.add(ClipFadeOverlay(
                     clipDurationUs = (endMs - startMs).coerceAtLeast(0L) * 1_000L,
