@@ -209,7 +209,8 @@ private fun GitzHome() {
         }
         captionBusy = true
         captionProgress = 0
-        captionWords = emptyList()
+        // Keep the previous transcript visible until the replacement succeeds.
+        // A failed re-transcription must not erase captions the user already edited.
         runCaptionTranscription(source, apiKey)
     }
 
@@ -370,11 +371,11 @@ private fun GitzHome() {
         if (captionStatus != null) {
             Spacer(Modifier.height(7.dp))
             Text(captionStatus!!, color = if (captionStatus!!.startsWith("Berhasil")) Color(0xFF86EFAC) else Color(0xFFB8C4D8), fontSize = 12.sp, fontWeight = if (captionStatus!!.startsWith("Berhasil")) FontWeight.Bold else FontWeight.Medium)
-            if (captionBusy && captionProgress > 0) {
+            if (captionBusy) {
                 androidx.compose.material3.LinearProgressIndicator(
-                    progress = { captionProgress / 100f },
                     modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                    color = Color(0xFF22D3EE)
+                    color = Color(0xFF22D3EE),
+                    trackColor = Color(0xFF263449)
                 )
             }
         }
