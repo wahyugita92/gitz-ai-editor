@@ -225,6 +225,15 @@ object SilenceAutoEditor {
                 )
             }
 
+            if (clips.size > 1 && transitionStyle == "Spin") {
+                videoEffects.add(
+                    ClipSpinTransitionEffect.create(
+                        clipDurationMs = endMs - startMs,
+                        transitionDurationMs = transitionDurationMs
+                    )
+                )
+            }
+
             // Add a gentle push-in to alternating retained clips to create visual rhythm.
             val manualZoom = AutoZoomEffect.createManual(zoomKeyframes, startMs, endMs)
             if (manualZoom != null) {
@@ -243,6 +252,13 @@ object SilenceAutoEditor {
                     clipDurationUs = (endMs - startMs).coerceAtLeast(0L) * 1_000L,
                     fadeDurationUs = transitionDurationMs.coerceIn(150, 900).toLong() * 1_000L,
                     fadeColor = if (transitionStyle == "Fade through white") android.graphics.Color.WHITE else android.graphics.Color.BLACK
+                ))
+            }
+
+            if (transitionStyle == "Flash" && clips.size > 1) {
+                overlays.add(ClipFlashOverlay(
+                    clipDurationUs = (endMs - startMs).coerceAtLeast(0L) * 1_000L,
+                    flashDurationUs = transitionDurationMs.coerceIn(150, 900).toLong() * 1_000L
                 ))
             }
 
