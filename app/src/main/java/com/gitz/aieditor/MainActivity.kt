@@ -136,6 +136,8 @@ private fun GitzHome() {
     var autoZoomEnabled by remember { mutableStateOf(true) }
     var voiceEnhancementStrength by remember { mutableStateOf(0.8f) }
     var zoomKeyframes by remember { mutableStateOf<List<ZoomKeyframe>>(emptyList()) }
+    var transitionStyle by remember { mutableStateOf("Cut") }
+    var transitionDurationMs by remember { mutableStateOf(350) }
     var keyframeTimeInput by remember { mutableStateOf("0") }
     var keyframeScaleInput by remember { mutableStateOf("1.15") }
     var previewClips by remember { mutableStateOf<List<Pair<Long, Long>>?>(null) }
@@ -361,7 +363,7 @@ private fun GitzHome() {
                         try {
                             // Audio analysis runs in the background so the UI stays responsive.
                             val analysis = SilenceAutoEditor.analyze(context, source)
-                            val editedItems = SilenceAutoEditor.createEditedItems(context, source, analysis.clips, enhanceVoice, format, "Standard", captionWords, captionStyle, autoZoomEnabled, visualUri, visualDurationSeconds, voiceEnhancementStrength, zoomKeyframes)
+                            val editedItems = SilenceAutoEditor.createEditedItems(context, source, analysis.clips, enhanceVoice, format, "Standard", captionWords, captionStyle, autoZoomEnabled, visualUri, visualDurationSeconds, voiceEnhancementStrength, zoomKeyframes, transitionStyle, transitionDurationMs)
                             val moviesFolder = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir
                             val folder = File(moviesFolder, "Gitz AI Editor").apply { mkdirs() }
                             val output = File(folder, "Gitz_AutoEdit_" + System.currentTimeMillis() + ".mp4")
@@ -556,8 +558,29 @@ private fun GitzHome() {
             "transition" -> AlertDialog(
                 onDismissRequest = { toolDialog = null },
                 title = { Text("Transisi antar-klip") },
-                text = { Text("Pilihan Cut, Dissolve, Zoom, dan Whip Pan akan masuk bersama sistem timeline. Saat ini Auto Cut memakai hard cut agar sinkronisasi caption dan audio tetap akurat.", color = Muted) },
-                confirmButton = { TextButton(onClick = { toolDialog = null }) { Text("Mengerti") } },
+                text = {
+                    Column {
+                        Text("Pilih transisi yang benar-benar diterapkan saat render.", color = Muted, fontSize = 12.sp)
+                        Spacer(Modifier.height(8.dp))
+                        listOf("Cut", "Fade through black").forEach { option ->
+                            TextButton(onClick = { transitionStyle = option }) {
+                                Text((if (transitionStyle == option) "✓ " else "") + option)
+                            }
+                        }
+                        if (transitionStyle == "Fade through black") {
+                            Text("Durasi fade", color = Muted, fontSize = 12.sp)
+                            Row {
+                                listOf(250, 350, 500, 700).forEach { duration ->
+                                    TextButton(onClick = { transitionDurationMs = duration }) {
+                                        Text((if (transitionDurationMs == duration) "✓ " else "") + "${duration}ms")
+                                    }
+                                }
+                            }
+                            Text("Setiap klip memudar ke hitam di awal dan akhir. Ini bukan cross-dissolve dua gambar.", color = Muted, fontSize = 11.sp)
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { toolDialog = null }) { Text("Selesai") } },
                 containerColor = Panel
             )
             "cut" -> AlertDialog(
