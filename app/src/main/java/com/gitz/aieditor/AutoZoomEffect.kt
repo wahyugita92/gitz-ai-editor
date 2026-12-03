@@ -50,7 +50,13 @@ object AutoZoomEffect {
             .filter { it.timeMs >= clipStartMs && it.timeMs <= clipEndMs }
             .sortedBy { it.timeMs }
             .map { it.copy(timeMs = it.timeMs - clipStartMs) }
+            .toMutableList()
         if (points.isEmpty()) return null
+        // If the first manual point is later than the clip start, begin at 1.0x
+        // and animate toward that point instead of jumping to its scale immediately.
+        if (points.first().timeMs > 0L) {
+            points.add(0, ZoomKeyframe(0L, 1f))
+        }
 
         fun interpolate(timeMs: Long): ZoomKeyframe {
             if (timeMs <= points.first().timeMs) return points.first()
