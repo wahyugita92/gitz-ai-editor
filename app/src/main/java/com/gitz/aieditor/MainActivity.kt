@@ -562,12 +562,12 @@ private fun GitzHome() {
                     Column {
                         Text("Pilih transisi yang benar-benar diterapkan saat render.", color = Muted, fontSize = 12.sp)
                         Spacer(Modifier.height(8.dp))
-                        listOf("Cut", "Fade through black").forEach { option ->
+                        listOf("Cut", "Fade through black", "Fade through white").forEach { option ->
                             TextButton(onClick = { transitionStyle = option }) {
                                 Text((if (transitionStyle == option) "✓ " else "") + option)
                             }
                         }
-                        if (transitionStyle == "Fade through black") {
+                        if (transitionStyle == "Fade through black" || transitionStyle == "Fade through white") {
                             Text("Durasi fade", color = Muted, fontSize = 12.sp)
                             Row {
                                 listOf(250, 350, 500, 700).forEach { duration ->
@@ -576,7 +576,7 @@ private fun GitzHome() {
                                     }
                                 }
                             }
-                            Text("Setiap klip memudar ke hitam di awal dan akhir. Ini bukan cross-dissolve dua gambar.", color = Muted, fontSize = 11.sp)
+                            Text(if (transitionStyle == "Fade through white") "Setiap klip memudar ke putih di awal dan akhir." else "Setiap klip memudar ke hitam di awal dan akhir. Ini bukan cross-dissolve dua gambar.", color = Muted, fontSize = 11.sp)
                         }
                     }
                 },
