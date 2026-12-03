@@ -1509,7 +1509,7 @@ private fun VideoPreview(
               "16:9" -> 16f / 9f
               else -> sourceAspectRatio.coerceIn(0.35f, 3f)
           }
-          val frameHeight = minOf(300.dp, maxWidth / previewRatio)
+          // Reserve enough vertical room for playback and timeline controls on short phones.\n          val controlRoom = 92.dp\n          val availablePreviewHeight = (maxHeight - controlRoom).coerceAtLeast(120.dp)\n          val frameHeight = minOf(300.dp, maxWidth / previewRatio, availablePreviewHeight)
           val frameWidth = frameHeight * previewRatio
           Box(
               modifier = Modifier.width(frameWidth).height(frameHeight)
