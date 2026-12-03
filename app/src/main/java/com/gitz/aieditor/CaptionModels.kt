@@ -35,7 +35,7 @@ data class CaptionStyleConfig(
     val activeWordColor: Long = 0xFFFFD54F,
     val inactiveWordColor: Long = 0xFFFFFFFF,
     val position: CaptionPosition = CaptionPosition.BOTTOM_CENTER,
-    val fontSizeSp: Float = 30f,
+    val fontSizeSp: Float = 20f,
     val wordsPerLine: Int = 6
 ) {
     init {
