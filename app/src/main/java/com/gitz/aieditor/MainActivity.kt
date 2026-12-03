@@ -1006,7 +1006,7 @@ private fun VideoPreview(
     // Keep caption timestamps on the original source timeline. ExoPlayer reports
     // currentPosition relative to each clipped media item, so add that clip's source
     // start time before resolving the active caption line.
-    val captionLines = remember(words) { buildCaptionLines(words) }
+    val captionLines = remember(words, captionStyle.wordsPerLine) { buildCaptionLines(words, captionStyle.wordsPerLine) }
     val activeLineIndex = activeCaptionLineIndex(captionLines, positionMs)
 
     DisposableEffect(player, previewClips, zoomKeyframes, autoZoomEnabled) {
