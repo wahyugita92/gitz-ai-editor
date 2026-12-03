@@ -282,9 +282,9 @@ private fun GitzHome() {
                     }
                 )
                 mainHandler.post {
+                    // Updating captionWords recomposes the overlay directly. Do not restart ExoPlayer:
+                    // older devices can stall while preparing the same video again.
                     captionWords = words
-                    // Refresh the preview from the beginning so newly generated captions appear immediately.
-                    previewGeneration += 1L
                     captionBusy = false
                     captionStatus = if (words.isEmpty()) {
                         "Tidak ditemukan ucapan yang bisa dijadikan caption. Coba video dengan suara yang lebih jelas."
