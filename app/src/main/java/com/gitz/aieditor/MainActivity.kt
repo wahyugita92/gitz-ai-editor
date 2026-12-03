@@ -854,7 +854,7 @@ private fun VideoPreview(
     DisposableEffect(player) {
         onDispose { player.release() }
     }
-    DisposableEffect(player, previewClips, outputFormat, previewGeneration) {
+    DisposableEffect(player, previewClips, outputFormat, previewGeneration, captionStyle, words) {
         val listener = object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 val index = player.currentMediaItemIndex.coerceAtLeast(0)
