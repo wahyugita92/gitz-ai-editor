@@ -15,7 +15,8 @@ import kotlin.math.min
  * This is a gentle expander/EQ/compressor, not AI spectral denoising.
  */
 @UnstableApi
-class PodcastVoiceProcessor : BaseAudioProcessor() {
+class PodcastVoiceProcessor(private val strength: Float = 1f) : BaseAudioProcessor() {
+    private val mix = strength.coerceIn(0f, 1f)
     private var channels = 0
     private var sampleRate = 0
     private var previousInput = FloatArray(0)
@@ -83,26 +84,28 @@ class PodcastVoiceProcessor : BaseAudioProcessor() {
             // A subtle presence lift helps speech articulation without a harsh treble boost.
             val highFrequency = highPassed - previousPresence[channel]
             previousPresence[channel] += presenceAlpha * highFrequency
-            val eqSample = highPassed + highFrequency * 0.10f
+            val eqSample = highPassed + highFrequency * (0.10f * mix)
 
             // Gentle downward expansion reduces low-level room noise between phrases.
             val level = abs(eqSample)
             val coefficient = if (level > envelope[channel]) envelopeAttack else envelopeRelease
             envelope[channel] = coefficient * envelope[channel] + (1f - coefficient) * level
-            val gateGain = if (envelope[channel] < 0.006f) {
+            val targetGateGain = if (envelope[channel] < 0.006f) {
                 0.58f + 0.42f * (envelope[channel] / 0.006f).coerceIn(0f, 1f)
             } else {
                 1f
             }
+            val gateGain = 1f + (targetGateGain - 1f) * mix
 
             // Soft 2.5:1 compression above roughly -12 dB, with modest makeup gain.
-            val gained = eqSample * gateGain * 1.18f
+            val gained = eqSample * gateGain * (1f + 0.18f * mix)
             val magnitude = abs(gained)
-            val compressed = if (magnitude > 0.25f) {
+            val compressedTarget = if (magnitude > 0.25f) {
                 (0.25f + (magnitude - 0.25f) / 2.5f) * if (gained < 0f) -1f else 1f
             } else {
                 gained
             }
+            val compressed = gained + (compressedTarget - gained) * mix
             val limited = compressed.coerceIn(-0.96f, 0.96f)
 
             if (bytesPerSample == 4) {
