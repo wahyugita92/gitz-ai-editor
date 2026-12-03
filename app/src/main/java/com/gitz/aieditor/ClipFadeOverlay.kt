@@ -15,10 +15,10 @@ import androidx.media3.effect.CanvasOverlay
 class ClipFadeOverlay(
     private val clipDurationUs: Long,
     private val fadeDurationUs: Long,
-    color: Int = Color.BLACK
+    fadeColor: Int = Color.BLACK
 ) : CanvasOverlay(true) {
     private val paint = Paint().apply {
-        color = color
+        color = fadeColor
         style = Paint.Style.FILL
         isAntiAlias = false
     }
