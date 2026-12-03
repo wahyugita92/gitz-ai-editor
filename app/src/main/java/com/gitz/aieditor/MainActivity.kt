@@ -140,6 +140,9 @@ private fun GitzHome() {
     var transitionDurationMs by remember { mutableStateOf(350) }
     var keyframeTimeInput by remember { mutableStateOf("0") }
     var keyframeScaleInput by remember { mutableStateOf("1.15") }
+    var manualCutStartInput by remember { mutableStateOf("0") }
+    var manualCutEndInput by remember { mutableStateOf("2") }
+    var manualCutRanges by remember { mutableStateOf<List<Pair<Long, Long>>>(emptyList()) }
     var previewClips by remember { mutableStateOf<List<Pair<Long, Long>>?>(null) }
     var previewGeneration by remember { mutableStateOf(0L) }
     var previewBusy by remember { mutableStateOf(false) }
@@ -270,6 +273,8 @@ private fun GitzHome() {
             previewStatus = null
             captionWords = emptyList()
             captionStatus = null
+            manualCutRanges = emptyList()
+            previewClips = null
         }
     }
 
@@ -344,6 +349,18 @@ private fun GitzHome() {
                 onClick = { toolDialog = "transition" }, onLongClick = { toolDialog = "transition" }, modifier = Modifier.weight(1f))
         }
 
+        if (videoUri != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                CompactTool("Potong manual", "${manualCutRanges.size} bagian dibuang", enabled = !previewBusy && !isExporting,
+                    onClick = { toolDialog = "manualcut" }, onLongClick = { toolDialog = "manualcut" }, modifier = Modifier.weight(1f))
+                CompactTool("Keyframe", "${zoomKeyframes.size} titik", enabled = true,
+                    onClick = { toolDialog = "zoom" }, onLongClick = { toolDialog = "zoom" }, modifier = Modifier.weight(1f))
+                CompactTool("Reset edit", "Preview asli", enabled = !isExporting,
+                    onClick = { previewClips = null; previewGeneration += 1L; previewStatus = "Preview dikembalikan ke video asli." },
+                    onLongClick = { toolDialog = "manualcut" }, modifier = Modifier.weight(1f))
+            }
+        }
+
         if (previewBusy || captionBusy || previewStatus != null || captionStatus != null) {
             Text(
                 when {
@@ -371,7 +388,9 @@ private fun GitzHome() {
                         try {
                             // Audio analysis runs in the background so the UI stays responsive.
                             val analysis = SilenceAutoEditor.analyze(context, source)
-                            val editedItems = SilenceAutoEditor.createEditedItems(context, source, analysis.clips, enhanceVoice, format, "Standard", captionWords, captionStyle, autoZoomEnabled, visualUri, visualDurationSeconds, voiceEnhancementStrength, zoomKeyframes, transitionStyle, transitionDurationMs)
+                            val finalClips = subtractClipRanges(analysis.clips, manualCutRanges)
+                            require(finalClips.isNotEmpty()) { "Semua bagian video terpilih untuk dibuang. Hapus atau ubah potongan manual." }
+                            val editedItems = SilenceAutoEditor.createEditedItems(context, source, finalClips, enhanceVoice, format, "Standard", captionWords, captionStyle, autoZoomEnabled, visualUri, visualDurationSeconds, voiceEnhancementStrength, zoomKeyframes, transitionStyle, transitionDurationMs)
                             val moviesFolder = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir
                             val folder = File(moviesFolder, "Gitz AI Editor").apply { mkdirs() }
                             val output = File(folder, "Gitz_AutoEdit_" + System.currentTimeMillis() + ".mp4")
@@ -390,7 +409,7 @@ private fun GitzHome() {
                                         .addListener(object : Transformer.Listener {
                                             override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                                                 val removedSeconds = analysis.removedMs / 1000.0
-                                                val message = "AUTO EDIT selesai!\\n\\nDurasi awal: ${analysis.originalDurationMs / 1000.0} detik\\nBagian yang dipotong: ${"%.1f".format(java.util.Locale.US, removedSeconds)} detik\\nJumlah klip: ${analysis.clips.size}\\n\\nFile MP4 tersimpan di:\\n${output.absolutePath}\\n\\n${if (enhanceVoice) "Podcast Voice Enhance: aktif (noise reduction ringan, EQ, compression, limiter)." else "Voice enhancement selalu aktif."}"
+                                                val message = "AUTO EDIT selesai!\\n\\nDurasi awal: ${analysis.originalDurationMs / 1000.0} detik\\nBagian yang dipotong: ${"%.1f".format(java.util.Locale.US, removedSeconds)} detik\\nJumlah klip: ${finalClips.size}\\n\\nFile MP4 tersimpan di:\\n${output.absolutePath}\\n\\n${if (enhanceVoice) "Podcast Voice Enhance: aktif (noise reduction ringan, EQ, compression, limiter)." else "Voice enhancement selalu aktif."}"
                                                 mainHandler.post {
                                                     isExporting = false
                                                     lastExportFile = output
@@ -592,6 +611,68 @@ private fun GitzHome() {
                     }
                 },
                 confirmButton = { TextButton(onClick = { toolDialog = null }) { Text("Selesai") } },
+                containerColor = Panel
+            )
+            "manualcut" -> AlertDialog(
+                onDismissRequest = { toolDialog = null },
+                title = { Text("Potong footage manual") },
+                text = {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Masukkan waktu mulai dan selesai (detik). Bagian di antaranya akan dibuang.", color = Muted, fontSize = 12.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(value = manualCutStartInput, onValueChange = { manualCutStartInput = it.filter { ch -> ch.isDigit() || ch == '.' }.take(9) }, label = { Text("Mulai (detik)") }, modifier = Modifier.weight(1f), singleLine = true)
+                            OutlinedTextField(value = manualCutEndInput, onValueChange = { manualCutEndInput = it.filter { ch -> ch.isDigit() || ch == '.' }.take(9) }, label = { Text("Selesai (detik)") }, modifier = Modifier.weight(1f), singleLine = true)
+                        }
+                        TextButton(onClick = {
+                            val start = manualCutStartInput.toDoubleOrNull()
+                            val end = manualCutEndInput.toDoubleOrNull()
+                            if (start != null && end != null && start >= 0.0 && end > start) {
+                                val range = (start * 1000.0).toLong() to (end * 1000.0).toLong()
+                                manualCutRanges = (manualCutRanges + range).sortedBy { it.first }
+                                manualCutStartInput = end.toString()
+                                manualCutEndInput = (end + 2.0).toString()
+                            } else previewStatus = "Waktu potong tidak valid. Pastikan selesai lebih besar dari mulai."
+                        }) { Text("＋ Tambah bagian yang dibuang") }
+                        if (manualCutRanges.isEmpty()) Text("Belum ada bagian yang dipilih.", color = Muted, fontSize = 12.sp)
+                        manualCutRanges.forEachIndexed { index, range ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("${index + 1}. ${"%.2f".format(java.util.Locale.US, range.first / 1000.0)}s – ${"%.2f".format(java.util.Locale.US, range.second / 1000.0)}s", modifier = Modifier.weight(1f), color = Color.White, fontSize = 12.sp)
+                                TextButton(onClick = { manualCutRanges = manualCutRanges.filterIndexed { i, _ -> i != index } }) { Text("Hapus") }
+                            }
+                        }
+                        Text("Potongan ini diterapkan ke preview dan hasil ekspor. Pastikan waktunya sesuai durasi video.", color = Muted, fontSize = 11.sp)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val source = videoUri
+                        if (source != null && !previewBusy) {
+                            previewBusy = true
+                            previewStatus = "Menerapkan potongan manual..."
+                            val ranges = manualCutRanges
+                            Thread {
+                                try {
+                                    val base = SilenceAutoEditor.analyze(context.applicationContext, source).clips
+                                    val kept = subtractClipRanges(base, ranges)
+                                    require(kept.isNotEmpty()) { "Tidak ada footage tersisa setelah potongan diterapkan." }
+                                    mainHandler.post {
+                                        previewClips = kept
+                                        previewGeneration += 1L
+                                        previewBusy = false
+                                        previewStatus = "Potongan manual diterapkan · ${kept.size} klip tersisa."
+                                        toolDialog = null
+                                    }
+                                } catch (error: Throwable) {
+                                    mainHandler.post {
+                                        previewBusy = false
+                                        previewStatus = "Gagal menerapkan potongan: " + (error.message ?: error.javaClass.simpleName)
+                                    }
+                                }
+                            }.start()
+                        }
+                    }) { Text("Terapkan ke preview") }
+                },
+                dismissButton = { TextButton(onClick = { toolDialog = null }) { Text("Tutup") } },
                 containerColor = Panel
             )
             "cut" -> AlertDialog(
@@ -804,6 +885,24 @@ private fun FormatOption(
             Text(label, fontSize = 10.sp, color = if (selected) Color(0xFFE0D5FF) else Muted)
         }
     }
+}
+
+/** Subtract source-timeline removal ranges from retained source clips. */
+private fun subtractClipRanges(clips: List<Pair<Long, Long>>, removalRanges: List<Pair<Long, Long>>): List<Pair<Long, Long>> {
+    var result = clips
+    for ((rawStart, rawEnd) in removalRanges.sortedBy { it.first }) {
+        val start = rawStart.coerceAtLeast(0L)
+        val end = rawEnd.coerceAtLeast(start)
+        if (end <= start) continue
+        result = result.flatMap { (clipStart, clipEnd) ->
+            if (end <= clipStart || start >= clipEnd) listOf(clipStart to clipEnd)
+            else buildList {
+                if (start > clipStart) add(clipStart to start.coerceAtMost(clipEnd))
+                if (end < clipEnd) add(end.coerceAtLeast(clipStart) to clipEnd)
+            }
+        }
+    }
+    return result.filter { it.second - it.first >= 100L }
 }
 
 @OptIn(UnstableApi::class)
