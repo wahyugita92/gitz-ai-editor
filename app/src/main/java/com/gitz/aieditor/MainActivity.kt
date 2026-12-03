@@ -562,7 +562,7 @@ private fun GitzHome() {
                     Column {
                         Text("Pilih transisi yang benar-benar diterapkan saat render.", color = Muted, fontSize = 12.sp)
                         Spacer(Modifier.height(8.dp))
-                        listOf("Cut", "Fade through black", "Fade through white", "Zoom In", "Zoom Out", "Slide Left", "Slide Right", "Whip Pan Left", "Whip Pan Right").forEach { option ->
+                        listOf("Cut", "Fade through black", "Fade through white", "Zoom In", "Zoom Out", "Slide Left", "Slide Right", "Whip Pan Left", "Whip Pan Right", "Flash", "Spin").forEach { option ->
                             TextButton(onClick = { transitionStyle = option }) {
                                 Text((if (transitionStyle == option) "✓ " else "") + option)
                             }
@@ -576,7 +576,7 @@ private fun GitzHome() {
                                     }
                                 }
                             }
-                            Text(when (transitionStyle) { "Fade through white" -> "Setiap klip memudar ke putih di awal dan akhir."; "Zoom In" -> "Klip masuk dari 1.12x lalu kembali ke 1.0x."; "Zoom Out" -> "Klip membesar dari 1.0x ke 1.12x di akhir."; "Slide Left" -> "Klip bergerak masuk dari kanan dan keluar ke kiri."; "Slide Right" -> "Klip bergerak masuk dari kiri dan keluar ke kanan."; "Whip Pan Left" -> "Gerakan geser cepat ke kiri di awal dan akhir klip."; "Whip Pan Right" -> "Gerakan geser cepat ke kanan di awal dan akhir klip."; else -> "Setiap klip memudar ke hitam di awal dan akhir. Ini bukan cross-dissolve dua gambar." }, color = Muted, fontSize = 11.sp)
+                            Text(when (transitionStyle) { "Fade through white" -> "Setiap klip memudar ke putih di awal dan akhir."; "Zoom In" -> "Klip masuk dari 1.12x lalu kembali ke 1.0x."; "Zoom Out" -> "Klip membesar dari 1.0x ke 1.12x di akhir."; "Slide Left" -> "Klip bergerak masuk dari kanan dan keluar ke kiri."; "Slide Right" -> "Klip bergerak masuk dari kiri dan keluar ke kanan."; "Whip Pan Left" -> "Gerakan geser cepat ke kiri di awal dan akhir klip."; "Whip Pan Right" -> "Gerakan geser cepat ke kanan di awal dan akhir klip."; "Flash" -> "Kilatan putih singkat di awal dan akhir klip."; "Spin" -> "Klip berputar masuk dan keluar."; else -> "Setiap klip memudar ke hitam di awal dan akhir. Ini bukan cross-dissolve dua gambar." }, color = Muted, fontSize = 11.sp)
                         }
                     }
                 },
