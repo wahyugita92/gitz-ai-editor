@@ -16,9 +16,21 @@ import kotlin.math.min
 class CaptionCanvasOverlay(
     sourceWords: List<CaptionWord>,
     private val captionStyle: CaptionStyleConfig,
-    typeface: Typeface
+    typeface: Typeface,
+    private val sequenceStartMs: Long = 0L,
+    private val clipDurationMs: Long = Long.MAX_VALUE
 ) : CanvasOverlay(true) {
-    private val lines = buildCaptionLines(sourceWords, captionStyle.wordsPerLine)
+    private val localLines = buildCaptionLines(sourceWords, captionStyle.wordsPerLine)
+    private val sequenceLines = buildCaptionLines(
+        sourceWords.map { word ->
+            CaptionWord(
+                word.text,
+                word.startMs + sequenceStartMs,
+                word.endMs + sequenceStartMs
+            )
+        },
+        captionStyle.wordsPerLine
+    )
     private val panelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = android.graphics.Color.argb(170, 0, 0, 0)
         style = Paint.Style.FILL
@@ -30,10 +42,16 @@ class CaptionCanvasOverlay(
     }
 
     override fun onDraw(canvas: Canvas, presentationTimeUs: Long) {
-        if (lines.isEmpty() || canvas.width <= 0 || canvas.height <= 0) return
+        if (localLines.isEmpty() || canvas.width <= 0 || canvas.height <= 0) return
         val timeMs = presentationTimeUs / 1000L
-        val lineIndex = activeCaptionLineIndex(lines, timeMs)
-        val line = lines.getOrNull(lineIndex) ?: return
+        // Transformer versions may deliver either item-local timestamps or sequence-global
+        // timestamps to an item's overlay. Support both so captions remain visible on every cut.
+        val isSequenceTime = sequenceStartMs > 0L &&
+            timeMs >= sequenceStartMs &&
+            timeMs < sequenceStartMs + clipDurationMs
+        val activeLines = if (isSequenceTime) sequenceLines else localLines
+        val lineIndex = activeCaptionLineIndex(activeLines, timeMs)
+        val line = activeLines.getOrNull(lineIndex) ?: return
         val activeIndex = line.words.indexOfFirst { timeMs >= it.startMs && timeMs < it.endMs }
         if (activeIndex < 0) return
         val emphasis = captionWordEmphasis(line, timeMs, captionStyle.animation)
