@@ -1032,7 +1032,6 @@ private fun VideoPreview(
                     .inflate(R.layout.player_preview, null, false) as PlayerView).apply {
                     this.player = player
                     useController = false
-                    keepContentOnPlayerReset = true
                     resizeMode = if (outputFormat == "Original") {
                         androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
                     } else {
@@ -1043,7 +1042,6 @@ private fun VideoPreview(
             update = {
                 it.player = player
                 it.useController = false
-                it.keepContentOnPlayerReset = true
                 it.resizeMode = if (outputFormat == "Original") {
                     androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
                 } else {
