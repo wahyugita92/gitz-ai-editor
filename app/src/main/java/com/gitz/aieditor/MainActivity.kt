@@ -140,6 +140,8 @@ private fun GitzHome() {
     var transitionDurationMs by remember { mutableStateOf(350) }
     var keyframeTimeInput by remember { mutableStateOf("0") }
     var keyframeScaleInput by remember { mutableStateOf("1.15") }
+    var keyframeXInput by remember { mutableStateOf("0") }
+    var keyframeYInput by remember { mutableStateOf("0") }
     var manualCutStartInput by remember { mutableStateOf("0") }
     var manualCutEndInput by remember { mutableStateOf("2") }
     var manualCutRanges by remember { mutableStateOf<List<Pair<Long, Long>>>(emptyList()) }
@@ -550,19 +552,37 @@ private fun GitzHome() {
                             label = { Text("Skala zoom (1.0–2.5)") },
                             singleLine = true
                         )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = keyframeXInput,
+                                onValueChange = { keyframeXInput = it.filter { ch -> ch.isDigit() || ch == '-' || ch == '.' }.take(6) },
+                                label = { Text("Geser X (-1 s/d 1)") },
+                                modifier = Modifier.weight(1f), singleLine = true
+                            )
+                            OutlinedTextField(
+                                value = keyframeYInput,
+                                onValueChange = { keyframeYInput = it.filter { ch -> ch.isDigit() || ch == '-' || ch == '.' }.take(6) },
+                                label = { Text("Geser Y (-1 s/d 1)") },
+                                modifier = Modifier.weight(1f), singleLine = true
+                            )
+                        }
                         TextButton(onClick = {
                             val seconds = keyframeTimeInput.toDoubleOrNull()
                             val scale = keyframeScaleInput.toFloatOrNull()
-                            if (seconds != null && scale != null && seconds >= 0.0 && scale in 1f..2.5f) {
-                                val point = ZoomKeyframe((seconds * 1000.0).toLong(), scale)
+                            val offsetX = keyframeXInput.toFloatOrNull() ?: 0f
+                            val offsetY = keyframeYInput.toFloatOrNull() ?: 0f
+                            if (seconds != null && scale != null && seconds >= 0.0 && scale in 1f..2.5f && offsetX in -1f..1f && offsetY in -1f..1f) {
+                                val point = ZoomKeyframe((seconds * 1000.0).toLong(), scale, offsetX, offsetY)
                                 zoomKeyframes = (zoomKeyframes.filterNot { it.timeMs == point.timeMs } + point).sortedBy { it.timeMs }
                                 keyframeTimeInput = (seconds + 1.0).toString()
+                            } else {
+                                previewStatus = "Nilai keyframe tidak valid. Skala 1.0–2.5 dan posisi X/Y -1 sampai 1."
                             }
                         }) { Text("＋ Tambah keyframe") }
                         Text("Keyframe tersimpan: ${zoomKeyframes.size}", color = Color(0xFF86EFAC), fontSize = 12.sp)
                         zoomKeyframes.forEach { point ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("${point.timeMs / 1000.0}s · ${"%.2f".format(java.util.Locale.US, point.scale)}x", color = Muted, modifier = Modifier.weight(1f))
+                                Text("${point.timeMs / 1000.0}s · ${"%.2f".format(java.util.Locale.US, point.scale)}x · X ${point.offsetX} Y ${point.offsetY}", color = Muted, modifier = Modifier.weight(1f), fontSize = 11.sp)
                                 TextButton(onClick = { zoomKeyframes = zoomKeyframes.filterNot { it.timeMs == point.timeMs } }) { Text("Hapus") }
                             }
                         }
