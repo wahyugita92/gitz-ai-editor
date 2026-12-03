@@ -205,6 +205,16 @@ object SilenceAutoEditor {
                 ))
             }
 
+            if (clips.size > 1 && transitionStyle in setOf("Slide Left", "Slide Right", "Whip Pan Left", "Whip Pan Right")) {
+                videoEffects.add(
+                    ClipMotionTransitionEffect.create(
+                        clipDurationMs = endMs - startMs,
+                        transitionDurationMs = transitionDurationMs,
+                        style = transitionStyle
+                    )
+                )
+            }
+
             if (clips.size > 1 && (transitionStyle == "Zoom In" || transitionStyle == "Zoom Out")) {
                 videoEffects.add(
                     ClipZoomTransitionEffect.create(
