@@ -201,9 +201,17 @@ private fun GitzHome() {
                     } else null
                 }
             } catch (error: Throwable) {
+                val root = generateSequence(error) { it.cause }.last()
+                val detail = when (root) {
+                    is java.net.UnknownHostException -> "Tidak bisa terhubung ke internet/DNS. Periksa koneksi lalu coba lagi."
+                    is java.net.SocketTimeoutException -> "Koneksi ke Groq timeout. Coba jaringan lain atau ulangi beberapa saat lagi."
+                    is javax.net.ssl.SSLException -> "Koneksi HTTPS ke Groq gagal: " + (root.message ?: "masalah sertifikat/jaringan")
+                    is java.io.IOException -> "Gagal membaca atau mengirim audio: " + (root.message ?: root.javaClass.simpleName)
+                    else -> error.message ?: error.javaClass.simpleName
+                }
                 mainHandler.post {
                     captionBusy = false
-                    captionStatus = "Auto Caption gagal: " + (error.message ?: error.javaClass.simpleName)
+                    captionStatus = "Auto Caption gagal: $detail"
                 }
             }
         }.start()
@@ -323,7 +331,7 @@ private fun GitzHome() {
             CompactTool("Audio", "Voice clean", enabled = videoUri != null,
                 onClick = { toolDialog = "audio" }, onLongClick = { toolDialog = "audio" }, modifier = Modifier.weight(1f))
             CompactTool("Zoom", if (autoZoomEnabled) "Auto ON" else "Auto OFF", enabled = videoUri != null,
-                onClick = { autoZoomEnabled = !autoZoomEnabled },
+                onClick = { toolDialog = "zoom" },
                 onLongClick = { toolDialog = "zoom" }, modifier = Modifier.weight(1f))
         }
 
@@ -382,7 +390,7 @@ private fun GitzHome() {
                                         .addListener(object : Transformer.Listener {
                                             override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                                                 val removedSeconds = analysis.removedMs / 1000.0
-                                                val message = "AUTO EDIT selesai!\\n\\nDurasi awal: ${analysis.originalDurationMs / 1000.0} detik\\nBagian yang dipotong: ${"%.1f".format(java.util.Locale.US, removedSeconds)} detik\\nJumlah klip: ${analysis.clips.size}\\n\\nFile MP4 tersimpan di:\\n${output.absolutePath}\\n\\nMotion graphic lower-third: aktif. ${if (enhanceVoice) "Podcast Voice Enhance: aktif (noise reduction ringan, EQ, compression, limiter)." else "Voice enhancement selalu aktif."}"
+                                                val message = "AUTO EDIT selesai!\\n\\nDurasi awal: ${analysis.originalDurationMs / 1000.0} detik\\nBagian yang dipotong: ${"%.1f".format(java.util.Locale.US, removedSeconds)} detik\\nJumlah klip: ${analysis.clips.size}\\n\\nFile MP4 tersimpan di:\\n${output.absolutePath}\\n\\n${if (enhanceVoice) "Podcast Voice Enhance: aktif (noise reduction ringan, EQ, compression, limiter)." else "Voice enhancement selalu aktif."}"
                                                 mainHandler.post {
                                                     isExporting = false
                                                     lastExportFile = output
@@ -430,7 +438,7 @@ private fun GitzHome() {
         }
         Spacer(Modifier.height(10.dp))
         Text(
-            if (isExporting) "Menganalisis suara dan merender potongan video. Jangan tutup aplikasi." else "Auto Edit memotong jeda hening, menambahkan lower-third, dan menyertakan caption jika sudah dibuat.",
+            if (isExporting) "Menganalisis suara dan merender potongan video. Jangan tutup aplikasi." else "Auto Edit memotong jeda hening, menerapkan potongan manual, dan menyertakan caption jika sudah dibuat.",
             modifier = Modifier.fillMaxWidth(), color = Color(0xFF9AA3B2),
             fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
@@ -504,7 +512,7 @@ private fun GitzHome() {
                 onDismissRequest = { toolDialog = null },
                 title = { Text("Zoom & Keyframe") },
                 text = {
-                    Column {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                         Text("Auto Zoom", color = Muted)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TextButton(onClick = { autoZoomEnabled = true }) { Text(if (autoZoomEnabled) "✓ Aktif" else "Aktif") }
@@ -878,7 +886,7 @@ private fun VideoPreview(
     val captionLines = remember(words) { buildCaptionLines(words) }
     val activeLineIndex = activeCaptionLineIndex(captionLines, positionMs)
 
-    DisposableEffect(player, words.isNotEmpty(), previewClips) {
+    DisposableEffect(player, previewClips) {
         val handler = Handler(Looper.getMainLooper())
         val ticker = object : Runnable {
             override fun run() {
@@ -886,10 +894,10 @@ private fun VideoPreview(
                 val sourceStartMs = previewClips?.getOrNull(index)?.first ?: 0L
                 activeClipIndex = index
                 positionMs = sourceStartMs + player.currentPosition.coerceAtLeast(0L)
-                handler.postDelayed(this, 120L)
+                handler.postDelayed(this, 100L)
             }
         }
-        if (words.isNotEmpty()) handler.post(ticker)
+        handler.post(ticker)
         onDispose { handler.removeCallbacks(ticker) }
     }
 
@@ -904,6 +912,8 @@ private fun VideoPreview(
                 (android.view.LayoutInflater.from(viewContext)
                     .inflate(R.layout.player_preview, null, false) as PlayerView).apply {
                     this.player = player
+                    useController = false
+                    keepContentOnPlayerReset = true
                     resizeMode = if (outputFormat == "Original") {
                         androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
                     } else {
@@ -913,6 +923,8 @@ private fun VideoPreview(
             },
             update = {
                 it.player = player
+                it.useController = false
+                it.keepContentOnPlayerReset = true
                 it.resizeMode = if (outputFormat == "Original") {
                     androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
                 } else {
