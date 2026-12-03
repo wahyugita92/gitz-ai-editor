@@ -16,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,14 +54,18 @@ fun CaptionPreviewOverlay(
         modifier = modifier.fillMaxSize(),
         contentAlignment = alignment
     ) {
+        val density = LocalDensity.current
+        val previewWidthPx = with(density) { maxWidth.toPx().coerceAtLeast(1f) }
+        val previewHeightPx = with(density) { maxHeight.toPx().coerceAtLeast(1f) }
+
         Row(
             modifier = Modifier
                 .offset(x = maxWidth * style.offsetX, y = maxHeight * style.offsetY)
-                .pointerInput(style.offsetX, style.offsetY, line) {
+                .pointerInput(style.offsetX, style.offsetY, line, previewWidthPx, previewHeightPx) {
                     detectDragGestures { change, dragAmount ->
                         change.consume()
-                        val nextX = (style.offsetX + dragAmount.x / size.width.coerceAtLeast(1)).coerceIn(-0.45f, 0.45f)
-                        val nextY = (style.offsetY + dragAmount.y / size.height.coerceAtLeast(1)).coerceIn(-0.45f, 0.45f)
+                        val nextX = (style.offsetX + dragAmount.x / previewWidthPx).coerceIn(-0.45f, 0.45f)
+                        val nextY = (style.offsetY + dragAmount.y / previewHeightPx).coerceIn(-0.45f, 0.45f)
                         onPositionChange(nextX, nextY)
                     }
                 }
