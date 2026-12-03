@@ -979,17 +979,7 @@ private fun VideoPreview(
     }
     DisposableEffect(player, previewClips, outputFormat, previewGeneration) {
         val listener = object : Player.Listener {
-            override fun onIsPlayingChanged(playing: Boolean) {
-                isPlaying = playing
-            }
-
-            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                val index = player.currentMediaItemIndex.coerceAtLeast(0)
-                activeClipIndex = index
-                val sourceStartMs = previewClips?.getOrNull(index)?.first ?: 0L
-                positionMs = sourceStartMs + player.currentPosition.coerceAtLeast(0L)
-            }
-
+            override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
             override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
                 if (videoSize.width > 0 && videoSize.height > 0) {
                     sourceAspectRatio = videoSize.width.toFloat() / videoSize.height.toFloat()
@@ -997,35 +987,19 @@ private fun VideoPreview(
             }
         }
         player.addListener(listener)
-
-        val mediaItems = previewClips?.mapNotNull { (startMs, endMs) ->
-            if (startMs < 0L || endMs <= startMs) return@mapNotNull null
-            val clipping = MediaItem.ClippingConfiguration.Builder()
-                .setStartPositionMs(startMs)
-                .setEndPositionMs(endMs)
-                .build()
-            MediaItem.Builder()
-                .setUri(uri)
-                .setClippingConfiguration(clipping)
-                .build()
-        }?.takeIf { it.isNotEmpty() } ?: listOf(MediaItem.fromUri(uri))
-
-        // Rebuild the preview whenever the selected edit preview changes.
-        // Keep ExoPlayer preview on the device decoder path; GL video effects are reserved
-        // for export because they can leave a black surface on older Android devices.
-        // Auto-play makes the first decoded frame visible instead of leaving a black idle surface.
+        // Preview one original source item. Repeated clipped copies of the same URI
+        // in a playlist can fail to start on older Android decoder implementations.
+        // Removed sections are skipped by the playback ticker below.
         player.stop()
         player.clearMediaItems()
-        player.setMediaItems(mediaItems, /* resetPosition = */ true)
+        player.setMediaItem(MediaItem.fromUri(uri))
         activeClipIndex = 0
-        positionMs = 0L
+        positionMs = previewClips?.firstOrNull()?.first ?: 0L
         player.prepare()
+        player.seekTo(previewClips?.firstOrNull()?.first ?: 0L)
         player.playWhenReady = true
         isPlaying = true
-
-        onDispose {
-            player.removeListener(listener)
-        }
+        onDispose { player.removeListener(listener) }
     }
 
     // Keep caption timestamps on the original source timeline. ExoPlayer reports
@@ -1038,10 +1012,35 @@ private fun VideoPreview(
         val handler = Handler(Looper.getMainLooper())
         val ticker = object : Runnable {
             override fun run() {
-                val index = player.currentMediaItemIndex.coerceAtLeast(0)
-                val sourceStartMs = previewClips?.getOrNull(index)?.first ?: 0L
+                var currentPosition = player.currentPosition.coerceAtLeast(0L)
+                var index = 0
+                if (!previewClips.isNullOrEmpty()) {
+                    val currentClip = previewClips.indexOfFirst { currentPosition >= it.first && currentPosition < it.second }
+                    if (currentClip >= 0) {
+                        index = currentClip
+                    } else {
+                        val nextClip = previewClips.indexOfFirst { it.first > currentPosition }
+                        when {
+                            nextClip >= 0 -> {
+                                index = nextClip
+                                currentPosition = previewClips[nextClip].first
+                                player.seekTo(currentPosition)
+                            }
+                            currentPosition >= previewClips.last().second -> {
+                                index = previewClips.lastIndex
+                                currentPosition = previewClips.last().second
+                                player.pause()
+                                player.seekTo(currentPosition)
+                            }
+                            currentPosition < previewClips.first().first -> {
+                                currentPosition = previewClips.first().first
+                                player.seekTo(currentPosition)
+                            }
+                        }
+                    }
+                }
                 activeClipIndex = index
-                positionMs = sourceStartMs + player.currentPosition.coerceAtLeast(0L)
+                positionMs = currentPosition
                 val manual = interpolatePreviewKeyframe(zoomKeyframes, positionMs)
                 if (manual != null) {
                     previewZoomScale = manual.scale
@@ -1065,10 +1064,11 @@ private fun VideoPreview(
         onDispose { handler.removeCallbacks(ticker) }
     }
 
-    Box(
+    Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+      Box(
         modifier = Modifier.fillMaxWidth().aspectRatio(when (outputFormat) { "9:16" -> 9f / 16f; "16:9" -> 16f / 9f; else -> sourceAspectRatio })
             .height(230.dp).clip(RoundedCornerShape(18.dp))
-    ) {
+      ) {
         AndroidView(
             factory = { viewContext ->
                 // TextureView renders reliably inside a clipped/scrolling Compose layout.
@@ -1106,26 +1106,30 @@ private fun VideoPreview(
             style = captionStyle,
             modifier = Modifier.fillMaxSize()
         )
-        Surface(
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)
-                .clip(CircleShape)
-                .clickable {
-                    if (player.isPlaying) player.pause() else player.play()
-                },
-            shape = CircleShape,
-            color = Color.Black.copy(alpha = 0.78f)
-        ) {
-            Text(
-                if (isPlaying) "Ⅱ  Pause" else "▶  Play",
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                color = Color.White,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
         if (editingStyle == "Cinematic") {
             Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().fillMaxHeight(0.075f).background(Color.Black))
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.075f).background(Color.Black))
         }
+      }
+      Row(
+          modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+          horizontalArrangement = Arrangement.Center
+      ) {
+          Surface(
+              modifier = Modifier.clip(CircleShape).clickable {
+                  if (player.isPlaying) player.pause() else player.play()
+              },
+              shape = CircleShape,
+              color = Panel
+          ) {
+              Text(
+                  if (isPlaying) "Ⅱ  Pause" else "▶  Play",
+                  modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+                  color = Color.White,
+                  fontSize = 12.sp,
+                  fontWeight = FontWeight.Bold
+              )
+          }
+      }
     }
 }
