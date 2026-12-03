@@ -969,6 +969,7 @@ private fun VideoPreview(
     var isPlaying by remember(uri) { mutableStateOf(true) }
     var activeClipIndex by remember(uri) { mutableStateOf(0) }
     var sourceAspectRatio by remember(uri) { mutableStateOf(16f / 9f) }
+    var fillPreviewToScreen by remember(uri) { mutableStateOf(false) }
     var previewZoomScale by remember(uri) { mutableStateOf(1f) }
     var previewZoomX by remember(uri) { mutableStateOf(0f) }
     var previewZoomY by remember(uri) { mutableStateOf(0f) }
@@ -1065,10 +1066,21 @@ private fun VideoPreview(
     }
 
     Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-      Box(
-        modifier = Modifier.fillMaxWidth().aspectRatio(when (outputFormat) { "9:16" -> 9f / 16f; "16:9" -> 16f / 9f; else -> sourceAspectRatio })
-            .height(230.dp).clip(RoundedCornerShape(18.dp))
+      androidx.compose.foundation.layout.BoxWithConstraints(
+          modifier = Modifier.fillMaxWidth(),
+          contentAlignment = Alignment.Center
       ) {
+          val previewRatio = when (outputFormat) {
+              "9:16" -> 9f / 16f
+              "16:9" -> 16f / 9f
+              else -> sourceAspectRatio.coerceIn(0.35f, 3f)
+          }
+          val frameHeight = minOf(230.dp, maxWidth / previewRatio)
+          val frameWidth = frameHeight * previewRatio
+          Box(
+              modifier = Modifier.width(frameWidth).height(frameHeight)
+                  .clip(RoundedCornerShape(18.dp))
+          ) {
         AndroidView(
             factory = { viewContext ->
                 // TextureView renders reliably inside a clipped/scrolling Compose layout.
@@ -1077,20 +1089,20 @@ private fun VideoPreview(
                     .inflate(R.layout.player_preview, null, false) as PlayerView).apply {
                     this.player = player
                     useController = false
-                    resizeMode = if (outputFormat == "Original") {
-                        androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
-                    } else {
+                    resizeMode = if (fillPreviewToScreen) {
                         androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                    } else {
+                        androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
                     }
                 }
             },
             update = {
                 it.player = player
                 it.useController = false
-                it.resizeMode = if (outputFormat == "Original") {
-                    androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
-                } else {
+                it.resizeMode = if (fillPreviewToScreen) {
                     androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                } else {
+                    androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
                 }
             },
             modifier = Modifier.fillMaxSize().graphicsLayer {
@@ -1110,10 +1122,12 @@ private fun VideoPreview(
             Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().fillMaxHeight(0.075f).background(Color.Black))
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.075f).background(Color.Black))
         }
+          }
       }
       Row(
           modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-          horizontalArrangement = Arrangement.Center
+          horizontalArrangement = Arrangement.Center,
+          verticalAlignment = Alignment.CenterVertically
       ) {
           Surface(
               modifier = Modifier.clip(CircleShape).clickable {
@@ -1124,12 +1138,22 @@ private fun VideoPreview(
           ) {
               Text(
                   if (isPlaying) "Ⅱ  Pause" else "▶  Play",
-                  modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+                  modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
                   color = Color.White,
-                  fontSize = 12.sp,
+                  fontSize = 11.sp,
                   fontWeight = FontWeight.Bold
               )
           }
+          Spacer(Modifier.width(8.dp))
+          Surface(
+              modifier = Modifier.clip(RoundedCornerShape(9.dp)).clickable { fillPreviewToScreen = false },
+              color = if (!fillPreviewToScreen) Accent.copy(alpha = 0.25f) else Panel
+          ) { Text("Fit", modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = Color.White, fontSize = 11.sp) }
+          Spacer(Modifier.width(5.dp))
+          Surface(
+              modifier = Modifier.clip(RoundedCornerShape(9.dp)).clickable { fillPreviewToScreen = true },
+              color = if (fillPreviewToScreen) Accent.copy(alpha = 0.25f) else Panel
+          ) { Text("Fill", modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = Color.White, fontSize = 11.sp) }
       }
     }
 }
