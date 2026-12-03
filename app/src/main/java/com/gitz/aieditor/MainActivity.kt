@@ -779,21 +779,24 @@ private fun GitzHome() {
                     if (lastExportFile != null && exportMessage!!.startsWith("AUTO EDIT selesai")) {
                         TextButton(onClick = {
                             try {
-                                val outputFolder = lastExportFile!!.parentFile
-                                    ?: throw IllegalStateException("Folder hasil tidak ditemukan")
-                                val folderUri = androidx.core.content.FileProvider.getUriForFile(
-                                    context, context.packageName + ".fileprovider", outputFolder
+                                val outputFile = lastExportFile
+                                    ?: throw IllegalStateException("File hasil tidak ditemukan")
+                                if (!outputFile.exists() || outputFile.length() <= 0L) {
+                                    throw IllegalStateException("File hasil belum tersedia atau kosong")
+                                }
+                                val videoUri = androidx.core.content.FileProvider.getUriForFile(
+                                    context, context.packageName + ".fileprovider", outputFile
                                 )
                                 val openIntent = Intent(Intent.ACTION_VIEW).apply {
-                                    setDataAndType(folderUri, "resource/folder")
+                                    setDataAndType(videoUri, "video/mp4")
                                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                 }
-                                context.startActivity(Intent.createChooser(openIntent, "Buka folder hasil Auto Edit"))
+                                context.startActivity(Intent.createChooser(openIntent, "Putar hasil Auto Edit"))
                             } catch (e: Exception) {
-                                exportMessage = "Tidak bisa membuka folder secara otomatis. Hasil tersimpan di:\n" +
-                                    (lastExportFile?.parentFile?.absolutePath ?: "folder Movies/Gitz AI Editor")
+                                exportMessage = "Tidak bisa membuka video otomatis. File tersimpan di:\n" +
+                                    (lastExportFile?.absolutePath ?: "Movies/Gitz AI Editor")
                             }
-                        }) { Text("Buka folder hasil") }
+                        }) { Text("Putar hasil video") }
                     }
                     TextButton(onClick = { exportMessage = null }) { Text("Mengerti") }
                 }
@@ -852,7 +855,8 @@ private fun VideoPreview(
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 val index = player.currentMediaItemIndex.coerceAtLeast(0)
                 activeClipIndex = index
-                positionMs = 0L
+                val sourceStartMs = previewClips?.getOrNull(index)?.first ?: 0L
+                positionMs = sourceStartMs + player.currentPosition.coerceAtLeast(0L)
             }
 
             override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
@@ -890,22 +894,24 @@ private fun VideoPreview(
         }
     }
 
-    val displayWords = remember(words, previewClips, activeClipIndex) {
-        val clip = previewClips?.getOrNull(activeClipIndex)
-        if (clip != null) mapCaptionWordsToClip(words, clip.first, clip.second) else words
-    }
-    val captionLines = remember(displayWords) { buildCaptionLines(displayWords) }
+    // Keep caption timestamps on the original source timeline. ExoPlayer reports
+    // currentPosition relative to each clipped media item, so add that clip's source
+    // start time before resolving the active caption line.
+    val captionLines = remember(words) { buildCaptionLines(words) }
     val activeLineIndex = activeCaptionLineIndex(captionLines, positionMs)
 
-    DisposableEffect(player, displayWords.isNotEmpty()) {
+    DisposableEffect(player, words.isNotEmpty(), previewClips) {
         val handler = Handler(Looper.getMainLooper())
         val ticker = object : Runnable {
             override fun run() {
-                positionMs = player.currentPosition.coerceAtLeast(0L)
+                val index = player.currentMediaItemIndex.coerceAtLeast(0)
+                val sourceStartMs = previewClips?.getOrNull(index)?.first ?: 0L
+                activeClipIndex = index
+                positionMs = sourceStartMs + player.currentPosition.coerceAtLeast(0L)
                 handler.postDelayed(this, 120L)
             }
         }
-        if (displayWords.isNotEmpty()) handler.post(ticker)
+        if (words.isNotEmpty()) handler.post(ticker)
         onDispose { handler.removeCallbacks(ticker) }
     }
 
