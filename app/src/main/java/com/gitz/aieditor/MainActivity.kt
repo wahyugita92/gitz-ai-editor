@@ -1400,6 +1400,7 @@ private fun VideoPreview(
     val context = androidx.compose.ui.platform.LocalContext.current
     val player = remember(uri) { ExoPlayer.Builder(context).build() }
     var positionMs by remember(uri) { mutableStateOf(0L) }
+    var durationMs by remember(uri) { mutableStateOf(0L) }
     var isPlaying by remember(uri) { mutableStateOf(true) }
     var activeClipIndex by remember(uri) { mutableStateOf(0) }
     var sourceAspectRatio by remember(uri) { mutableStateOf(16f / 9f) }
@@ -1476,6 +1477,7 @@ private fun VideoPreview(
                 }
                 activeClipIndex = index
                 positionMs = currentPosition
+                durationMs = player.duration.takeIf { it > 0L && it != androidx.media3.common.C.TIME_UNSET } ?: durationMs
                 val manual = interpolatePreviewKeyframe(zoomKeyframes, positionMs)
                 if (manual != null) {
                     previewZoomScale = manual.scale
@@ -1509,7 +1511,10 @@ private fun VideoPreview(
               "16:9" -> 16f / 9f
               else -> sourceAspectRatio.coerceIn(0.35f, 3f)
           }
-          // Reserve enough vertical room for playback and timeline controls on short phones.\n          val controlRoom = 92.dp\n          val availablePreviewHeight = (maxHeight - controlRoom).coerceAtLeast(120.dp)\n          val frameHeight = minOf(300.dp, maxWidth / previewRatio, availablePreviewHeight)
+          // Keep room for playback and timeline controls on compact screens.
+          val controlRoom = 92.dp
+          val availablePreviewHeight = (maxHeight - controlRoom).coerceAtLeast(120.dp)
+          val frameHeight = minOf(300.dp, maxWidth / previewRatio, availablePreviewHeight)
           val frameWidth = frameHeight * previewRatio
           Box(
               modifier = Modifier.width(frameWidth).height(frameHeight)
