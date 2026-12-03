@@ -171,7 +171,8 @@ object SilenceAutoEditor {
         captionStyle: CaptionStyleConfig = CaptionStyleConfig(),
         autoZoomEnabled: Boolean = true,
         visualUri: Uri? = null,
-        visualDurationSeconds: Int = 2
+        visualDurationSeconds: Int = 2,
+        voiceEnhancementStrength: Float = 0.8f
     ): List<EditedMediaItem> {
         var sequenceStartMs = 0L
         return clips.mapIndexed { index, (startMs, endMs) ->
@@ -230,7 +231,7 @@ object SilenceAutoEditor {
             if (overlays.isNotEmpty()) videoEffects.add(OverlayEffect(overlays))
 
             // Podcast polish is applied to every retained clip, with a fresh processor instance per item.
-            val audioProcessors = if (enhanceVoice) listOf(PodcastVoiceProcessor()) else emptyList()
+            val audioProcessors = if (enhanceVoice) listOf(PodcastVoiceProcessor(voiceEnhancementStrength)) else emptyList()
             if (audioProcessors.isNotEmpty() || videoEffects.isNotEmpty()) {
                 builder.setEffects(Effects(audioProcessors, videoEffects))
             }
