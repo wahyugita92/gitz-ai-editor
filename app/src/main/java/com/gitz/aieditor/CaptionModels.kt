@@ -36,11 +36,15 @@ data class CaptionStyleConfig(
     val inactiveWordColor: Long = 0xFFFFFFFF,
     val position: CaptionPosition = CaptionPosition.BOTTOM_CENTER,
     val fontSizeSp: Float = 20f,
-    val wordsPerLine: Int = 3
+    val wordsPerLine: Int = 3,
+    // Normalized offsets from the preset anchor; values are fractions of preview size.
+    val offsetX: Float = 0f,
+    val offsetY: Float = 0f
 ) {
     init {
         require(fontSizeSp in 12f..64f) { "Caption font size must be between 12 and 64sp" }
         require(wordsPerLine in 1..10) { "Words per line must be between 1 and 10" }
+        require(offsetX in -0.45f..0.45f && offsetY in -0.45f..0.45f) { "Caption position is outside the preview bounds" }
     }
 }
 
