@@ -16,7 +16,6 @@ import kotlin.math.max
 object VideoAudioChunkDecoder {
     private const val TARGET_RATE = 16_000
     private const val CHUNK_SECONDS = 30
-    private const val MIN_FINAL_SECONDS = 1
     private const val TIMEOUT_US = 10_000L
 
     fun decodeInChunks(
@@ -62,12 +61,8 @@ object VideoAudioChunkDecoder {
             var nextOutputSourceFrame = 0.0
             val info = MediaCodec.BufferInfo()
 
-            fun emitChunk(finalChunk: Boolean = false) {
+            fun emitChunk() {
                 if (chunkCount == 0) return
-                if (finalChunk && chunkCount < TARGET_RATE * MIN_FINAL_SECONDS) {
-                    chunkCount = 0
-                    return
-                }
                 val startMs = totalOutputSamples * 1000L / TARGET_RATE
                 onChunk(chunk.copyOf(chunkCount), startMs)
                 totalOutputSamples += chunkCount
@@ -150,7 +145,7 @@ object VideoAudioChunkDecoder {
                         for ((ready, startMs) in pending) onChunk(ready, startMs)
                         if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {
                             outputDone = true
-                            emitChunk(finalChunk = true)
+                            emitChunk()
                         }
                     }
                 }
