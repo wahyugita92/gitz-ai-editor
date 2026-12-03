@@ -56,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -319,7 +320,8 @@ private fun GitzHome() {
                 }
             } else {
                 VideoPreview(uri = videoUri!!, words = captionWords, captionStyle = captionStyle, clips = previewClips,
-                    previewGeneration = previewGeneration, autoZoomEnabled = autoZoomEnabled, outputFormat = format, editingStyle = "Standard")
+                    previewGeneration = previewGeneration, autoZoomEnabled = autoZoomEnabled, outputFormat = format,
+                    editingStyle = "Standard", zoomKeyframes = zoomKeyframes)
             }
         }
 
@@ -907,6 +909,26 @@ private fun FormatOption(
     }
 }
 
+/** Smoothly interpolate manual zoom keyframes on the original source-video timeline. */
+private fun interpolatePreviewKeyframe(points: List<ZoomKeyframe>, timeMs: Long): ZoomKeyframe? {
+    if (points.isEmpty()) return null
+    val sorted = points.sortedBy { it.timeMs }
+    if (timeMs <= sorted.first().timeMs) return sorted.first()
+    if (timeMs >= sorted.last().timeMs) return sorted.last()
+    val rightIndex = sorted.indexOfFirst { it.timeMs >= timeMs }.coerceAtLeast(1)
+    val left = sorted[rightIndex - 1]
+    val right = sorted[rightIndex]
+    val span = (right.timeMs - left.timeMs).coerceAtLeast(1L)
+    val t = ((timeMs - left.timeMs).toFloat() / span).coerceIn(0f, 1f)
+    val eased = t * t * (3f - 2f * t)
+    return ZoomKeyframe(
+        timeMs = timeMs,
+        scale = left.scale + (right.scale - left.scale) * eased,
+        offsetX = left.offsetX + (right.offsetX - left.offsetX) * eased,
+        offsetY = left.offsetY + (right.offsetY - left.offsetY) * eased
+    )
+}
+
 /** Subtract source-timeline removal ranges from retained source clips. */
 private fun subtractClipRanges(clips: List<Pair<Long, Long>>, removalRanges: List<Pair<Long, Long>>): List<Pair<Long, Long>> {
     var result = clips
@@ -935,7 +957,8 @@ private fun VideoPreview(
     previewGeneration: Long,
     autoZoomEnabled: Boolean,
     outputFormat: String,
-    editingStyle: String
+    editingStyle: String,
+    zoomKeyframes: List<ZoomKeyframe>
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val player = remember(uri) { ExoPlayer.Builder(context).build() }
@@ -943,6 +966,9 @@ private fun VideoPreview(
     var isPlaying by remember(uri) { mutableStateOf(true) }
     var activeClipIndex by remember(uri) { mutableStateOf(0) }
     var sourceAspectRatio by remember(uri) { mutableStateOf(16f / 9f) }
+    var previewZoomScale by remember(uri) { mutableStateOf(1f) }
+    var previewZoomX by remember(uri) { mutableStateOf(0f) }
+    var previewZoomY by remember(uri) { mutableStateOf(0f) }
     val previewClips = clips?.takeIf { it.isNotEmpty() }
 
     DisposableEffect(player) {
@@ -1005,7 +1031,7 @@ private fun VideoPreview(
     val captionLines = remember(words) { buildCaptionLines(words) }
     val activeLineIndex = activeCaptionLineIndex(captionLines, positionMs)
 
-    DisposableEffect(player, previewClips) {
+    DisposableEffect(player, previewClips, zoomKeyframes, autoZoomEnabled) {
         val handler = Handler(Looper.getMainLooper())
         val ticker = object : Runnable {
             override fun run() {
@@ -1013,6 +1039,22 @@ private fun VideoPreview(
                 val sourceStartMs = previewClips?.getOrNull(index)?.first ?: 0L
                 activeClipIndex = index
                 positionMs = sourceStartMs + player.currentPosition.coerceAtLeast(0L)
+                val manual = interpolatePreviewKeyframe(zoomKeyframes, positionMs)
+                if (manual != null) {
+                    previewZoomScale = manual.scale
+                    previewZoomX = manual.offsetX
+                    previewZoomY = manual.offsetY
+                } else if (autoZoomEnabled && index % 2 == 1) {
+                    val progress = (player.currentPosition.coerceAtLeast(0L).toFloat() / AutoZoomEffect.DURATION_US.toFloat() * 1000f).coerceIn(0f, 1f)
+                    val eased = progress * progress * (3f - 2f * progress)
+                    previewZoomScale = 1f + (AutoZoomEffect.MAX_SCALE - 1f) * eased
+                    previewZoomX = 0f
+                    previewZoomY = 0f
+                } else {
+                    previewZoomScale = 1f
+                    previewZoomX = 0f
+                    previewZoomY = 0f
+                }
                 handler.postDelayed(this, 100L)
             }
         }
@@ -1048,7 +1090,12 @@ private fun VideoPreview(
                     androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                 }
             },
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize().graphicsLayer {
+                scaleX = previewZoomScale
+                scaleY = previewZoomScale
+                translationX = previewZoomX * 120f
+                translationY = previewZoomY * 120f
+            }
         )
         CaptionPreviewOverlay(
             line = captionLines.getOrNull(activeLineIndex),
