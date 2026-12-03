@@ -328,7 +328,7 @@ private fun GitzHome() {
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            CompactTool("Caption style", captionStyle.font.displayName, enabled = captionWords.isNotEmpty(),
+            CompactTool("Caption style", captionStyle.font.displayName, enabled = true,
                 onClick = { toolDialog = "caption" }, onLongClick = { toolDialog = "caption" }, modifier = Modifier.weight(1f))
             CompactTool("Format", format, enabled = videoUri != null,
                 onClick = { toolDialog = "format" }, onLongClick = { toolDialog = "format" }, modifier = Modifier.weight(1f))
@@ -445,7 +445,10 @@ private fun GitzHome() {
                 onDismissRequest = { toolDialog = null },
                 title = { Text("Pengaturan Caption") },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         Text("Font", color = Muted, fontSize = 12.sp)
                         listOf(CaptionFontPreset.POPPINS_SEMIBOLD, CaptionFontPreset.MONTSERRAT, CaptionFontPreset.INTER, CaptionFontPreset.ROBOTO_CONDENSED).forEach { font ->
                             TextButton(onClick = { captionStyle = captionStyle.copy(font = font) }) {
@@ -810,6 +813,7 @@ private fun VideoPreview(
     val context = androidx.compose.ui.platform.LocalContext.current
     val player = remember(uri) { ExoPlayer.Builder(context).build() }
     var positionMs by remember(uri) { mutableStateOf(0L) }
+    var isPlaying by remember(uri) { mutableStateOf(true) }
     var activeClipIndex by remember(uri) { mutableStateOf(0) }
     var sourceAspectRatio by remember(uri) { mutableStateOf(16f / 9f) }
     val previewClips = clips?.takeIf { it.isNotEmpty() }
@@ -819,6 +823,10 @@ private fun VideoPreview(
     }
     DisposableEffect(player, previewClips, outputFormat, previewGeneration) {
         val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(playing: Boolean) {
+                isPlaying = playing
+            }
+
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 val index = player.currentMediaItemIndex.coerceAtLeast(0)
                 activeClipIndex = index
@@ -857,6 +865,7 @@ private fun VideoPreview(
         positionMs = 0L
         player.prepare()
         player.playWhenReady = true
+        isPlaying = true
 
         onDispose {
             player.removeListener(listener)
@@ -918,6 +927,23 @@ private fun VideoPreview(
             style = captionStyle,
             modifier = Modifier.fillMaxSize()
         )
+        Surface(
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)
+                .clip(CircleShape)
+                .clickable {
+                    if (player.isPlaying) player.pause() else player.play()
+                },
+            shape = CircleShape,
+            color = Color.Black.copy(alpha = 0.78f)
+        ) {
+            Text(
+                if (isPlaying) "Ⅱ  Pause" else "▶  Play",
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                color = Color.White,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
         if (editingStyle == "Cinematic") {
             Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().fillMaxHeight(0.075f).background(Color.Black))
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.075f).background(Color.Black))
