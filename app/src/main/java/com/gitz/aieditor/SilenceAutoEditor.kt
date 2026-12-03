@@ -205,6 +205,16 @@ object SilenceAutoEditor {
                 ))
             }
 
+            if (clips.size > 1 && (transitionStyle == "Zoom In" || transitionStyle == "Zoom Out")) {
+                videoEffects.add(
+                    ClipZoomTransitionEffect.create(
+                        clipDurationMs = endMs - startMs,
+                        transitionDurationMs = transitionDurationMs,
+                        zoomIn = transitionStyle == "Zoom In"
+                    )
+                )
+            }
+
             // Add a gentle push-in to alternating retained clips to create visual rhythm.
             val manualZoom = AutoZoomEffect.createManual(zoomKeyframes, startMs, endMs)
             if (manualZoom != null) {
