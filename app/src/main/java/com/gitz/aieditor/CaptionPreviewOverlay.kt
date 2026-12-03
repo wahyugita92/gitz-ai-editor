@@ -2,15 +2,13 @@ package com.gitz.aieditor
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.unit.IntOffset
-import kotlin.math.roundToInt
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,13 +49,13 @@ fun CaptionPreviewOverlay(
     val emphasis = captionWordEmphasis(line, positionMs, style.animation)
     val captionFontFamily = remember(style.font) { style.font.composeFontFamily() }
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier.fillMaxSize(),
         contentAlignment = alignment
     ) {
         Row(
             modifier = Modifier
-                .offset { IntOffset((size.width * style.offsetX).roundToInt(), (size.height * style.offsetY).roundToInt()) }
+                .offset(x = maxWidth * style.offsetX, y = maxHeight * style.offsetY)
                 .pointerInput(style.offsetX, style.offsetY, line) {
                     detectDragGestures { change, dragAmount ->
                         change.consume()
