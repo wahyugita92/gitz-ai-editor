@@ -173,7 +173,9 @@ object SilenceAutoEditor {
         visualUri: Uri? = null,
         visualDurationSeconds: Int = 2,
         voiceEnhancementStrength: Float = 0.8f,
-        zoomKeyframes: List<ZoomKeyframe> = emptyList()
+        zoomKeyframes: List<ZoomKeyframe> = emptyList(),
+        transitionStyle: String = "Cut",
+        transitionDurationMs: Int = 350
     ): List<EditedMediaItem> {
         var sequenceStartMs = 0L
         return clips.mapIndexed { index, (startMs, endMs) ->
@@ -216,6 +218,12 @@ object SilenceAutoEditor {
             if (index == 0 && visualUri != null) overlays.add(ImageCutawayOverlay(context, visualUri, visualDurationSeconds * 1_000_000L))
             if (editingStyle == "Cinematic") overlays.add(CinematicBarsOverlay())
             if (index == 0) overlays.add(IntroLowerThirdOverlay())
+            if (transitionStyle == "Fade through black" && clips.size > 1) {
+                overlays.add(ClipFadeOverlay(
+                    clipDurationUs = (endMs - startMs).coerceAtLeast(0L) * 1_000L,
+                    fadeDurationUs = transitionDurationMs.coerceIn(150, 900).toLong() * 1_000L
+                ))
+            }
 
             // Remap source-video word timestamps to this clipped item's local timeline.
             if (captionWords.isNotEmpty()) {
