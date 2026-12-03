@@ -232,7 +232,7 @@ object SilenceAutoEditor {
                 overlays.add(ClipFadeOverlay(
                     clipDurationUs = (endMs - startMs).coerceAtLeast(0L) * 1_000L,
                     fadeDurationUs = transitionDurationMs.coerceIn(150, 900).toLong() * 1_000L,
-                    color = if (transitionStyle == "Fade through white") android.graphics.Color.WHITE else android.graphics.Color.BLACK
+                    fadeColor = if (transitionStyle == "Fade through white") android.graphics.Color.WHITE else android.graphics.Color.BLACK
                 ))
             }
 
