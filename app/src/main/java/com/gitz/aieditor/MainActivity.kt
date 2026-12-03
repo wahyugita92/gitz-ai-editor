@@ -58,6 +58,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -114,6 +115,10 @@ private fun GitzHome() {
     val savedPreferences = remember {
         context.getSharedPreferences("gitz_editor_state", android.content.Context.MODE_PRIVATE)
     }
+    val projectStore = remember { ProjectStore(context) }
+    var projects by remember { mutableStateOf(projectStore.list()) }
+    var activeProjectId by remember { mutableStateOf<String?>(null) }
+    var projectDialogOpen by remember { mutableStateOf(false) }
     var visualUri by remember {
         mutableStateOf(savedPreferences.getString("visual_uri", null)?.let { saved -> runCatching { Uri.parse(saved) }.getOrNull() })
     }
@@ -284,6 +289,11 @@ private fun GitzHome() {
             }
             videoUri = uri
             savedPreferences.edit().putString("last_video_uri", uri.toString()).apply()
+            val createdProject = runCatching {
+                projectStore.create("Proyek " + (projectStore.list().size + 1), uri.toString(), format)
+            }.getOrNull()
+            activeProjectId = createdProject?.id
+            projects = projectStore.list()
             previewClips = null
             previewGeneration += 1L
             previewStatus = null
@@ -308,8 +318,13 @@ private fun GitzHome() {
             Spacer(Modifier.width(8.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text("GITZ AI EDITOR", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.7.sp)
-                Text("AI video workspace", fontSize = 10.sp, color = Muted)
+                Text(if (activeProjectId != null) "Project aktif" else "AI video workspace", fontSize = 10.sp, color = Muted)
             }
+            Surface(shape = CircleShape, color = Panel, modifier = Modifier.clickable { projectDialogOpen = true }) {
+                androidx.compose.material3.Icon(Icons.Outlined.FolderOpen, contentDescription = "Proyek",
+                    tint = Color.White, modifier = Modifier.padding(8.dp).size(18.dp))
+            }
+            Spacer(Modifier.width(4.dp))
             Surface(shape = CircleShape, color = Panel, modifier = Modifier.clickable { settingsDialogOpen = true }) {
                 androidx.compose.material3.Icon(Icons.Outlined.Settings, contentDescription = "Pengaturan API",
                     tint = Color.White, modifier = Modifier.padding(8.dp).size(18.dp))
@@ -482,6 +497,91 @@ private fun GitzHome() {
 
     }
 
+
+    LaunchedEffect(videoUri, format, captionWords, captionStyle, autoZoomEnabled, zoomKeyframes, manualCutRanges, transitionStyle, transitionDurationMs, voiceEnhancementStrength, visualUri, visualDurationSeconds, activeProjectId) {
+        val source = videoUri
+        val id = activeProjectId
+        if (source != null && id != null) {
+            val state = org.json.JSONObject()
+                .put("captionWords", org.json.JSONArray().apply {
+                    captionWords.forEach { word ->
+                        put(org.json.JSONObject().put("text", word.text).put("startMs", word.startMs).put("endMs", word.endMs))
+                    }
+                })
+                .put("captionFont", captionStyle.font.name)
+                .put("captionAnimation", captionStyle.animation.name)
+                .put("captionPosition", captionStyle.position.name)
+                .put("captionActiveColor", captionStyle.activeWordColor)
+                .put("captionInactiveColor", captionStyle.inactiveWordColor)
+                .put("captionFontSize", captionStyle.fontSizeSp.toDouble())
+                .put("captionWordsPerLine", captionStyle.wordsPerLine)
+                .put("autoZoomEnabled", autoZoomEnabled)
+                .put("manualCutRanges", org.json.JSONArray().apply {
+                    manualCutRanges.forEach { (start, end) -> put(org.json.JSONArray().put(start).put(end)) }
+                })
+                .put("transitionStyle", transitionStyle)
+                .put("transitionDurationMs", transitionDurationMs)
+                .put("voiceEnhancementStrength", voiceEnhancementStrength.toDouble())
+                .put("visualUri", visualUri?.toString().orEmpty())
+                .put("visualDurationSeconds", visualDurationSeconds)
+            runCatching {
+                val existing = projectStore.list().firstOrNull { it.id == id }
+                if (existing != null) {
+                    projectStore.update(existing.copy(sourceUri = source.toString(),
+                        outputFormat = format, editStateJson = state.toString()))
+                    projects = projectStore.list()
+                }
+            }
+        }
+    }
+
+    if (projectDialogOpen) {
+        AlertDialog(
+            onDismissRequest = { projectDialogOpen = false },
+            title = { Text("Proyek Saya") },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("Setiap video yang dipilih akan dibuat sebagai proyek tersendiri. Perubahan edit disimpan otomatis.", color = Muted, fontSize = 12.sp)
+                    if (projects.isEmpty()) {
+                        Text("Belum ada proyek. Pilih video untuk membuat proyek pertama.", color = Muted)
+                    } else {
+                        projects.forEach { project ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(project.name, fontWeight = FontWeight.SemiBold)
+                                    Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(project.updatedAt)), color = Muted, fontSize = 10.sp)
+                                }
+                                TextButton(onClick = {
+                                    val uri = Uri.parse(project.sourceUri)
+                                    runCatching {
+                                        context.contentResolver.openFileDescriptor(uri, "r")?.close()
+                                    }.onSuccess {
+                                        videoUri = uri
+                                        activeProjectId = project.id
+                                        format = project.outputFormat
+                                        savedPreferences.edit().putString("last_video_uri", uri.toString()).apply()
+                                        previewClips = null
+                                        previewGeneration += 1L
+                                        captionWords = emptyList()
+                                        manualCutRanges = emptyList()
+                                        previewStatus = "Proyek dibuka. Memulihkan video sumber..."
+                                        projectDialogOpen = false
+                                    }.onFailure {
+                                        previewStatus = "Video sumber tidak bisa diakses. File mungkin dipindahkan atau dihapus."
+                                    }
+                                }) { Text("Buka") }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { projectDialogOpen = false }) { Text("Tutup") } },
+            containerColor = Panel
+        )
+    }
 
     if (toolDialog != null) {
         when (toolDialog) {
