@@ -38,6 +38,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.Subtitles
+import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.ZoomIn
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.AspectRatio
+import androidx.compose.material.icons.outlined.ContentCut
+import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -198,6 +207,8 @@ private fun GitzHome() {
                 )
                 mainHandler.post {
                     captionWords = words
+                    // Refresh the preview from the beginning so newly generated captions appear immediately.
+                    previewGeneration += 1L
                     captionBusy = false
                     captionStatus = if (words.isEmpty()) {
                         "Tidak ditemukan ucapan yang bisa dijadikan caption. Coba video dengan suara yang lebih jelas."
@@ -879,19 +890,30 @@ private fun CompactTool(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val icon = when (title.lowercase()) {
+        "auto cut", "potong manual" -> Icons.Outlined.ContentCut
+        "caption", "proses..." -> Icons.Outlined.Subtitles
+        "caption style" -> Icons.Outlined.Tune
+        "audio" -> Icons.Outlined.GraphicEq
+        "zoom", "keyframe" -> Icons.Outlined.ZoomIn
+        "format" -> Icons.Outlined.AspectRatio
+        "transisi" -> Icons.Outlined.AutoAwesome
+        "reset edit" -> Icons.Outlined.RestartAlt
+        else -> Icons.Outlined.Tune
+    }
     Surface(
-        modifier = modifier.height(48.dp).combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick),
-        shape = RoundedCornerShape(10.dp),
+        modifier = modifier.height(42.dp).combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick),
+        shape = RoundedCornerShape(9.dp),
         color = Panel,
         border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF303849))
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 5.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Text(title, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = if (enabled) Color.White else Muted, maxLines = 1)
-            Text(subtitle, fontSize = 8.sp, color = Muted, maxLines = 1)
+        Box(contentAlignment = Alignment.Center) {
+            androidx.compose.material3.Icon(
+                imageVector = icon,
+                contentDescription = "$title: $subtitle",
+                tint = if (enabled) Color.White else Muted,
+                modifier = Modifier.size(19.dp)
+            )
         }
     }
 }
@@ -1081,7 +1103,7 @@ private fun VideoPreview(
               "16:9" -> 16f / 9f
               else -> sourceAspectRatio.coerceIn(0.35f, 3f)
           }
-          val frameHeight = minOf(230.dp, maxWidth / previewRatio)
+          val frameHeight = minOf(300.dp, maxWidth / previewRatio)
           val frameWidth = frameHeight * previewRatio
           Box(
               modifier = Modifier.width(frameWidth).height(frameHeight)
@@ -1142,24 +1164,23 @@ private fun VideoPreview(
               shape = CircleShape,
               color = Panel
           ) {
-              Text(
-                  if (isPlaying) "Ⅱ  Pause" else "▶  Play",
-                  modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                  color = Color.White,
-                  fontSize = 11.sp,
-                  fontWeight = FontWeight.Bold
+              androidx.compose.material3.Icon(
+                  imageVector = if (isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                  contentDescription = if (isPlaying) "Pause" else "Play",
+                  modifier = Modifier.padding(8.dp).size(20.dp),
+                  tint = Color.White
               )
           }
           Spacer(Modifier.width(8.dp))
           Surface(
-              modifier = Modifier.clip(RoundedCornerShape(9.dp)).clickable { fillPreviewToScreen = false },
+              modifier = Modifier.clip(CircleShape).clickable { fillPreviewToScreen = false },
               color = if (!fillPreviewToScreen) Accent.copy(alpha = 0.25f) else Panel
-          ) { Text("Fit", modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = Color.White, fontSize = 11.sp) }
+          ) { androidx.compose.material3.Icon(Icons.Outlined.AspectRatio, contentDescription = "Fit", modifier = Modifier.padding(8.dp).size(18.dp), tint = Color.White) }
           Spacer(Modifier.width(5.dp))
           Surface(
-              modifier = Modifier.clip(RoundedCornerShape(9.dp)).clickable { fillPreviewToScreen = true },
+              modifier = Modifier.clip(CircleShape).clickable { fillPreviewToScreen = true },
               color = if (fillPreviewToScreen) Accent.copy(alpha = 0.25f) else Panel
-          ) { Text("Fill", modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = Color.White, fontSize = 11.sp) }
+          ) { androidx.compose.material3.Icon(Icons.Outlined.ZoomIn, contentDescription = "Fill", modifier = Modifier.padding(8.dp).size(18.dp), tint = Color.White) }
       }
     }
 }
