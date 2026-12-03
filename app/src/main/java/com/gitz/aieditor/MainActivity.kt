@@ -160,11 +160,13 @@ private fun GitzHome() {
         Thread {
             try {
                 val analysis = SilenceAutoEditor.analyze(context.applicationContext, source)
+                val keptClips = subtractClipRanges(analysis.clips, manualCutRanges)
+                require(keptClips.isNotEmpty()) { "Tidak ada footage tersisa setelah potongan manual." }
                 mainHandler.post {
-                    previewClips = analysis.clips
+                    previewClips = keptClips
                     previewGeneration += 1L
                     previewBusy = false
-                    previewStatus = "Preview siap: ${analysis.clips.size} klip, ${analysis.removedMs / 1000.0} detik jeda dipotong."
+                    previewStatus = "Preview siap: ${keptClips.size} klip · jeda dan potongan manual diterapkan."
                 }
             } catch (error: Throwable) {
                 mainHandler.post {
@@ -360,7 +362,7 @@ private fun GitzHome() {
                 CompactTool("Keyframe", "${zoomKeyframes.size} titik", enabled = true,
                     onClick = { toolDialog = "zoom" }, onLongClick = { toolDialog = "zoom" }, modifier = Modifier.weight(1f))
                 CompactTool("Reset edit", "Preview asli", enabled = !isExporting,
-                    onClick = { previewClips = null; previewGeneration += 1L; previewStatus = "Preview dikembalikan ke video asli." },
+                    onClick = { manualCutRanges = emptyList(); previewClips = null; previewGeneration += 1L; previewStatus = "Potongan manual direset. Preview dikembalikan ke video asli." },
                     onLongClick = { toolDialog = "manualcut" }, modifier = Modifier.weight(1f))
             }
         }
@@ -912,7 +914,8 @@ private fun FormatOption(
 /** Smoothly interpolate manual zoom keyframes on the original source-video timeline. */
 private fun interpolatePreviewKeyframe(points: List<ZoomKeyframe>, timeMs: Long): ZoomKeyframe? {
     if (points.isEmpty()) return null
-    val sorted = points.sortedBy { it.timeMs }
+    val sorted = points.sortedBy { it.timeMs }.toMutableList()
+    if (sorted.first().timeMs > 0L) sorted.add(0, ZoomKeyframe(0L, 1f))
     if (timeMs <= sorted.first().timeMs) return sorted.first()
     if (timeMs >= sorted.last().timeMs) return sorted.last()
     val rightIndex = sorted.indexOfFirst { it.timeMs >= timeMs }.coerceAtLeast(1)
