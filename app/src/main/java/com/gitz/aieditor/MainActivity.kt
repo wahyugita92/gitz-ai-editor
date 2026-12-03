@@ -47,6 +47,8 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.RestartAlt
+import androidx.compose.material.icons.outlined.Undo
+import androidx.compose.material.icons.outlined.Redo
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -85,6 +87,20 @@ import androidx.media3.transformer.Composition
 import androidx.media3.transformer.Transformer
 import androidx.media3.effect.Presentation
 import androidx.media3.ui.PlayerView
+
+private data class EditHistorySnapshot(
+    val captionWords: List<CaptionWord>,
+    val captionStyle: CaptionStyleConfig,
+    val format: String,
+    val autoZoomEnabled: Boolean,
+    val voiceEnhancementStrength: Float,
+    val zoomKeyframes: List<ZoomKeyframe>,
+    val transitionStyle: String,
+    val transitionDurationMs: Int,
+    val manualCutRanges: List<Pair<Long, Long>>,
+    val visualUri: Uri?,
+    val visualDurationSeconds: Int
+)
 
 private val Background = Color(0xFF090B10)
 private val Panel = Color(0xFF151923)
@@ -169,6 +185,57 @@ private fun GitzHome() {
     var previewStatus by remember { mutableStateOf<String?>(null) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val transcriptLines = remember(captionWords) { buildCaptionLines(captionWords) }
+    var undoHistory by remember { mutableStateOf<List<EditHistorySnapshot>>(emptyList()) }
+    var redoHistory by remember { mutableStateOf<List<EditHistorySnapshot>>(emptyList()) }
+    var lastHistorySnapshot by remember { mutableStateOf<EditHistorySnapshot?>(null) }
+    val currentEditSnapshot = EditHistorySnapshot(
+        captionWords = captionWords.toList(),
+        captionStyle = captionStyle,
+        format = format,
+        autoZoomEnabled = autoZoomEnabled,
+        voiceEnhancementStrength = voiceEnhancementStrength,
+        zoomKeyframes = zoomKeyframes.toList(),
+        transitionStyle = transitionStyle,
+        transitionDurationMs = transitionDurationMs,
+        manualCutRanges = manualCutRanges.toList(),
+        visualUri = visualUri,
+        visualDurationSeconds = visualDurationSeconds
+    )
+
+    fun applyHistorySnapshot(snapshot: EditHistorySnapshot) {
+        captionWords = snapshot.captionWords
+        captionStyle = snapshot.captionStyle
+        format = snapshot.format
+        autoZoomEnabled = snapshot.autoZoomEnabled
+        voiceEnhancementStrength = snapshot.voiceEnhancementStrength
+        zoomKeyframes = snapshot.zoomKeyframes
+        transitionStyle = snapshot.transitionStyle
+        transitionDurationMs = snapshot.transitionDurationMs
+        manualCutRanges = snapshot.manualCutRanges
+        visualUri = snapshot.visualUri
+        visualDurationSeconds = snapshot.visualDurationSeconds
+        previewClips = null
+        previewGeneration += 1L
+        previewStatus = "Perubahan edit dipulihkan."
+    }
+
+    fun undoEdit() {
+        val target = undoHistory.lastOrNull() ?: return
+        val current = lastHistorySnapshot ?: currentEditSnapshot
+        undoHistory = undoHistory.dropLast(1)
+        redoHistory = (redoHistory + current).takeLast(50)
+        lastHistorySnapshot = target
+        applyHistorySnapshot(target)
+    }
+
+    fun redoEdit() {
+        val target = redoHistory.lastOrNull() ?: return
+        val current = lastHistorySnapshot ?: currentEditSnapshot
+        redoHistory = redoHistory.dropLast(1)
+        undoHistory = (undoHistory + current).takeLast(50)
+        lastHistorySnapshot = target
+        applyHistorySnapshot(target)
+    }
 
     fun prepareEditPreview(source: Uri) {
         if (previewBusy || isExporting) return
@@ -323,6 +390,20 @@ private fun GitzHome() {
                 Text("GITZ AI EDITOR", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.7.sp)
                 Text(if (activeProjectId != null) "Project aktif" else "AI video workspace", fontSize = 10.sp, color = Muted)
             }
+            Surface(shape = CircleShape, color = Panel,
+                modifier = Modifier.clickable(enabled = undoHistory.isNotEmpty()) { undoEdit() }) {
+                androidx.compose.material3.Icon(Icons.Outlined.Undo, contentDescription = "Undo",
+                    tint = if (undoHistory.isNotEmpty()) Color.White else Muted.copy(alpha = 0.35f),
+                    modifier = Modifier.padding(7.dp).size(16.dp))
+            }
+            Spacer(Modifier.width(3.dp))
+            Surface(shape = CircleShape, color = Panel,
+                modifier = Modifier.clickable(enabled = redoHistory.isNotEmpty()) { redoEdit() }) {
+                androidx.compose.material3.Icon(Icons.Outlined.Redo, contentDescription = "Redo",
+                    tint = if (redoHistory.isNotEmpty()) Color.White else Muted.copy(alpha = 0.35f),
+                    modifier = Modifier.padding(7.dp).size(16.dp))
+            }
+            Spacer(Modifier.width(3.dp))
             Surface(shape = CircleShape, color = Panel, modifier = Modifier.clickable { projectDialogOpen = true }) {
                 androidx.compose.material3.Icon(Icons.Outlined.FolderOpen, contentDescription = "Proyek",
                     tint = Color.White, modifier = Modifier.padding(8.dp).size(18.dp))
@@ -500,6 +581,24 @@ private fun GitzHome() {
 
     }
 
+
+    LaunchedEffect(activeProjectId) {
+        undoHistory = emptyList()
+        redoHistory = emptyList()
+        lastHistorySnapshot = null
+    }
+
+    LaunchedEffect(activeProjectId, currentEditSnapshot) {
+        if (activeProjectId == null) return@LaunchedEffect
+        val previous = lastHistorySnapshot
+        if (previous == null) {
+            lastHistorySnapshot = currentEditSnapshot
+        } else if (previous != currentEditSnapshot) {
+            undoHistory = (undoHistory + previous).takeLast(50)
+            redoHistory = emptyList()
+            lastHistorySnapshot = currentEditSnapshot
+        }
+    }
 
     LaunchedEffect(videoUri, format, captionWords, captionStyle, autoZoomEnabled, zoomKeyframes, manualCutRanges, transitionStyle, transitionDurationMs, voiceEnhancementStrength, visualUri, visualDurationSeconds, activeProjectId) {
         val source = videoUri
