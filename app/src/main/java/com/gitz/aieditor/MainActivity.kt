@@ -562,12 +562,12 @@ private fun GitzHome() {
                     Column {
                         Text("Pilih transisi yang benar-benar diterapkan saat render.", color = Muted, fontSize = 12.sp)
                         Spacer(Modifier.height(8.dp))
-                        listOf("Cut", "Fade through black", "Fade through white").forEach { option ->
+                        listOf("Cut", "Fade through black", "Fade through white", "Zoom In", "Zoom Out").forEach { option ->
                             TextButton(onClick = { transitionStyle = option }) {
                                 Text((if (transitionStyle == option) "✓ " else "") + option)
                             }
                         }
-                        if (transitionStyle == "Fade through black" || transitionStyle == "Fade through white") {
+                        if (transitionStyle != "Cut") {
                             Text("Durasi fade", color = Muted, fontSize = 12.sp)
                             Row {
                                 listOf(250, 350, 500, 700).forEach { duration ->
@@ -576,7 +576,7 @@ private fun GitzHome() {
                                     }
                                 }
                             }
-                            Text(if (transitionStyle == "Fade through white") "Setiap klip memudar ke putih di awal dan akhir." else "Setiap klip memudar ke hitam di awal dan akhir. Ini bukan cross-dissolve dua gambar.", color = Muted, fontSize = 11.sp)
+                            Text(when (transitionStyle) { "Fade through white" -> "Setiap klip memudar ke putih di awal dan akhir."; "Zoom In" -> "Klip masuk dari 1.12x lalu kembali ke 1.0x."; "Zoom Out" -> "Klip membesar dari 1.0x ke 1.12x di akhir."; else -> "Setiap klip memudar ke hitam di awal dan akhir. Ini bukan cross-dissolve dua gambar." }, color = Muted, fontSize = 11.sp)
                         }
                     }
                 },
