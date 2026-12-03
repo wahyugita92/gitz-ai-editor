@@ -6,6 +6,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,7 +33,8 @@ fun CaptionPreviewOverlay(
     line: CaptionLine?,
     positionMs: Long,
     style: CaptionStyleConfig,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onPositionChange: (Float, Float) -> Unit = { _, _ -> }
 ) {
     if (line == null) return
 
@@ -51,6 +57,15 @@ fun CaptionPreviewOverlay(
     ) {
         Row(
             modifier = Modifier
+                .offset { IntOffset((size.width * style.offsetX).roundToInt(), (size.height * style.offsetY).roundToInt()) }
+                .pointerInput(style.offsetX, style.offsetY, line) {
+                    detectDragGestures { change, dragAmount ->
+                        change.consume()
+                        val nextX = (style.offsetX + dragAmount.x / size.width.coerceAtLeast(1)).coerceIn(-0.45f, 0.45f)
+                        val nextY = (style.offsetY + dragAmount.y / size.height.coerceAtLeast(1)).coerceIn(-0.45f, 0.45f)
+                        onPositionChange(nextX, nextY)
+                    }
+                }
                 .padding(horizontal = 14.dp, vertical = 22.dp)
                 .background(Color.Black.copy(alpha = 0.62f), RoundedCornerShape(10.dp))
                 .padding(horizontal = 12.dp, vertical = 8.dp),
