@@ -15,6 +15,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -95,7 +97,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@OptIn(UnstableApi::class)
+@OptIn(UnstableApi::class, ExperimentalFoundationApi::class)
 @Composable
 private fun GitzHome() {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -116,7 +118,7 @@ private fun GitzHome() {
         )
     }
     var format by remember { mutableStateOf("9:16") }
-    var style by remember { mutableStateOf("Modern") }
+    var style by remember { mutableStateOf("Standard") }
     var exportMessage by remember { mutableStateOf<String?>(null) }
     var isExporting by remember { mutableStateOf(false) }
     var lastExportFile by remember { mutableStateOf<File?>(null) }
@@ -126,6 +128,7 @@ private fun GitzHome() {
     var captionWords by remember { mutableStateOf<List<CaptionWord>>(emptyList()) }
     var captionProgress by remember { mutableStateOf(0) }
     var settingsDialogOpen by remember { mutableStateOf(false) }
+    var toolDialog by remember { mutableStateOf<String?>(null) }
     var groqApiKey by remember { mutableStateOf(GroqApiKeyStore.load(context).orEmpty()) }
     var captionStyle by remember { mutableStateOf(CaptionStyleConfig()) }
     var customCaptionColorHex by remember { mutableStateOf("FFD54F") }
@@ -257,334 +260,105 @@ private fun GitzHome() {
         }
     }
 
+
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Background)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp)
+        modifier = Modifier.fillMaxSize().background(Background).padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Spacer(Modifier.height(22.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
-                modifier = Modifier.size(42.dp).clip(RoundedCornerShape(14.dp))
+                modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp))
                     .background(Brush.linearGradient(listOf(Accent, Color(0xFF22D3EE)))),
                 contentAlignment = Alignment.Center
-            ) { Text("G", fontSize = 25.sp, fontWeight = FontWeight.Black, color = Color.White) }
-            Spacer(Modifier.width(12.dp))
+            ) { Text("G", fontSize = 21.sp, fontWeight = FontWeight.Black, color = Color.White) }
+            Spacer(Modifier.width(8.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text("GITZ AI EDITOR", fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
-                Text("Your video, edited smarter", fontSize = 11.sp, color = Muted)
+                Text("GITZ AI EDITOR", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.7.sp)
+                Text("AI video workspace", fontSize = 10.sp, color = Muted)
             }
-            Surface(
-                shape = CircleShape,
-                color = Panel,
-                modifier = Modifier.clickable { settingsDialogOpen = true }
-            ) {
-                androidx.compose.material3.Icon(
-                    imageVector = Icons.Outlined.Settings,
-                    contentDescription = "Pengaturan API",
-                    tint = Color.White,
-                    modifier = Modifier.padding(10.dp).size(20.dp)
-                )
+            Surface(shape = CircleShape, color = Panel, modifier = Modifier.clickable { settingsDialogOpen = true }) {
+                androidx.compose.material3.Icon(Icons.Outlined.Settings, contentDescription = "Pengaturan API",
+                    tint = Color.White, modifier = Modifier.padding(8.dp).size(18.dp))
             }
         }
 
-        Spacer(Modifier.height(28.dp))
-        Text("Make something", fontSize = 27.sp, fontWeight = FontWeight.Bold)
-        Text("great today.", fontSize = 27.sp, fontWeight = FontWeight.Bold, color = Accent)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "Masukkan video talking head. Biar AI bantu mengerjakan editing yang repetitif.",
-            fontSize = 13.sp, color = Muted, lineHeight = 19.sp
-        )
-
-        Spacer(Modifier.height(22.dp))
-        if (videoUri == null) {
-            Box(
-                modifier = Modifier.fillMaxWidth().aspectRatio(1.65f)
-                    .clip(RoundedCornerShape(22.dp)).background(Panel)
-                    .border(1.dp, Color(0xFF343B4B), RoundedCornerShape(22.dp))
-                    .clickable { videoPicker.launch(arrayOf("video/*")) },
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.size(58.dp).clip(CircleShape).background(Color(0xFF29233E)), contentAlignment = Alignment.Center) {
-                        androidx.compose.material3.Icon(Icons.Outlined.FolderOpen, null, tint = Color(0xFFB9A1FF), modifier = Modifier.size(28.dp))
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Text("Pilih video dari galeri", fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(4.dp))
-                    Text("MP4, MOV, dan format video lainnya", fontSize = 11.sp, color = Muted)
-                }
-            }
-        } else {
-            VideoPreview(uri = videoUri!!, words = captionWords, captionStyle = captionStyle, clips = previewClips, previewGeneration = previewGeneration, autoZoomEnabled = autoZoomEnabled, outputFormat = format, editingStyle = style)
-            Spacer(Modifier.height(8.dp))
-            Text("Video berhasil dipilih", color = Color(0xFF86EFAC), fontSize = 12.sp, fontWeight = FontWeight.Medium)
-            Text(
-                "Ketuk di sini untuk memilih video lain.",
-                color = Muted, fontSize = 11.sp,
-                modifier = Modifier.clickable { videoPicker.launch(arrayOf("video/*")) }
-            )
-        }
-
-        Spacer(Modifier.height(14.dp))
-        Button(
-            onClick = { videoUri?.let { prepareEditPreview(it) } },
-            enabled = videoUri != null && !previewBusy && !captionBusy && !isExporting,
-            modifier = Modifier.fillMaxWidth().height(58.dp),
-            shape = RoundedCornerShape(15.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFF22D3EE),
-                contentColor = Color(0xFF071018),
-                disabledContainerColor = Color(0xFF292D38),
-                disabledContentColor = Color(0xFF8993A4)
-            )
-        ) {
-            Text("▶", fontSize = 20.sp, fontWeight = FontWeight.Black)
-            Spacer(Modifier.width(10.dp))
-            Text(if (previewBusy) "MENYIAPKAN PREVIEW..." else "LIHAT PREVIEW AUTO EDIT", fontWeight = FontWeight.ExtraBold, letterSpacing = 0.3.sp)
-        }
-        Text(
-            if (previewBusy) "Sedang menganalisis jeda video..." else "Cek hasil potongan dan susunan klip sebelum menekan AUTO EDIT.",
-            color = Color(0xFF9AA3B2), fontSize = 11.sp,
-            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-        )
-        if (previewStatus != null) {
-            Text(previewStatus!!, color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
-        }
-
-        Spacer(Modifier.height(18.dp))
-        Button(
-            onClick = { videoUri?.let { startCaption(it) } },
-            enabled = videoUri != null && !captionBusy && !isExporting,
-            modifier = Modifier.fillMaxWidth().height(54.dp),
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFF087E9B),
-                disabledContainerColor = Color(0xFF292D38)
-            )
-        ) {
-            androidx.compose.material3.Icon(Icons.Outlined.AutoAwesome, contentDescription = null)
-            Spacer(Modifier.width(9.dp))
-            Text(if (captionBusy) "SEDANG MEMBUAT CAPTION..." else if (captionWords.isNotEmpty()) "BUAT ULANG AUTO CAPTION" else "BUAT AUTO CAPTION", fontWeight = FontWeight.ExtraBold, letterSpacing = 0.5.sp)
-        }
-        if (captionStatus != null) {
-            Spacer(Modifier.height(7.dp))
-            Text(captionStatus!!, color = if (captionStatus!!.startsWith("Berhasil")) Color(0xFF86EFAC) else Color(0xFFB8C4D8), fontSize = 12.sp, fontWeight = if (captionStatus!!.startsWith("Berhasil")) FontWeight.Bold else FontWeight.Medium)
-            if (captionBusy) {
-                androidx.compose.material3.LinearProgressIndicator(
-                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                    color = Color(0xFF22D3EE),
-                    trackColor = Color(0xFF263449)
-                )
-            }
-        }
-        if (captionWords.isNotEmpty()) {
-            Spacer(Modifier.height(9.dp))
-            Text("HASIL TRANSKRIP (${captionWords.size} kata)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF67E8F9))
-            Text("Ketuk baris caption untuk mengoreksi teks.", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 3.dp))
-            transcriptLines.take(8).forEachIndexed { index, line ->
-                Text(
-                    line.text,
-                    color = Color.White,
-                    fontSize = 13.sp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            editingCaptionLineIndex = index
-                            editingCaptionLineText = line.text
-                        }
-                        .padding(top = 7.dp, bottom = 3.dp)
-                )
-            }
-            if (transcriptLines.size > 8) {
-                Text("Dan seterusnya...", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
-            }
-        }
-
-        if (captionWords.isNotEmpty()) {
-            Spacer(Modifier.height(18.dp))
-            Text("PENGATURAN CAPTION", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Muted, letterSpacing = 1.sp)
-            Spacer(Modifier.height(9.dp))
-            Text("Font", fontSize = 12.sp, color = Color.White)
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                listOf(CaptionFontPreset.POPPINS_SEMIBOLD, CaptionFontPreset.MONTSERRAT).forEach { preset ->
-                    FormatOption(preset.displayName, "", captionStyle.font == preset, Modifier.weight(1f)) {
-                        captionStyle = captionStyle.copy(font = preset)
-                    }
-                }
-            }
-            Spacer(Modifier.height(7.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                listOf(CaptionFontPreset.INTER, CaptionFontPreset.ROBOTO_CONDENSED).forEach { preset ->
-                    FormatOption(preset.displayName, "", captionStyle.font == preset, Modifier.weight(1f)) {
-                        captionStyle = captionStyle.copy(font = preset)
-                    }
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            Text("Animasi kata", fontSize = 12.sp, color = Color.White)
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                listOf(
-                    CaptionAnimationMode.WORD_HIGHLIGHT to "A · Highlight",
-                    CaptionAnimationMode.WORD_REPLACE to "B · Satu kata",
-                    CaptionAnimationMode.WORD_ACCUMULATE to "C · Bertahap"
-                ).forEach { (mode, label) ->
-                    FormatOption(label, "", captionStyle.animation == mode, Modifier.weight(1f)) {
-                        captionStyle = captionStyle.copy(animation = mode)
-                    }
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            Text("Warna kata aktif", fontSize = 12.sp, color = Color.White)
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                CaptionColorPresets.colors.entries.take(4).forEach { (name, value) ->
-                    FormatOption(name, "", captionStyle.activeWordColor == value, Modifier.weight(1f)) {
-                        captionStyle = captionStyle.copy(activeWordColor = value)
-                    }
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                CaptionColorPresets.colors.entries.drop(4).forEach { (name, value) ->
-                    FormatOption(name, "", captionStyle.activeWordColor == value, Modifier.weight(1f)) {
-                        captionStyle = captionStyle.copy(activeWordColor = value)
-                    }
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            OutlinedTextField(
-                value = customCaptionColorHex,
-                onValueChange = { input ->
-                    val hex = input.filter { it.isDigit() || it.lowercaseChar() in 'a'..'f' }.take(8).uppercase()
-                    customCaptionColorHex = hex
-                    if (hex.length == 6 || hex.length == 8) {
-                        val argb = if (hex.length == 6) ("FF" + hex).toLong(16) else hex.toLong(16)
-                        captionStyle = captionStyle.copy(activeWordColor = argb)
-                    }
-                },
-                label = { Text("Warna custom HEX (6 atau 8 digit)") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(12.dp))
-            Text("Posisi caption", fontSize = 12.sp, color = Color.White)
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                listOf(
-                    CaptionPosition.TOP_CENTER to "Atas",
-                    CaptionPosition.CENTER to "Tengah",
-                    CaptionPosition.BOTTOM_CENTER to "Bawah"
-                ).forEach { (position, label) ->
-                    FormatOption(label, "", captionStyle.position == position, Modifier.weight(1f)) {
-                        captionStyle = captionStyle.copy(position = position)
-                    }
-                }
-            }
-            Text("Perubahan langsung terlihat di preview.", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 6.dp))
-        }
-
-        Spacer(Modifier.height(20.dp))
-        Text("OUTPUT FORMAT", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Muted, letterSpacing = 1.sp)
-        Spacer(Modifier.height(9.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FormatOption("9:16", "Vertical", format == "9:16", Modifier.weight(1f)) { format = "9:16" }
-            FormatOption("16:9", "Horizontal", format == "16:9", Modifier.weight(1f)) { format = "16:9" }
-            FormatOption("Original", "Asli", format == "Original", Modifier.weight(1f)) { format = "Original" }
-        }
-        Text("Format dipilih: $format", color = Color(0xFFC9B8FF), fontSize = 11.sp, modifier = Modifier.padding(top = 7.dp))
-
-        Spacer(Modifier.height(19.dp))
-        Text("EDITING STYLE", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Muted, letterSpacing = 1.sp)
-        Spacer(Modifier.height(9.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            listOf("Modern", "Cinematic", "Podcast").forEach { item ->
-                val selected = style == item
-                Surface(
-                    modifier = Modifier.weight(1f).clickable { style = item },
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (selected) Color(0xFF493477) else Panel,
-                    border = androidx.compose.foundation.BorderStroke(if (selected) 2.dp else 1.dp, if (selected) Accent else Color(0xFF252B38))
+        Box(modifier = Modifier.weight(1f, fill = true).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            if (videoUri == null) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(16.dp))
+                        .background(Panel).border(1.dp, Color(0xFF343B4B), RoundedCornerShape(16.dp))
+                        .clickable { videoPicker.launch(arrayOf("video/*")) },
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        (if (selected) "✓ " else "") + item,
-                        modifier = Modifier.padding(vertical = 12.dp),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        fontSize = 12.sp,
-                        color = Color.White,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                    )
-                }
-            }
-        }
-        Text("Style dipilih: $style", color = Color(0xFFC9B8FF), fontSize = 11.sp, modifier = Modifier.padding(top = 7.dp))
-
-        Spacer(Modifier.height(16.dp))
-        Text("AUTO ZOOM", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Muted, letterSpacing = 1.sp)
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            FormatOption("Aktif", "Zoom halus", autoZoomEnabled, Modifier.weight(1f)) { autoZoomEnabled = true }
-            FormatOption("Mati", "Tanpa zoom", !autoZoomEnabled, Modifier.weight(1f)) { autoZoomEnabled = false }
-        }
-
-        Spacer(Modifier.height(18.dp))
-        Text("VISUAL PENDUKUNG", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Muted, letterSpacing = 1.sp)
-        Spacer(Modifier.height(8.dp))
-        Button(
-            onClick = { visualPicker.launch(arrayOf("image/*")) },
-            enabled = !isExporting,
-            modifier = Modifier.fillMaxWidth().height(44.dp),
-            shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263449))
-        ) {
-            Text(if (visualUri == null) "PILIH GAMBAR B-ROLL" else "GANTI GAMBAR B-ROLL")
-        }
-        if (visualUri != null) {
-            Text("DURASI CUTAWAY", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Muted, modifier = Modifier.padding(top = 10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
-                listOf(2, 3, 4, 5).forEach { seconds ->
-                    FormatOption(
-                        "$" + "seconds detik", "",
-                        visualDurationSeconds == seconds,
-                        Modifier.weight(1f)
-                    ) {
-                        visualDurationSeconds = seconds
-                        savedPreferences.edit().putInt("visual_duration_seconds", seconds).apply()
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        androidx.compose.material3.Icon(Icons.Outlined.FolderOpen, null, tint = Color(0xFFB9A1FF), modifier = Modifier.size(30.dp))
+                        Spacer(Modifier.height(8.dp))
+                        Text("Pilih video", fontWeight = FontWeight.SemiBold)
+                        Text("MP4 · MOV · Video lainnya", fontSize = 10.sp, color = Muted)
                     }
                 }
+            } else {
+                VideoPreview(uri = videoUri!!, words = captionWords, captionStyle = captionStyle, clips = previewClips,
+                    previewGeneration = previewGeneration, autoZoomEnabled = autoZoomEnabled, outputFormat = format, editingStyle = "Standard")
             }
-            TextButton(onClick = {
-                visualUri = null
-                savedPreferences.edit().remove("visual_uri").apply()
-            }, modifier = Modifier.align(Alignment.End)) {
-                Text("HAPUS GAMBAR", color = Color(0xFFFF8A8A), fontSize = 10.sp)
-            }
-        } else {
+        }
+
+        if (videoUri != null) {
+            Text("VIDEO DIPILIH  ·  Ketuk untuk ganti", color = Color(0xFF86EFAC), fontSize = 10.sp,
+                modifier = Modifier.clickable { videoPicker.launch(arrayOf("video/*")) })
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            CompactTool("Auto Cut", "Potong jeda", enabled = videoUri != null && !previewBusy && !isExporting,
+                onClick = { videoUri?.let { prepareEditPreview(it) } },
+                onLongClick = { toolDialog = "cut" }, modifier = Modifier.weight(1f))
+            CompactTool(if (captionBusy) "Proses..." else "Caption", "Transkripsi", enabled = videoUri != null && !captionBusy && !isExporting,
+                onClick = { videoUri?.let { startCaption(it) } },
+                onLongClick = { toolDialog = "caption" }, modifier = Modifier.weight(1f))
+            CompactTool("Audio", "Voice clean", enabled = videoUri != null,
+                onClick = { toolDialog = "audio" }, onLongClick = { toolDialog = "audio" }, modifier = Modifier.weight(1f))
+            CompactTool("Zoom", if (autoZoomEnabled) "Auto ON" else "Auto OFF", enabled = videoUri != null,
+                onClick = { autoZoomEnabled = !autoZoomEnabled },
+                onLongClick = { toolDialog = "zoom" }, modifier = Modifier.weight(1f))
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            CompactTool("Caption style", captionStyle.font.displayName, enabled = captionWords.isNotEmpty(),
+                onClick = { toolDialog = "caption" }, onLongClick = { toolDialog = "caption" }, modifier = Modifier.weight(1f))
+            CompactTool("Format", format, enabled = videoUri != null,
+                onClick = { toolDialog = "format" }, onLongClick = { toolDialog = "format" }, modifier = Modifier.weight(1f))
+            CompactTool("Transisi", "Pengaturan", enabled = videoUri != null,
+                onClick = { toolDialog = "transition" }, onLongClick = { toolDialog = "transition" }, modifier = Modifier.weight(1f))
+        }
+
+        if (previewBusy || captionBusy || previewStatus != null || captionStatus != null) {
             Text(
-                "Opsional: pilih foto dari galeri sebagai cutaway di awal hasil export.",
-                color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 5.dp)
+                when {
+                    captionBusy -> captionStatus ?: "Membuat caption..."
+                    previewBusy -> "Menganalisis jeda video..."
+                    captionStatus?.startsWith("Berhasil") == true -> captionStatus!!
+                    else -> previewStatus ?: captionStatus.orEmpty()
+                },
+                color = if (captionStatus?.startsWith("Berhasil") == true) Color(0xFF86EFAC) else Muted,
+                fontSize = 10.sp, maxLines = 2
+            )
+            if (captionBusy || previewBusy) androidx.compose.material3.LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth().height(3.dp), color = Color(0xFF22D3EE), trackColor = Panel
             )
         }
 
-        Spacer(Modifier.height(22.dp))
         Button(
             onClick = {
                 val source = videoUri
                 if (source != null && !isExporting) {
-                    val enhanceVoice = style == "Podcast"
+                    val enhanceVoice = true
                     isExporting = true
                     exportMessage = null
                     Thread {
                         try {
                             // Audio analysis runs in the background so the UI stays responsive.
                             val analysis = SilenceAutoEditor.analyze(context, source)
-                            val editedItems = SilenceAutoEditor.createEditedItems(context, source, analysis.clips, enhanceVoice, format, style, captionWords, captionStyle, autoZoomEnabled, visualUri, visualDurationSeconds)
+                            val editedItems = SilenceAutoEditor.createEditedItems(context, source, analysis.clips, enhanceVoice, format, "Standard", captionWords, captionStyle, autoZoomEnabled, visualUri, visualDurationSeconds)
                             val moviesFolder = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir
                             val folder = File(moviesFolder, "Gitz AI Editor").apply { mkdirs() }
                             val output = File(folder, "Gitz_AutoEdit_" + System.currentTimeMillis() + ".mp4")
@@ -603,7 +377,7 @@ private fun GitzHome() {
                                         .addListener(object : Transformer.Listener {
                                             override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                                                 val removedSeconds = analysis.removedMs / 1000.0
-                                                val message = "AUTO EDIT selesai!\\n\\nDurasi awal: ${analysis.originalDurationMs / 1000.0} detik\\nBagian yang dipotong: ${"%.1f".format(java.util.Locale.US, removedSeconds)} detik\\nJumlah klip: ${analysis.clips.size}\\n\\nFile MP4 tersimpan di:\\n${output.absolutePath}\\n\\nMotion graphic lower-third: aktif. ${if (enhanceVoice) "Podcast Voice Enhance: aktif (noise reduction ringan, EQ, compression, limiter)." else "Audio asli dipertahankan karena style bukan Podcast."}"
+                                                val message = "AUTO EDIT selesai!\\n\\nDurasi awal: ${analysis.originalDurationMs / 1000.0} detik\\nBagian yang dipotong: ${"%.1f".format(java.util.Locale.US, removedSeconds)} detik\\nJumlah klip: ${analysis.clips.size}\\n\\nFile MP4 tersimpan di:\\n${output.absolutePath}\\n\\nMotion graphic lower-third: aktif. ${if (enhanceVoice) "Podcast Voice Enhance: aktif (noise reduction ringan, EQ, compression, limiter)." else "Voice enhancement selalu aktif."}"
                                                 mainHandler.post {
                                                     isExporting = false
                                                     lastExportFile = output
@@ -641,7 +415,7 @@ private fun GitzHome() {
                 }
             },
             enabled = videoUri != null && !isExporting,
-            modifier = Modifier.fillMaxWidth().height(56.dp),
+            modifier = Modifier.fillMaxWidth().height(46.dp),
             shape = RoundedCornerShape(16.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Accent, disabledContainerColor = Color(0xFF292D38))
         ) {
@@ -655,7 +429,93 @@ private fun GitzHome() {
             modifier = Modifier.fillMaxWidth(), color = Color(0xFF9AA3B2),
             fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
-        Spacer(Modifier.height(24.dp))
+
+
+    }
+
+
+    if (toolDialog != null) {
+        when (toolDialog) {
+            "caption" -> AlertDialog(
+                onDismissRequest = { toolDialog = null },
+                title = { Text("Pengaturan Caption") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Font", color = Muted, fontSize = 12.sp)
+                        listOf(CaptionFontPreset.POPPINS_SEMIBOLD, CaptionFontPreset.MONTSERRAT, CaptionFontPreset.INTER, CaptionFontPreset.ROBOTO_CONDENSED).forEach { font ->
+                            TextButton(onClick = { captionStyle = captionStyle.copy(font = font) }) {
+                                Text((if (captionStyle.font == font) "✓ " else "") + font.displayName)
+                            }
+                        }
+                        Text("Animasi", color = Muted, fontSize = 12.sp)
+                        listOf(CaptionAnimationMode.WORD_HIGHLIGHT to "Highlight kata aktif", CaptionAnimationMode.WORD_REPLACE to "Satu kata bergantian", CaptionAnimationMode.WORD_ACCUMULATE to "Kata bertahap").forEach { (mode,label) ->
+                            TextButton(onClick = { captionStyle = captionStyle.copy(animation = mode) }) {
+                                Text((if (captionStyle.animation == mode) "✓ " else "") + label)
+                            }
+                        }
+                        Text("Posisi", color = Muted, fontSize = 12.sp)
+                        listOf(CaptionPosition.TOP_CENTER to "Atas", CaptionPosition.CENTER to "Tengah", CaptionPosition.BOTTOM_CENTER to "Bawah").forEach { (pos,label) ->
+                            TextButton(onClick = { captionStyle = captionStyle.copy(position = pos) }) {
+                                Text((if (captionStyle.position == pos) "✓ " else "") + label)
+                            }
+                        }
+                        Text("Warna kata aktif dan koreksi teks tetap tersedia di pengaturan lanjutan.", color = Muted, fontSize = 11.sp)
+                    }
+                },
+                confirmButton = { TextButton(onClick = { toolDialog = null }) { Text("Selesai") } },
+                containerColor = Panel
+            )
+            "audio" -> AlertDialog(
+                onDismissRequest = { toolDialog = null },
+                title = { Text("Audio Enhancement") },
+                text = { Text("Voice enhancement otomatis aktif saat render: high-pass, EQ, expander, compressor, dan limiter. Ini pemrosesan DSP ringan, bukan AI denoising; noise berat mungkin masih terdengar.", color = Muted) },
+                confirmButton = { TextButton(onClick = { toolDialog = null }) { Text("Mengerti") } },
+                containerColor = Panel
+            )
+            "zoom" -> AlertDialog(
+                onDismissRequest = { toolDialog = null },
+                title = { Text("Zoom & Keyframe") },
+                text = {
+                    Column {
+                        Text("Auto Zoom", color = Muted)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = { autoZoomEnabled = true }) { Text(if (autoZoomEnabled) "✓ Aktif" else "Aktif") }
+                            TextButton(onClick = { autoZoomEnabled = false }) { Text(if (!autoZoomEnabled) "✓ Mati" else "Mati") }
+                        }
+                        Text("Kontrol keyframe manual (posisi dan skala per waktu) akan ditambahkan pada timeline editor berikutnya.", color = Muted, fontSize = 12.sp)
+                    }
+                },
+                confirmButton = { TextButton(onClick = { toolDialog = null }) { Text("Selesai") } },
+                containerColor = Panel
+            )
+            "format" -> AlertDialog(
+                onDismissRequest = { toolDialog = null },
+                title = { Text("Format Video") },
+                text = {
+                    Column {
+                        listOf("9:16", "16:9", "Original").forEach { item ->
+                            TextButton(onClick = { format = item; toolDialog = null }) { Text((if (format == item) "✓ " else "") + item) }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { toolDialog = null }) { Text("Tutup") } },
+                containerColor = Panel
+            )
+            "transition" -> AlertDialog(
+                onDismissRequest = { toolDialog = null },
+                title = { Text("Transisi antar-klip") },
+                text = { Text("Pilihan Cut, Dissolve, Zoom, dan Whip Pan akan masuk bersama sistem timeline. Saat ini Auto Cut memakai hard cut agar sinkronisasi caption dan audio tetap akurat.", color = Muted) },
+                confirmButton = { TextButton(onClick = { toolDialog = null }) { Text("Mengerti") } },
+                containerColor = Panel
+            )
+            "cut" -> AlertDialog(
+                onDismissRequest = { toolDialog = null },
+                title = { Text("Auto Cut") },
+                text = { Text("Auto Cut menganalisis jeda hening dan menyusun ulang klip. Analisis berjalan saat tombol Auto Cut diketuk.", color = Muted) },
+                confirmButton = { TextButton(onClick = { toolDialog = null }) { Text("Mengerti") } },
+                containerColor = Panel
+            )
+        }
     }
 
     if (settingsDialogOpen) {
@@ -811,6 +671,34 @@ private fun GitzHome() {
     }
 }
 
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CompactTool(
+    title: String,
+    subtitle: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.height(48.dp).combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick),
+        shape = RoundedCornerShape(10.dp),
+        color = Panel,
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF303849))
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 5.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(title, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = if (enabled) Color.White else Muted, maxLines = 1)
+            Text(subtitle, fontSize = 8.sp, color = Muted, maxLines = 1)
+        }
+    }
+}
+
 @Composable
 private fun FormatOption(
     ratio: String,
@@ -923,7 +811,7 @@ private fun VideoPreview(
 
     Box(
         modifier = Modifier.fillMaxWidth().aspectRatio(when (outputFormat) { "9:16" -> 9f / 16f; "16:9" -> 16f / 9f; else -> sourceAspectRatio })
-            .clip(RoundedCornerShape(18.dp))
+            .height(230.dp).clip(RoundedCornerShape(18.dp))
     ) {
         AndroidView(
             factory = { viewContext ->
