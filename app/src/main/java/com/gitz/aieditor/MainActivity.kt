@@ -133,6 +133,7 @@ private fun GitzHome() {
     var editingCaptionLineText by remember { mutableStateOf("") }
     var autoZoomEnabled by remember { mutableStateOf(true) }
     var previewClips by remember { mutableStateOf<List<Pair<Long, Long>>?>(null) }
+    var previewGeneration by remember { mutableStateOf(0L) }
     var previewBusy by remember { mutableStateOf(false) }
     var previewStatus by remember { mutableStateOf<String?>(null) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
@@ -147,6 +148,7 @@ private fun GitzHome() {
                 val analysis = SilenceAutoEditor.analyze(context.applicationContext, source)
                 mainHandler.post {
                     previewClips = analysis.clips
+                    previewGeneration += 1L
                     previewBusy = false
                     previewStatus = "Preview siap: ${analysis.clips.size} klip, ${analysis.removedMs / 1000.0} detik jeda dipotong."
                 }
@@ -248,6 +250,7 @@ private fun GitzHome() {
             videoUri = uri
             savedPreferences.edit().putString("last_video_uri", uri.toString()).apply()
             previewClips = null
+            previewGeneration += 1L
             previewStatus = null
             captionWords = emptyList()
             captionStatus = null
@@ -316,7 +319,7 @@ private fun GitzHome() {
                 }
             }
         } else {
-            VideoPreview(uri = videoUri!!, words = captionWords, captionStyle = captionStyle, clips = previewClips, autoZoomEnabled = autoZoomEnabled, outputFormat = format, editingStyle = style)
+            VideoPreview(uri = videoUri!!, words = captionWords, captionStyle = captionStyle, clips = previewClips, previewGeneration = previewGeneration, autoZoomEnabled = autoZoomEnabled, outputFormat = format, editingStyle = style)
             Spacer(Modifier.height(8.dp))
             Text("Video berhasil dipilih", color = Color(0xFF86EFAC), fontSize = 12.sp, fontWeight = FontWeight.Medium)
             Text(
@@ -836,6 +839,7 @@ private fun VideoPreview(
     words: List<CaptionWord>,
     captionStyle: CaptionStyleConfig,
     clips: List<Pair<Long, Long>>?,
+    previewGeneration: Long,
     autoZoomEnabled: Boolean,
     outputFormat: String,
     editingStyle: String
@@ -850,7 +854,7 @@ private fun VideoPreview(
     DisposableEffect(player) {
         onDispose { player.release() }
     }
-    DisposableEffect(player, previewClips, outputFormat) {
+    DisposableEffect(player, previewClips, outputFormat, previewGeneration) {
         val listener = object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 val index = player.currentMediaItemIndex.coerceAtLeast(0)
@@ -883,6 +887,8 @@ private fun VideoPreview(
         // Keep ExoPlayer preview on the device decoder path; GL video effects are reserved
         // for export because they can leave a black surface on older Android devices.
         // Auto-play makes the first decoded frame visible instead of leaving a black idle surface.
+        player.stop()
+        player.clearMediaItems()
         player.setMediaItems(mediaItems, /* resetPosition = */ true)
         activeClipIndex = 0
         positionMs = 0L
