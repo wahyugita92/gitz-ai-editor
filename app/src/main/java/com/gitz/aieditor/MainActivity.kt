@@ -139,6 +139,7 @@ private fun GitzHome() {
     var renameProjectName by remember { mutableStateOf("") }
     var deleteProject by remember { mutableStateOf<GitzProject?>(null) }
     var resetEditDialogOpen by remember { mutableStateOf(false) }
+    var clearCacheDialogOpen by remember { mutableStateOf(false) }
     var visualUri by remember {
         mutableStateOf(savedPreferences.getString("visual_uri", null)?.let { saved -> runCatching { Uri.parse(saved) }.getOrNull() })
     }
@@ -1145,6 +1146,7 @@ private fun GitzHome() {
                         settingsDialogOpen = false
                         captionStatus = "API key dihapus."
                     }) { Text("Hapus key") }
+                    TextButton(onClick = { settingsDialogOpen = false; clearCacheDialogOpen = true }) { Text("Clear Cache") }
                     TextButton(onClick = { settingsDialogOpen = false }) { Text("Tutup") }
                 }
             },
@@ -1154,6 +1156,29 @@ private fun GitzHome() {
         )
     }
 
+    if (clearCacheDialogOpen) {
+        AlertDialog(
+            onDismissRequest = { clearCacheDialogOpen = false },
+            title = { Text("Bersihkan cache aplikasi?") },
+            text = { Text("Hanya file sementara yang dihapus. Proyek, video sumber, hasil render MP4, pengaturan, dan API key Groq tetap aman.", color = Muted) },
+            confirmButton = {
+                TextButton(enabled = !captionBusy && !previewBusy && !isExporting, onClick = {
+                    fun clearCacheDirectory(directory: File?) {
+                        if (directory == null || !directory.exists()) return
+                        directory.listFiles()?.forEach { child ->
+                            if (child.isDirectory) child.deleteRecursively() else child.delete()
+                        }
+                    }
+                    clearCacheDirectory(context.cacheDir)
+                    clearCacheDirectory(context.externalCacheDir)
+                    previewStatus = "Cache sementara berhasil dibersihkan."
+                    clearCacheDialogOpen = false
+                }) { Text("Bersihkan cache", color = Color(0xFFFCA5A5)) }
+            },
+            dismissButton = { TextButton(onClick = { clearCacheDialogOpen = false }) { Text("Batal") } },
+            containerColor = Panel
+        )
+    }
     if (captionSuccessMessage != null) {
         AlertDialog(
             onDismissRequest = { captionSuccessMessage = null },
