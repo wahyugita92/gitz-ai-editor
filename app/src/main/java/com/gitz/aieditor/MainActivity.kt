@@ -1297,17 +1297,28 @@ private fun CompactTool(
         else -> Icons.Outlined.Tune
     }
     Surface(
-        modifier = modifier.height(42.dp).combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick),
+        modifier = modifier.height(48.dp).combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick),
         shape = RoundedCornerShape(9.dp),
         color = Panel,
         border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF303849))
     ) {
-        Box(contentAlignment = Alignment.Center) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(vertical = 3.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
             androidx.compose.material3.Icon(
                 imageVector = icon,
                 contentDescription = "$title: $subtitle",
                 tint = if (enabled) Color.White else Muted,
-                modifier = Modifier.size(19.dp)
+                modifier = Modifier.size(17.dp)
+            )
+            Text(
+                text = title,
+                color = if (enabled) Color.White else Muted,
+                fontSize = 9.sp,
+                maxLines = 1,
+                fontWeight = FontWeight.Medium
             )
         }
     }
@@ -1577,5 +1588,31 @@ private fun VideoPreview(
               color = if (fillPreviewToScreen) Accent.copy(alpha = 0.25f) else Panel
           ) { androidx.compose.material3.Icon(Icons.Outlined.ZoomIn, contentDescription = "Fill", modifier = Modifier.padding(8.dp).size(18.dp), tint = Color.White) }
       }
+      Row(
+          modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+      ) {
+          fun clock(ms: Long): String {
+              val total = (ms.coerceAtLeast(0L) / 1000L)
+              return "%02d:%02d".format(total / 60L, total % 60L)
+          }
+          Text(clock(positionMs), color = Color.White, fontSize = 10.sp)
+          Text("TIMELINE", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+          Text(clock(durationMs), color = Muted, fontSize = 10.sp)
+      }
+      androidx.compose.material3.Slider(
+          value = if (durationMs > 0L) positionMs.toFloat().coerceIn(0f, durationMs.toFloat()) else 0f,
+          onValueChange = { value ->
+              if (durationMs > 0L) {
+                  val target = value.toLong().coerceIn(0L, durationMs)
+                  positionMs = target
+                  player.seekTo(target)
+              }
+          },
+          valueRange = 0f..(durationMs.coerceAtLeast(1L).toFloat()),
+          enabled = durationMs > 0L,
+          modifier = Modifier.fillMaxWidth().height(24.dp)
+      )
     }
 }
