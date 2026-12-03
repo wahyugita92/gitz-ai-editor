@@ -76,7 +76,8 @@ object GroqTranscriptionPipeline {
                     JSONObject(responseText).optJSONObject("error")?.optString("message")
                 }.getOrNull().orEmpty()
                 when (status) {
-                    401, 403 -> error("Groq API key tidak valid atau tidak memiliki akses. Periksa Pengaturan.")
+                    401 -> error("Groq menolak API key (HTTP 401). Pastikan key masih aktif, tidak dicabut, dan disalin lengkap di Pengaturan.")
+                    403 -> error("Akun atau project Groq tidak memiliki izin untuk permintaan ini (HTTP 403)." + if (detail.isNotBlank()) " Detail dari Groq: $detail" else " Periksa akses project/model di Groq Console.")
                     413 -> error("Audio terlalu besar untuk dikirim. Coba video yang lebih pendek.")
                     429 -> error("Kuota gratis Groq sedang mencapai batas. Coba lagi setelah kuota tersedia.")
                     else -> error("Layanan caption mengembalikan HTTP $status" + if (detail.isNotBlank()) ": $detail" else "")
