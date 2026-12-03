@@ -399,7 +399,7 @@ private fun GitzHome() {
                             val editedItems = SilenceAutoEditor.createEditedItems(context, source, finalClips, enhanceVoice, format, "Standard", captionWords, captionStyle, autoZoomEnabled, visualUri, visualDurationSeconds, voiceEnhancementStrength, zoomKeyframes, transitionStyle, transitionDurationMs)
                             val moviesFolder = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir
                             val folder = File(moviesFolder, "Gitz AI Editor").apply { mkdirs() }
-                            val output = File(folder, "Gitz_AutoEdit_" + System.currentTimeMillis() + ".mp4")
+                            val output = File(folder, "Gitz_Render_" + System.currentTimeMillis() + ".mp4")
                             // Run every Transformer operation on one dedicated Looper.
                             // Media3 requires Transformer to be accessed from the same thread
                             // on which it was created.
@@ -415,7 +415,7 @@ private fun GitzHome() {
                                         .addListener(object : Transformer.Listener {
                                             override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                                                 val removedSeconds = analysis.removedMs / 1000.0
-                                                val message = "AUTO EDIT selesai!\\n\\nDurasi awal: ${analysis.originalDurationMs / 1000.0} detik\\nBagian yang dipotong: ${"%.1f".format(java.util.Locale.US, removedSeconds)} detik\\nJumlah klip: ${finalClips.size}\\n\\nFile MP4 tersimpan di:\\n${output.absolutePath}\\n\\n${if (enhanceVoice) "Podcast Voice Enhance: aktif (noise reduction ringan, EQ, compression, limiter)." else "Voice enhancement selalu aktif."}"
+                                                val message = "RENDER MP4 selesai!\\n\\nDurasi awal: ${analysis.originalDurationMs / 1000.0} detik\\nBagian yang dipotong: ${"%.1f".format(java.util.Locale.US, removedSeconds)} detik\\nJumlah klip: ${finalClips.size}\\n\\nFile MP4 tersimpan di:\\n${output.absolutePath}\\n\\n${if (enhanceVoice) "Podcast Voice Enhance: aktif (noise reduction ringan, EQ, compression, limiter)." else "Voice enhancement selalu aktif."}"
                                                 mainHandler.post {
                                                     isExporting = false
                                                     lastExportFile = output
@@ -425,7 +425,7 @@ private fun GitzHome() {
                                             }
 
                                             override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
-                                                val message = "Gagal merender hasil Auto Edit: " + (exportException.message ?: "format video belum didukung")
+                                                val message = "Gagal merender MP4: " + (exportException.message ?: "format video belum didukung")
                                                 mainHandler.post {
                                                     isExporting = false
                                                     exportMessage = message
@@ -446,7 +446,7 @@ private fun GitzHome() {
                         } catch (e: Exception) {
                             Handler(Looper.getMainLooper()).post {
                                 isExporting = false
-                                exportMessage = "Auto Edit gagal saat analisis: " + (e.message ?: e.javaClass.simpleName)
+                                exportMessage = "Render MP4 gagal saat analisis: " + (e.message ?: e.javaClass.simpleName)
                             }
                         }
                     }.start()
@@ -459,11 +459,11 @@ private fun GitzHome() {
         ) {
             androidx.compose.material3.Icon(Icons.Outlined.AutoAwesome, contentDescription = null)
             Spacer(Modifier.width(9.dp))
-            Text(if (isExporting) "ANALISIS & EDIT VIDEO..." else "AUTO EDIT", fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text(if (isExporting) "MERENDER MP4..." else "RENDER / JADIKAN MP4", fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
         }
         Spacer(Modifier.height(10.dp))
         Text(
-            if (isExporting) "Menganalisis suara dan merender potongan video. Jangan tutup aplikasi." else "Auto Edit memotong jeda hening, menerapkan potongan manual, dan menyertakan caption jika sudah dibuat.",
+            if (isExporting) "Menganalisis suara dan merender potongan video. Jangan tutup aplikasi." else "Render MP4 menerapkan Auto Cut, potongan manual, audio, zoom, transisi, dan caption yang sudah dibuat.",
             modifier = Modifier.fillMaxWidth(), color = Color(0xFF9AA3B2),
             fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
@@ -830,7 +830,7 @@ private fun GitzHome() {
             text = { Text(exportMessage!!) },
             confirmButton = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (lastExportFile != null && exportMessage!!.startsWith("AUTO EDIT selesai")) {
+                    if (lastExportFile != null && exportMessage!!.startsWith("RENDER MP4 selesai")) {
                         TextButton(onClick = {
                             try {
                                 val outputFile = lastExportFile
@@ -845,7 +845,7 @@ private fun GitzHome() {
                                     setDataAndType(videoUri, "video/mp4")
                                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                 }
-                                context.startActivity(Intent.createChooser(openIntent, "Putar hasil Auto Edit"))
+                                context.startActivity(Intent.createChooser(openIntent, "Putar hasil Render MP4"))
                             } catch (e: Exception) {
                                 exportMessage = "Tidak bisa membuka video otomatis. File tersimpan di:\n" +
                                     (lastExportFile?.absolutePath ?: "Movies/Gitz AI Editor")
