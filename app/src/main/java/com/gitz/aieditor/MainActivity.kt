@@ -118,7 +118,6 @@ private fun GitzHome() {
         )
     }
     var format by remember { mutableStateOf("9:16") }
-    var style by remember { mutableStateOf("Standard") }
     var exportMessage by remember { mutableStateOf<String?>(null) }
     var isExporting by remember { mutableStateOf(false) }
     var lastExportFile by remember { mutableStateOf<File?>(null) }
@@ -742,7 +741,7 @@ private fun VideoPreview(
     DisposableEffect(player) {
         onDispose { player.release() }
     }
-    DisposableEffect(player, previewClips, outputFormat, previewGeneration, captionStyle, words) {
+    DisposableEffect(player, previewClips, outputFormat, previewGeneration) {
         val listener = object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 val index = player.currentMediaItemIndex.coerceAtLeast(0)
