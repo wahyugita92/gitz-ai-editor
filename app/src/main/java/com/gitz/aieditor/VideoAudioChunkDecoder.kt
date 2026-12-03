@@ -3,6 +3,7 @@ package com.gitz.aieditor
 import android.content.Context
 import android.media.AudioFormat
 import android.media.MediaCodec
+import android.media.MediaCodecList
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
@@ -43,7 +44,21 @@ object VideoAudioChunkDecoder {
 
             val mime = audioFormat.getString(MediaFormat.KEY_MIME)
                 ?: error("Format audio tidak dikenal")
-            codec = MediaCodec.createDecoderByType(mime)
+            // Prefer a software audio decoder when available. On older phones,
+            // decoding the soundtrack with a hardware codec at the same time as
+            // ExoPlayer decodes video can stall the live preview during Auto Caption.
+            val softwareDecoder = MediaCodecList(MediaCodecList.ALL_CODECS).codecInfos
+                .firstOrNull { info ->
+                    !info.isEncoder &&
+                        info.supportedTypes.any { it.equals(mime, ignoreCase = true) } &&
+                        (info.name.contains("google", ignoreCase = true) ||
+                         info.name.startsWith("c2.android", ignoreCase = true))
+                }
+            codec = if (softwareDecoder != null) {
+                MediaCodec.createByCodecName(softwareDecoder.name)
+            } else {
+                MediaCodec.createDecoderByType(mime)
+            }
             codec.configure(audioFormat, null, null, 0)
             codec.start()
 
