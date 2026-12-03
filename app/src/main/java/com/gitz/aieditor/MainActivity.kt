@@ -740,15 +740,21 @@ private fun GitzHome() {
             },
             confirmButton = {
                 TextButton(onClick = {
+                    val keyToSave = groqApiKey.trim()
                     runCatching {
-                        GroqApiKeyStore.save(context, groqApiKey.trim())
+                        GroqApiKeyStore.save(context, keyToSave)
                     }.onSuccess {
                         settingsDialogOpen = false
-                        captionStatus = if (groqApiKey.isBlank()) "API key dihapus." else "API key tersimpan dengan aman."
+                        if (keyToSave.isBlank()) {
+                            captionStatus = "API key dihapus."
+                        } else {
+                            captionStatus = "API key tersimpan. Auto Caption dimulai..."
+                            videoUri?.let { startCaption(it) }
+                        }
                     }.onFailure { error ->
                         captionStatus = "Gagal menyimpan API key: " + (error.message ?: "kesalahan penyimpanan")
                     }
-                }) { Text("Simpan") }
+                }) { Text("Simpan & Mulai") }
             },
             dismissButton = {
                 Row {
