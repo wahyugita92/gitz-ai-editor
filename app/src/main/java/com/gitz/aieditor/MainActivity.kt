@@ -516,6 +516,9 @@ private fun GitzHome() {
                 .put("captionFontSize", captionStyle.fontSizeSp.toDouble())
                 .put("captionWordsPerLine", captionStyle.wordsPerLine)
                 .put("autoZoomEnabled", autoZoomEnabled)
+                .put("zoomKeyframes", org.json.JSONArray().apply {
+                    zoomKeyframes.forEach { point -> put(org.json.JSONObject().put("timeMs", point.timeMs).put("scale", point.scale.toDouble()).put("offsetX", point.offsetX.toDouble()).put("offsetY", point.offsetY.toDouble())) }
+                })
                 .put("manualCutRanges", org.json.JSONArray().apply {
                     manualCutRanges.forEach { (start, end) -> put(org.json.JSONArray().put(start).put(end)) }
                 })
@@ -559,15 +562,66 @@ private fun GitzHome() {
                                     runCatching {
                                         context.contentResolver.openFileDescriptor(uri, "r")?.close()
                                     }.onSuccess {
+                                        val state = org.json.JSONObject(project.editStateJson)
+                                        val restoredWords = state.optJSONArray("captionWords")?.let { array ->
+                                            buildList {
+                                                for (i in 0 until array.length()) {
+                                                    val item = array.optJSONObject(i) ?: continue
+                                                    val text = item.optString("text")
+                                                    val start = item.optLong("startMs", 0L)
+                                                    val end = item.optLong("endMs", 0L)
+                                                    if (text.isNotBlank() && end > start) add(CaptionWord(text, start, end))
+                                                }
+                                            }
+                                        }.orEmpty()
+                                        val restoredCuts = state.optJSONArray("manualCutRanges")?.let { array ->
+                                            buildList {
+                                                for (i in 0 until array.length()) {
+                                                    val range = array.optJSONArray(i) ?: continue
+                                                    if (range.length() >= 2) {
+                                                        val start = range.optLong(0)
+                                                        val end = range.optLong(1)
+                                                        if (end > start) add(start to end)
+                                                    }
+                                                }
+                                            }
+                                        }.orEmpty()
+                                        val restoredKeyframes = state.optJSONArray("zoomKeyframes")?.let { array ->
+                                            buildList {
+                                                for (i in 0 until array.length()) {
+                                                    val item = array.optJSONObject(i) ?: continue
+                                                    runCatching {
+                                                        add(ZoomKeyframe(item.optLong("timeMs"), item.optDouble("scale", 1.15).toFloat(),
+                                                            item.optDouble("offsetX", 0.0).toFloat(), item.optDouble("offsetY", 0.0).toFloat()))
+                                                    }
+                                                }
+                                            }
+                                        }.orEmpty()
                                         videoUri = uri
                                         activeProjectId = project.id
                                         format = project.outputFormat
+                                        captionWords = restoredWords
+                                        captionStyle = CaptionStyleConfig(
+                                            font = runCatching { CaptionFontPreset.valueOf(state.optString("captionFont")) }.getOrDefault(CaptionFontPreset.POPPINS_SEMIBOLD),
+                                            animation = runCatching { CaptionAnimationMode.valueOf(state.optString("captionAnimation")) }.getOrDefault(CaptionAnimationMode.WORD_HIGHLIGHT),
+                                            activeWordColor = state.optLong("captionActiveColor", 0xFFFFD54FL),
+                                            inactiveWordColor = state.optLong("captionInactiveColor", 0xFFFFFFFFL),
+                                            position = runCatching { CaptionPosition.valueOf(state.optString("captionPosition")) }.getOrDefault(CaptionPosition.BOTTOM_CENTER),
+                                            fontSizeSp = state.optDouble("captionFontSize", 20.0).toFloat().coerceIn(12f, 64f),
+                                            wordsPerLine = state.optInt("captionWordsPerLine", 3).coerceIn(1, 10)
+                                        )
+                                        autoZoomEnabled = state.optBoolean("autoZoomEnabled", true)
+                                        manualCutRanges = restoredCuts
+                                        zoomKeyframes = restoredKeyframes
+                                        transitionStyle = state.optString("transitionStyle", "Cut")
+                                        transitionDurationMs = state.optInt("transitionDurationMs", 350).coerceIn(0, 5000)
+                                        voiceEnhancementStrength = state.optDouble("voiceEnhancementStrength", 0.8).toFloat().coerceIn(0f, 1f)
+                                        visualUri = state.optString("visualUri").takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
+                                        visualDurationSeconds = state.optInt("visualDurationSeconds", 2).coerceIn(1, 30)
                                         savedPreferences.edit().putString("last_video_uri", uri.toString()).apply()
                                         previewClips = null
                                         previewGeneration += 1L
-                                        captionWords = emptyList()
-                                        manualCutRanges = emptyList()
-                                        previewStatus = "Proyek dibuka. Memulihkan video sumber..."
+                                        previewStatus = "Proyek dibuka dan pengaturan edit dipulihkan."
                                         projectDialogOpen = false
                                     }.onFailure {
                                         previewStatus = "Video sumber tidak bisa diakses. File mungkin dipindahkan atau dihapus."
