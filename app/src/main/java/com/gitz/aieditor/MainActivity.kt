@@ -134,6 +134,7 @@ private fun GitzHome() {
     var editingCaptionLineIndex by remember { mutableStateOf<Int?>(null) }
     var editingCaptionLineText by remember { mutableStateOf("") }
     var autoZoomEnabled by remember { mutableStateOf(true) }
+    var voiceEnhancementStrength by remember { mutableStateOf(0.8f) }
     var previewClips by remember { mutableStateOf<List<Pair<Long, Long>>?>(null) }
     var previewGeneration by remember { mutableStateOf(0L) }
     var previewBusy by remember { mutableStateOf(false) }
@@ -357,7 +358,7 @@ private fun GitzHome() {
                         try {
                             // Audio analysis runs in the background so the UI stays responsive.
                             val analysis = SilenceAutoEditor.analyze(context, source)
-                            val editedItems = SilenceAutoEditor.createEditedItems(context, source, analysis.clips, enhanceVoice, format, "Standard", captionWords, captionStyle, autoZoomEnabled, visualUri, visualDurationSeconds)
+                            val editedItems = SilenceAutoEditor.createEditedItems(context, source, analysis.clips, enhanceVoice, format, "Standard", captionWords, captionStyle, autoZoomEnabled, visualUri, visualDurationSeconds, voiceEnhancementStrength)
                             val moviesFolder = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir
                             val folder = File(moviesFolder, "Gitz AI Editor").apply { mkdirs() }
                             val output = File(folder, "Gitz_AutoEdit_" + System.currentTimeMillis() + ".mp4")
@@ -467,7 +468,27 @@ private fun GitzHome() {
             "audio" -> AlertDialog(
                 onDismissRequest = { toolDialog = null },
                 title = { Text("Audio Enhancement") },
-                text = { Text("Voice enhancement otomatis aktif saat render: high-pass, EQ, expander, compressor, dan limiter. Ini pemrosesan DSP ringan, bukan AI denoising; noise berat mungkin masih terdengar.", color = Muted) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Voice enhancement aktif saat render.", color = Color.White)
+                        Text("Atur kekuatan pemrosesan suara:", color = Muted, fontSize = 12.sp)
+                        androidx.compose.material3.Slider(
+                            value = voiceEnhancementStrength,
+                            onValueChange = { voiceEnhancementStrength = it },
+                            valueRange = 0f..1f
+                        )
+                        Text(
+                            when {
+                                voiceEnhancementStrength < 0.25f -> "Ringan · perubahan suara minimal"
+                                voiceEnhancementStrength < 0.7f -> "Sedang · keseimbangan kejernihan dan suara natural"
+                                else -> "Kuat · pengurangan noise jeda lebih terasa"
+                            },
+                            color = Color(0xFF86EFAC),
+                            fontSize = 12.sp
+                        )
+                        Text("Pemrosesan offline: high-pass, EQ, expander, compressor, dan limiter. Ini bukan AI denoising; noise berat atau suara yang bertumpuk mungkin masih terdengar.", color = Muted, fontSize = 11.sp)
+                    }
+                },
                 confirmButton = { TextButton(onClick = { toolDialog = null }) { Text("Mengerti") } },
                 containerColor = Panel
             )
