@@ -435,7 +435,8 @@ private fun GitzHome() {
             } else {
                 VideoPreview(uri = videoUri!!, words = captionWords, captionStyle = captionStyle, clips = previewClips,
                     previewGeneration = previewGeneration, autoZoomEnabled = autoZoomEnabled, outputFormat = format,
-                    editingStyle = "Standard", zoomKeyframes = zoomKeyframes)
+                    editingStyle = "Standard", zoomKeyframes = zoomKeyframes,
+                    onCaptionPositionChange = { x, y -> captionStyle = captionStyle.copy(offsetX = x, offsetY = y) })
             }
         }
 
@@ -619,6 +620,8 @@ private fun GitzHome() {
                 .put("captionInactiveColor", captionStyle.inactiveWordColor)
                 .put("captionFontSize", captionStyle.fontSizeSp.toDouble())
                 .put("captionWordsPerLine", captionStyle.wordsPerLine)
+                .put("captionOffsetX", captionStyle.offsetX.toDouble())
+                .put("captionOffsetY", captionStyle.offsetY.toDouble())
                 .put("autoZoomEnabled", autoZoomEnabled)
                 .put("zoomKeyframes", org.json.JSONArray().apply {
                     zoomKeyframes.forEach { point -> put(org.json.JSONObject().put("timeMs", point.timeMs).put("scale", point.scale.toDouble()).put("offsetX", point.offsetX.toDouble()).put("offsetY", point.offsetY.toDouble())) }
@@ -772,7 +775,9 @@ private fun GitzHome() {
                                             inactiveWordColor = state.optLong("captionInactiveColor", 0xFFFFFFFFL),
                                             position = runCatching { CaptionPosition.valueOf(state.optString("captionPosition")) }.getOrDefault(CaptionPosition.BOTTOM_CENTER),
                                             fontSizeSp = state.optDouble("captionFontSize", 20.0).toFloat().coerceIn(12f, 64f),
-                                            wordsPerLine = state.optInt("captionWordsPerLine", 3).coerceIn(1, 10)
+                                            wordsPerLine = state.optInt("captionWordsPerLine", 3).coerceIn(1, 10),
+                                            offsetX = state.optDouble("captionOffsetX", 0.0).toFloat().coerceIn(-0.45f, 0.45f),
+                                            offsetY = state.optDouble("captionOffsetY", 0.0).toFloat().coerceIn(-0.45f, 0.45f)
                                         )
                                         autoZoomEnabled = state.optBoolean("autoZoomEnabled", true)
                                         manualCutRanges = restoredCuts
@@ -1395,7 +1400,8 @@ private fun VideoPreview(
     autoZoomEnabled: Boolean,
     outputFormat: String,
     editingStyle: String,
-    zoomKeyframes: List<ZoomKeyframe>
+    zoomKeyframes: List<ZoomKeyframe>,
+    onCaptionPositionChange: (Float, Float) -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val player = remember(uri) { ExoPlayer.Builder(context).build() }
@@ -1555,7 +1561,8 @@ private fun VideoPreview(
             line = captionLines.getOrNull(activeLineIndex),
             positionMs = positionMs,
             style = captionStyle,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize(),
+            onPositionChange = onCaptionPositionChange
         )
         if (editingStyle == "Cinematic") {
             Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().fillMaxHeight(0.075f).background(Color.Black))
