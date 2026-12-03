@@ -119,6 +119,9 @@ private fun GitzHome() {
     var projects by remember { mutableStateOf(projectStore.list()) }
     var activeProjectId by remember { mutableStateOf<String?>(null) }
     var projectDialogOpen by remember { mutableStateOf(false) }
+    var renameProject by remember { mutableStateOf<GitzProject?>(null) }
+    var renameProjectName by remember { mutableStateOf("") }
+    var deleteProject by remember { mutableStateOf<GitzProject?>(null) }
     var visualUri by remember {
         mutableStateOf(savedPreferences.getString("visual_uri", null)?.let { saved -> runCatching { Uri.parse(saved) }.getOrNull() })
     }
@@ -558,6 +561,22 @@ private fun GitzHome() {
                                     Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(project.updatedAt)), color = Muted, fontSize = 10.sp)
                                 }
                                 TextButton(onClick = {
+                                    renameProject = project
+                                    renameProjectName = project.name
+                                }) { Text("Nama") }
+                                TextButton(onClick = {
+                                    runCatching {
+                                        projectStore.create(
+                                            project.name + " (Salinan)",
+                                            project.sourceUri,
+                                            project.outputFormat,
+                                            project.editStateJson
+                                        )
+                                    }.onSuccess { projects = projectStore.list() }
+                                        .onFailure { previewStatus = "Gagal menduplikat proyek: " + (it.message ?: "kesalahan") }
+                                }) { Text("Salin") }
+                                TextButton(onClick = { deleteProject = project }) { Text("Hapus", color = Color(0xFFF87171)) }
+                                TextButton(onClick = {
                                     val uri = Uri.parse(project.sourceUri)
                                     runCatching {
                                         context.contentResolver.openFileDescriptor(uri, "r")?.close()
@@ -633,6 +652,59 @@ private fun GitzHome() {
                 }
             },
             confirmButton = { TextButton(onClick = { projectDialogOpen = false }) { Text("Tutup") } },
+            containerColor = Panel
+        )
+    }
+
+    if (renameProject != null) {
+        AlertDialog(
+            onDismissRequest = { renameProject = null },
+            title = { Text("Ganti nama proyek") },
+            text = {
+                androidx.compose.material3.OutlinedTextField(
+                    value = renameProjectName,
+                    onValueChange = { renameProjectName = it },
+                    singleLine = true,
+                    label = { Text("Nama proyek") }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val selected = renameProject
+                    if (selected != null && renameProjectName.isNotBlank()) {
+                        runCatching {
+                            projectStore.update(selected.copy(name = renameProjectName.trim()))
+                        }.onSuccess { projects = projectStore.list() }
+                            .onFailure { previewStatus = "Gagal mengganti nama: " + (it.message ?: "kesalahan") }
+                    }
+                    renameProject = null
+                }, enabled = renameProjectName.isNotBlank()) { Text("Simpan") }
+            },
+            dismissButton = { TextButton(onClick = { renameProject = null }) { Text("Batal") } },
+            containerColor = Panel
+        )
+    }
+
+    if (deleteProject != null) {
+        AlertDialog(
+            onDismissRequest = { deleteProject = null },
+            title = { Text("Hapus proyek?") },
+            text = { Text("Data edit proyek ini akan dihapus dari daftar. Video sumber dan hasil render tidak akan dihapus.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val selected = deleteProject
+                    if (selected != null) {
+                        runCatching { projectStore.delete(selected.id) }
+                            .onSuccess {
+                                projects = projectStore.list()
+                                if (activeProjectId == selected.id) activeProjectId = null
+                            }
+                            .onFailure { previewStatus = "Gagal menghapus proyek: " + (it.message ?: "kesalahan") }
+                    }
+                    deleteProject = null
+                }) { Text("Hapus", color = Color(0xFFF87171)) }
+            },
+            dismissButton = { TextButton(onClick = { deleteProject = null }) { Text("Batal") } },
             containerColor = Panel
         )
     }
