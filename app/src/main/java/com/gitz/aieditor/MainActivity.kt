@@ -135,6 +135,9 @@ private fun GitzHome() {
     var editingCaptionLineText by remember { mutableStateOf("") }
     var autoZoomEnabled by remember { mutableStateOf(true) }
     var voiceEnhancementStrength by remember { mutableStateOf(0.8f) }
+    var zoomKeyframes by remember { mutableStateOf<List<ZoomKeyframe>>(emptyList()) }
+    var keyframeTimeInput by remember { mutableStateOf("0") }
+    var keyframeScaleInput by remember { mutableStateOf("1.15") }
     var previewClips by remember { mutableStateOf<List<Pair<Long, Long>>?>(null) }
     var previewGeneration by remember { mutableStateOf(0L) }
     var previewBusy by remember { mutableStateOf(false) }
@@ -358,7 +361,7 @@ private fun GitzHome() {
                         try {
                             // Audio analysis runs in the background so the UI stays responsive.
                             val analysis = SilenceAutoEditor.analyze(context, source)
-                            val editedItems = SilenceAutoEditor.createEditedItems(context, source, analysis.clips, enhanceVoice, format, "Standard", captionWords, captionStyle, autoZoomEnabled, visualUri, visualDurationSeconds, voiceEnhancementStrength)
+                            val editedItems = SilenceAutoEditor.createEditedItems(context, source, analysis.clips, enhanceVoice, format, "Standard", captionWords, captionStyle, autoZoomEnabled, visualUri, visualDurationSeconds, voiceEnhancementStrength, zoomKeyframes)
                             val moviesFolder = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir
                             val folder = File(moviesFolder, "Gitz AI Editor").apply { mkdirs() }
                             val output = File(folder, "Gitz_AutoEdit_" + System.currentTimeMillis() + ".mp4")
@@ -502,7 +505,36 @@ private fun GitzHome() {
                             TextButton(onClick = { autoZoomEnabled = true }) { Text(if (autoZoomEnabled) "✓ Aktif" else "Aktif") }
                             TextButton(onClick = { autoZoomEnabled = false }) { Text(if (!autoZoomEnabled) "✓ Mati" else "Mati") }
                         }
-                        Text("Kontrol keyframe manual (posisi dan skala per waktu) akan ditambahkan pada timeline editor berikutnya.", color = Muted, fontSize = 12.sp)
+                        Text("Keyframe manual · waktu video (detik)", color = Muted, fontSize = 12.sp)
+                        OutlinedTextField(
+                            value = keyframeTimeInput,
+                            onValueChange = { keyframeTimeInput = it.filter { ch -> ch.isDigit() || ch == '.' }.take(8) },
+                            label = { Text("Waktu (detik)") },
+                            singleLine = true
+                        )
+                        OutlinedTextField(
+                            value = keyframeScaleInput,
+                            onValueChange = { keyframeScaleInput = it.filter { ch -> ch.isDigit() || ch == '.' }.take(5) },
+                            label = { Text("Skala zoom (1.0–2.5)") },
+                            singleLine = true
+                        )
+                        TextButton(onClick = {
+                            val seconds = keyframeTimeInput.toDoubleOrNull()
+                            val scale = keyframeScaleInput.toFloatOrNull()
+                            if (seconds != null && scale != null && seconds >= 0.0 && scale in 1f..2.5f) {
+                                val point = ZoomKeyframe((seconds * 1000.0).toLong(), scale)
+                                zoomKeyframes = (zoomKeyframes.filterNot { it.timeMs == point.timeMs } + point).sortedBy { it.timeMs }
+                                keyframeTimeInput = (seconds + 1.0).toString()
+                            }
+                        }) { Text("＋ Tambah keyframe") }
+                        Text("Keyframe tersimpan: ${zoomKeyframes.size}", color = Color(0xFF86EFAC), fontSize = 12.sp)
+                        zoomKeyframes.forEach { point ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("${point.timeMs / 1000.0}s · ${"%.2f".format(java.util.Locale.US, point.scale)}x", color = Muted, modifier = Modifier.weight(1f))
+                                TextButton(onClick = { zoomKeyframes = zoomKeyframes.filterNot { it.timeMs == point.timeMs } }) { Text("Hapus") }
+                            }
+                        }
+                        Text("Keyframe manual mengutamakan Auto Zoom. Nilai skala diinterpolasi halus saat render.", color = Muted, fontSize = 11.sp)
                     }
                 },
                 confirmButton = { TextButton(onClick = { toolDialog = null }) { Text("Selesai") } },
