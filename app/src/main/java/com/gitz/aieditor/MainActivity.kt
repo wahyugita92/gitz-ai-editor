@@ -7,6 +7,7 @@ import android.os.Environment
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
+import android.media.MediaMetadataRetriever
 import java.io.File
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
@@ -153,6 +155,19 @@ private fun GitzHome() {
             savedPreferences.getString("last_video_uri", null)?.let { saved ->
                 runCatching { Uri.parse(saved) }.getOrNull()
             }
+        )
+    }
+    var footageTimeline by remember {
+        mutableStateOf(
+            FootageTimeline(
+                savedPreferences.getString("footage_timeline_v1", null)
+                    .orEmpty().lines().filter { it.isNotBlank() }.mapNotNull { row ->
+                        val parts = row.split("\t")
+                        if (parts.size < 3) null else runCatching {
+                            FootageClip(parts[0], parts[1], parts[2].toLong(), label = parts.getOrNull(3) ?: "Footage")
+                        }.getOrNull()
+                    }
+            )
         )
     }
     var format by remember { mutableStateOf("9:16") }
@@ -344,6 +359,60 @@ private fun GitzHome() {
         }
     }
 
+    fun persistFootageTimeline(timeline: FootageTimeline) {
+        footageTimeline = timeline
+        savedPreferences.edit().putString(
+            "footage_timeline_v1",
+            timeline.clips.joinToString("\n") {
+                listOf(it.id, it.sourceUri, it.sourceDurationMs.toString(), it.label.replace("\t", " ")).joinToString("\t")
+            }
+        ).apply()
+    }
+
+    fun readVideoDuration(uri: Uri): Long {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(context, uri)
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.coerceAtLeast(1L) ?: 1L
+        } finally {
+            runCatching { retriever.release() }
+        }
+    }
+
+    val footagePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            val additions = uris.mapNotNull { uri ->
+                try {
+                    context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                } catch (_: SecurityException) {
+                } catch (_: UnsupportedOperationException) {
+                }
+                runCatching {
+                    FootageClip(
+                        id = "clip_" + System.nanoTime().toString() + "_" + footageTimeline.clips.size,
+                        sourceUri = uri.toString(),
+                        sourceDurationMs = readVideoDuration(uri),
+                        label = "Footage " + (footageTimeline.clips.size + 1)
+                    )
+                }.getOrNull()
+            }
+            if (additions.isNotEmpty()) {
+                val wasEmpty = footageTimeline.clips.isEmpty()
+                var updated = footageTimeline
+                additions.forEach { updated = updated.add(it) }
+                persistFootageTimeline(updated)
+                if (wasEmpty) {
+                    val first = Uri.parse(additions.first().sourceUri)
+                    videoUri = first
+                    savedPreferences.edit().putString("last_video_uri", first.toString()).apply()
+                }
+                captionStatus = "Footage ditambahkan. Preview dan render gabungan multi-klip masih tahap integrasi."
+            }
+        }
+    }
+
     val videoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -363,6 +432,12 @@ private fun GitzHome() {
             }
             videoUri = uri
             savedPreferences.edit().putString("last_video_uri", uri.toString()).apply()
+            val duration = runCatching { readVideoDuration(uri) }.getOrDefault(1L)
+            persistFootageTimeline(
+                FootageTimeline().add(
+                    FootageClip("clip_" + System.nanoTime().toString(), uri.toString(), duration, label = "Footage 1")
+                )
+            )
             val createdProject = runCatching {
                 projectStore.create("Proyek " + (projectStore.list().size + 1), uri.toString(), format)
             }.getOrNull()
@@ -517,8 +592,54 @@ private fun GitzHome() {
         }
 
         if (videoUri != null) {
-            Text("VIDEO DIPILIH  ·  Ketuk untuk ganti", color = Color(0xFF86EFAC), fontSize = 10.sp,
-                modifier = Modifier.clickable { videoPicker.launch(arrayOf("video/*")) })
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("VIDEO  ·  ${footageTimeline.clips.size} klip", color = Color(0xFF86EFAC), fontSize = 10.sp,
+                    modifier = Modifier.clickable { videoPicker.launch(arrayOf("video/*")) })
+                TextAction("+ Tambah", enabled = !isExporting && !captionBusy,
+                    onClick = { footagePicker.launch(arrayOf("video/*")) })
+            }
+            if (footageTimeline.clips.isNotEmpty()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 92.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    footageTimeline.clips.forEachIndexed { index, clip ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(7.dp))
+                                .background(if (videoUri?.toString() == clip.sourceUri) Color(0xFF25233B) else Panel)
+                                .padding(horizontal = 7.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("${index + 1}. ${clip.label}", fontSize = 10.sp,
+                                color = if (videoUri?.toString() == clip.sourceUri) Color(0xFFC4B5FD) else Color.White,
+                                modifier = Modifier.weight(1f), maxLines = 1)
+                            Text("${clip.durationMs / 1000}s", fontSize = 9.sp, color = Muted)
+                            TextAction("↑", enabled = index > 0 && !isExporting,
+                                onClick = { persistFootageTimeline(footageTimeline.move(clip.id, index - 1)) })
+                            TextAction("↓", enabled = index < footageTimeline.clips.lastIndex && !isExporting,
+                                onClick = { persistFootageTimeline(footageTimeline.move(clip.id, index + 1)) })
+                            TextAction("×", enabled = !isExporting,
+                                onClick = {
+                                    val updated = footageTimeline.remove(clip.id)
+                                    persistFootageTimeline(updated)
+                                    if (videoUri?.toString() == clip.sourceUri) {
+                                        val next = updated.clips.firstOrNull()?.sourceUri?.let(Uri::parse)
+                                        videoUri = next
+                                        savedPreferences.edit().putString("last_video_uri", next?.toString()).apply()
+                                        previewClips = null
+                                        previewGeneration += 1L
+                                    }
+                                })
+                        }
+                    }
+                }
+                Text("Urutan klip tersimpan. Preview, Auto Caption, dan render gabungan masih perlu disambungkan.",
+                    fontSize = 9.sp, color = Muted, maxLines = 2)
+            }
         }
 
 
