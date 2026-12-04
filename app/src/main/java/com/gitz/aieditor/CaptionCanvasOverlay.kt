@@ -2,7 +2,6 @@ package com.gitz.aieditor
 
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.RectF
 import android.graphics.Typeface
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.CanvasOverlay
@@ -31,10 +30,6 @@ class CaptionCanvasOverlay(
         },
         captionStyle.wordsPerLine
     )
-    private val panelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.argb(170, 0, 0, 0)
-        style = Paint.Style.FILL
-    }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = android.graphics.Color.WHITE
         textAlign = Paint.Align.LEFT
@@ -57,7 +52,7 @@ class CaptionCanvasOverlay(
         val emphasis = captionWordEmphasis(line, timeMs, captionStyle.animation)
 
         val scale = min(canvas.width / 1080f, canvas.height / 1920f).coerceAtLeast(0.35f)
-        textPaint.textSize = minOf(captionStyle.fontSizeSp, 16f) * 3f * scale
+        textPaint.textSize = captionStyle.fontSizeSp.coerceIn(12f, 48f) * 3f * scale
         val visible = when (captionStyle.animation) {
             CaptionAnimationMode.WORD_REPLACE -> listOf(activeIndex)
             CaptionAnimationMode.WORD_HIGHLIGHT -> line.words.indices.toList()
@@ -80,10 +75,8 @@ class CaptionCanvasOverlay(
         val finalWidths = pieces.map { textPaint.measureText(it.first) }
         val finalTotal = finalWidths.sum() + finalGap * (pieces.size - 1).coerceAtLeast(0)
 
-        val horizontalPadding = 22f * scale
-        val verticalPadding = 13f * scale
-        val boxWidth = finalTotal + horizontalPadding * 2f
-        val boxHeight = textPaint.textSize + verticalPadding * 2f
+        val boxWidth = finalTotal
+        val boxHeight = textPaint.textSize
         val left = ((canvas.width - boxWidth) / 2f + canvas.width * captionStyle.offsetX)
             .coerceIn(0f, (canvas.width - boxWidth).coerceAtLeast(0f))
         val anchorY = when (captionStyle.position) {
@@ -94,13 +87,9 @@ class CaptionCanvasOverlay(
         val centerY = (anchorY + canvas.height * captionStyle.offsetY)
             .coerceIn(boxHeight / 2f, canvas.height - boxHeight / 2f)
         val top = centerY - boxHeight / 2f
-        canvas.drawRoundRect(
-            RectF(left, top, left + boxWidth, top + boxHeight),
-            14f * scale, 14f * scale, panelPaint
-        )
 
-        var x = left + horizontalPadding
-        val baseline = top + verticalPadding - textPaint.ascent()
+        var x = left
+        val baseline = top - textPaint.ascent()
         pieces.forEachIndexed { index, piece ->
             textPaint.color = piece.second
             canvas.drawText(piece.first, x, baseline, textPaint)
