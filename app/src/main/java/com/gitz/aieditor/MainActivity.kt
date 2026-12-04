@@ -424,6 +424,43 @@ private fun GitzHome() {
         }
     }
 
+    val replaceFootagePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        val clipId = pendingReplacementClipId
+        pendingReplacementClipId = null
+        if (uri != null && clipId != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: SecurityException) {
+            } catch (_: UnsupportedOperationException) {
+            }
+            runCatching {
+                val duration = readVideoDuration(uri)
+                val currentClip = footageTimeline.clips.firstOrNull { it.id == clipId }
+                    ?: error("Klip yang akan diganti tidak ditemukan.")
+                val updated = footageTimeline.replaceSource(
+                    clipId = clipId,
+                    sourceUri = uri.toString(),
+                    sourceDurationMs = duration,
+                    label = currentClip.label
+                )
+                persistFootageTimeline(updated)
+                if (videoUri?.toString() == currentClip.sourceUri) {
+                    videoUri = uri
+                    savedPreferences.edit().putString("last_video_uri", uri.toString()).apply()
+                }
+                previewClips = null
+                previewGeneration += 1L
+                captionWords = emptyList()
+                captionStatus = "Footage berhasil diganti. Buat ulang Auto Caption agar teks sesuai dengan audio baru."
+                previewStatus = "Sumber footage diperbarui."
+            }.onFailure { error ->
+                captionStatus = "Gagal mengganti footage: " + (error.message ?: error.javaClass.simpleName)
+            }
+        }
+    }
+
     val videoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -671,6 +708,11 @@ private fun GitzHome() {
                                 color = if (videoUri?.toString() == clip.sourceUri) Color(0xFFC4B5FD) else Color.White,
                                 modifier = Modifier.weight(1f), maxLines = 1)
                             Text("${clip.durationMs / 1000}s", fontSize = 9.sp, color = Muted)
+                            TextAction("Ganti", enabled = !isExporting && !captionBusy,
+                                onClick = {
+                                    pendingReplacementClipId = clip.id
+                                    replaceFootagePicker.launch(arrayOf("video/*"))
+                                })
                             TextAction("↑", enabled = index > 0 && !isExporting,
                                 onClick = { persistFootageTimeline(footageTimeline.move(clip.id, index - 1)) })
                             TextAction("↓", enabled = index < footageTimeline.clips.lastIndex && !isExporting,
@@ -690,7 +732,7 @@ private fun GitzHome() {
                         }
                     }
                 }
-                Text("Urutan klip tersimpan. Preview, Auto Caption, dan render gabungan masih perlu disambungkan.",
+                Text("Pilih klip untuk preview, atur urutan, ganti sumber, atau hapus. Auto Caption dan render mengikuti timeline.",
                     fontSize = 9.sp, color = Muted, maxLines = 2)
             }
         }
