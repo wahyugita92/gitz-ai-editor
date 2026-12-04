@@ -1520,9 +1520,9 @@ private fun VideoPreview(
               else -> sourceAspectRatio.coerceIn(0.35f, 3f)
           }
           // Keep room for playback and timeline controls on compact screens.
-          val controlRoom = 64.dp
+          val controlRoom = 24.dp
           val availablePreviewHeight = (maxHeight - controlRoom).coerceAtLeast(120.dp)
-          val frameHeight = minOf(380.dp, maxWidth / previewRatio, availablePreviewHeight)
+          val frameHeight = minOf(440.dp, maxWidth / previewRatio, availablePreviewHeight)
           val frameWidth = frameHeight * previewRatio
           Box(
               modifier = Modifier.width(frameWidth).height(frameHeight)
