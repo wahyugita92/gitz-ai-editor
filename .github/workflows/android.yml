@@ -1,4 +1,5 @@
 name: Build Gitz AI Editor APK
+# Build triggered after multi-footage timeline UI integration.
 
 on:
   push:
