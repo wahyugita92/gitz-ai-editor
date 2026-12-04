@@ -1522,8 +1522,11 @@ private fun VideoPreview(
               "16:9" -> 16f / 9f
               else -> sourceAspectRatio.coerceIn(0.35f, 3f)
           }
-          // Keep room for playback and timeline controls on compact screens.
-          val controlRoom = 8.dp
+          // Reserve enough vertical space for the PLAY/PAUSE row, fit/fill
+          // controls, and timeline. Previously only 8dp was reserved, so the
+          // preview frame consumed the entire weighted parent and clipped the
+          // playback controls on compact phones (including Android 8 devices).
+          val controlRoom = 92.dp
           val availablePreviewHeight = (maxHeight - controlRoom).coerceAtLeast(120.dp)
           val frameHeight = minOf(520.dp, maxWidth / previewRatio, availablePreviewHeight)
           val frameWidth = frameHeight * previewRatio
@@ -1582,7 +1585,10 @@ private fun VideoPreview(
           verticalAlignment = Alignment.CenterVertically
       ) {
           Surface(
-              modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable {
+              modifier = Modifier
+                  .clip(RoundedCornerShape(20.dp))
+                  .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
+                  .clickable {
                   if (player.isPlaying || player.playWhenReady) {
                       player.pause()
                   } else {
