@@ -104,6 +104,8 @@ fun CaptionPreviewOverlay(
                         fontSizeChange.value((currentFontSize.value * zoom).coerceIn(12f, 48f))
                     }
                 }
+                showVerticalGuide = false
+                showHorizontalGuide = false
             },
             contentAlignment = Alignment.Center
         ) {
