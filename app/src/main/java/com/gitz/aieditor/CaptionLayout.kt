@@ -62,14 +62,23 @@ fun buildCaptionLines(
  * - WORD_REPLACE: only the active word is rendered by the caller.
  * - WORD_ACCUMULATE: words up to and including the active word are emphasized.
  */
+fun activeCaptionWordIndex(line: CaptionLine, positionMs: Long): Int {
+    // Whisper timestamps can overlap slightly. Prefer the word that started
+    // most recently so WORD_REPLACE never keeps an older word on screen.
+    return line.words.indices
+        .filter { index ->
+            val word = line.words[index]
+            positionMs >= word.startMs && positionMs < word.endMs
+        }
+        .maxByOrNull { line.words[it].startMs } ?: -1
+}
+
 fun captionWordEmphasis(
     line: CaptionLine,
     positionMs: Long,
     mode: CaptionAnimationMode
 ): List<Boolean> {
-    val active = line.words.indexOfFirst {
-        positionMs >= it.startMs && positionMs < it.endMs
-    }
+    val active = activeCaptionWordIndex(line, positionMs)
     return line.words.mapIndexed { index, word ->
         when (mode) {
             CaptionAnimationMode.WORD_HIGHLIGHT -> index == active
