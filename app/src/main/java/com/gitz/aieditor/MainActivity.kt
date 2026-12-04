@@ -111,6 +111,16 @@ private val Panel = Color(0xFF151923)
 private val Accent = Color(0xFF8B5CF6)
 private val Muted = Color(0xFF9AA3B2)
 
+private fun readVideoDuration(context: android.content.Context, uri: Uri): Long {
+    val retriever = MediaMetadataRetriever()
+    return try {
+        retriever.setDataSource(context, uri)
+        retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.coerceAtLeast(1L) ?: 1L
+    } finally {
+        runCatching { retriever.release() }
+    }
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -170,6 +180,7 @@ private fun GitzHome() {
             )
         )
     }
+    var pendingReplacementClipId by remember { mutableStateOf<String?>(null) }
     var format by remember { mutableStateOf("9:16") }
     var exportMessage by remember { mutableStateOf<String?>(null) }
     var isExporting by remember { mutableStateOf(false) }
@@ -340,7 +351,7 @@ private fun GitzHome() {
         val sources = footageTimeline.clips.ifEmpty {
             listOfNotNull(videoUri?.let { uri ->
                 runCatching {
-                    val duration = readVideoDuration(uri)
+                    val duration = readVideoDuration(context, uri)
                     FootageClip("single-${uri.hashCode()}", uri.toString(), duration, label = "Footage")
                 }.getOrNull()
             })
@@ -379,17 +390,6 @@ private fun GitzHome() {
             }
         ).apply()
     }
-
-    fun readVideoDuration(uri: Uri): Long {
-        val retriever = MediaMetadataRetriever()
-        return try {
-            retriever.setDataSource(context, uri)
-            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.coerceAtLeast(1L) ?: 1L
-        } finally {
-            runCatching { retriever.release() }
-        }
-    }
-
     val footagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
@@ -404,7 +404,7 @@ private fun GitzHome() {
                     FootageClip(
                         id = "clip_" + System.nanoTime().toString() + "_" + footageTimeline.clips.size,
                         sourceUri = uri.toString(),
-                        sourceDurationMs = readVideoDuration(uri),
+                        sourceDurationMs = readVideoDuration(context, uri),
                         label = "Footage " + (footageTimeline.clips.size + 1)
                     )
                 }.getOrNull()
@@ -436,7 +436,7 @@ private fun GitzHome() {
             } catch (_: UnsupportedOperationException) {
             }
             runCatching {
-                val duration = readVideoDuration(uri)
+                val duration = readVideoDuration(context, uri)
                 val currentClip = footageTimeline.clips.firstOrNull { it.id == clipId }
                     ?: error("Klip yang akan diganti tidak ditemukan.")
                 val updated = footageTimeline.replaceSource(
@@ -480,7 +480,7 @@ private fun GitzHome() {
             }
             videoUri = uri
             savedPreferences.edit().putString("last_video_uri", uri.toString()).apply()
-            val duration = runCatching { readVideoDuration(uri) }.getOrDefault(1L)
+            val duration = runCatching { readVideoDuration(context, uri) }.getOrDefault(1L)
             persistFootageTimeline(
                 FootageTimeline().add(
                     FootageClip("clip_" + System.nanoTime().toString(), uri.toString(), duration, label = "Footage 1")
