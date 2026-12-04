@@ -48,7 +48,7 @@ class CaptionCanvasOverlay(
         val activeLines = if (isSequenceTime) sequenceLines else localLines
         val lineIndex = activeCaptionLineIndex(activeLines, timeMs)
         val line = activeLines.getOrNull(lineIndex) ?: return
-        val activeIndex = line.words.indexOfFirst { timeMs >= it.startMs && timeMs < it.endMs }
+        val activeIndex = activeCaptionWordIndex(line, timeMs)
         if (activeIndex < 0) return
         val emphasis = captionWordEmphasis(line, timeMs, captionStyle.animation)
 
