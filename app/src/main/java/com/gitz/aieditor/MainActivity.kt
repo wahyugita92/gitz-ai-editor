@@ -774,7 +774,7 @@ private fun GitzHome() {
                                             activeWordColor = state.optLong("captionActiveColor", 0xFFFFD54FL),
                                             inactiveWordColor = state.optLong("captionInactiveColor", 0xFFFFFFFFL),
                                             position = runCatching { CaptionPosition.valueOf(state.optString("captionPosition")) }.getOrDefault(CaptionPosition.BOTTOM_CENTER),
-                                            fontSizeSp = state.optDouble("captionFontSize", 20.0).toFloat().coerceIn(12f, 64f),
+                                            fontSizeSp = state.optDouble("captionFontSize", 16.0).toFloat().coerceIn(12f, 16f),
                                             wordsPerLine = state.optInt("captionWordsPerLine", 3).coerceIn(1, 10),
                                             offsetX = state.optDouble("captionOffsetX", 0.0).toFloat().coerceIn(-0.45f, 0.45f),
                                             offsetY = state.optDouble("captionOffsetY", 0.0).toFloat().coerceIn(-0.45f, 0.45f)
