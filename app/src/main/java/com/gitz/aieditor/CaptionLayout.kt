@@ -92,7 +92,14 @@ fun captionWordEmphasis(
 /** Finds the caption line visible at the requested source-video position. */
 fun activeCaptionLineIndex(lines: List<CaptionLine>, positionMs: Long): Int {
     if (positionMs < 0L) return -1
-    return lines.indexOfFirst { positionMs >= it.startMs && positionMs < it.endMs }
+    // Adjacent Whisper lines can overlap by a few milliseconds. Select the
+    // newest line that has actually started, not the older line first in the list.
+    return lines.indices
+        .filter { index ->
+            val line = lines[index]
+            positionMs >= line.startMs && positionMs < line.endMs
+        }
+        .maxByOrNull { lines[it].startMs } ?: -1
 }
 
 /**
