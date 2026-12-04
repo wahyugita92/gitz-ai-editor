@@ -51,14 +51,16 @@ fun CaptionPreviewOverlay(
     }
     val emphasis = captionWordEmphasis(line, positionMs, style.animation)
     val captionFontFamily = remember(style.font) { style.font.composeFontFamily() }
-    val currentOffsetX by rememberUpdatedState(style.offsetX)
-    val currentOffsetY by rememberUpdatedState(style.offsetY)
-    val positionChange by rememberUpdatedState(onPositionChange)
+    val currentOffsetX = rememberUpdatedState(style.offsetX)
+    val currentOffsetY = rememberUpdatedState(style.offsetY)
+    val positionChange = rememberUpdatedState(onPositionChange)
 
     BoxWithConstraints(
         modifier = modifier.fillMaxSize(),
         contentAlignment = alignment
     ) {
+        val previewWidthDp = maxWidth
+        val previewHeightDp = maxHeight
         val density = LocalDensity.current
         val previewWidthPx = with(density) { maxWidth.toPx().coerceAtLeast(1f) }
         val previewHeightPx = with(density) { maxHeight.toPx().coerceAtLeast(1f) }
@@ -67,16 +69,16 @@ fun CaptionPreviewOverlay(
             modifier = Modifier.fillMaxSize().pointerInput(previewWidthPx, previewHeightPx) {
                 detectDragGestures { change, dragAmount ->
                     change.consume()
-                    val nextX = (currentOffsetX + dragAmount.x / previewWidthPx).coerceIn(-0.45f, 0.45f)
-                    val nextY = (currentOffsetY + dragAmount.y / previewHeightPx).coerceIn(-0.45f, 0.45f)
-                    positionChange(nextX, nextY)
+                    val nextX = (currentOffsetX.value + dragAmount.x / previewWidthPx).coerceIn(-0.45f, 0.45f)
+                    val nextY = (currentOffsetY.value + dragAmount.y / previewHeightPx).coerceIn(-0.45f, 0.45f)
+                    positionChange.value(nextX, nextY)
                 }
             },
             contentAlignment = alignment
         ) {
         Row(
             modifier = Modifier
-                .offset(x = maxWidth * style.offsetX, y = maxHeight * style.offsetY)
+                .offset(x = previewWidthDp * style.offsetX, y = previewHeightDp * style.offsetY)
                 .padding(horizontal = 8.dp, vertical = 14.dp)
                 .background(Color.Black.copy(alpha = 0.58f), RoundedCornerShape(7.dp))
                 .padding(horizontal = 8.dp, vertical = 5.dp),
@@ -94,7 +96,7 @@ fun CaptionPreviewOverlay(
                     Text(
                         text = word.text,
                         color = wordColor,
-                        fontSize = minOf(style.fontSizeSp, (maxWidth.value * 0.085f).coerceIn(12f, 16f)).sp,
+                        fontSize = minOf(style.fontSizeSp, (previewWidthDp.value * 0.085f).coerceIn(12f, 16f)).sp,
                         fontWeight = FontWeight.SemiBold,
                         fontFamily = captionFontFamily
                     )
