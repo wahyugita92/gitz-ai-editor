@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -1696,5 +1697,66 @@ private fun VideoPreview(
           enabled = durationMs > 0L,
           modifier = Modifier.fillMaxWidth().height(24.dp)
       )
+      Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp)
+      ) {
+          Text("VIDEO", color = Muted, fontSize = 8.sp, modifier = Modifier.width(42.dp))
+          androidx.compose.foundation.layout.BoxWithConstraints(
+              modifier = Modifier.weight(1f).height(15.dp)
+                  .clip(RoundedCornerShape(4.dp)).background(Panel)
+          ) {
+              val total = durationMs.coerceAtLeast(1L).toFloat()
+              val ranges = previewClips ?: listOf(0L to durationMs.coerceAtLeast(1L))
+              ranges.forEach { range ->
+                  val left = maxWidth * (range.first.toFloat() / total).coerceIn(0f, 1f)
+                  val width = (maxWidth * ((range.second - range.first).toFloat() / total).coerceIn(0f, 1f))
+                      .coerceAtLeast(3.dp)
+                  Box(
+                      Modifier.offset(x = left).width(width).fillMaxHeight()
+                          .padding(horizontal = 1.dp)
+                          .background(Color(0xFF53647D), RoundedCornerShape(3.dp))
+                  )
+              }
+              Box(
+                  Modifier.offset(x = maxWidth * (positionMs.toFloat() / total).coerceIn(0f, 1f))
+                      .width(2.dp).fillMaxHeight().background(Color.White)
+              )
+          }
+      }
+      Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp)
+      ) {
+          Text("CAPTION", color = Muted, fontSize = 8.sp, modifier = Modifier.width(42.dp))
+          androidx.compose.foundation.layout.BoxWithConstraints(
+              modifier = Modifier.weight(1f).height(20.dp)
+                  .clip(RoundedCornerShape(4.dp)).background(Panel)
+          ) {
+              val total = durationMs.coerceAtLeast(1L).toFloat()
+              words.take(160).forEach { word ->
+                  val left = maxWidth * (word.startMs.toFloat() / total).coerceIn(0f, 1f)
+                  val rawWidth = maxWidth * ((word.endMs - word.startMs).toFloat() / total).coerceIn(0f, 1f)
+                  val remaining = (maxWidth - left).coerceAtLeast(2.dp)
+                  val width = rawWidth.coerceAtLeast(3.dp).coerceAtMost(remaining)
+                  Box(
+                      modifier = Modifier.offset(x = left).width(width).fillMaxHeight()
+                          .padding(horizontal = 0.5.dp, vertical = 2.dp)
+                          .clip(RoundedCornerShape(2.dp))
+                          .background(Accent)
+                          .clickable {
+                              positionMs = word.startMs
+                              player.seekTo(word.startMs)
+                          }
+                  )
+              }
+              Box(
+                  Modifier.offset(x = maxWidth * (positionMs.toFloat() / total).coerceIn(0f, 1f))
+                      .width(2.dp).fillMaxHeight().background(Color.White)
+              )
+          }
+      }
     }
 }
