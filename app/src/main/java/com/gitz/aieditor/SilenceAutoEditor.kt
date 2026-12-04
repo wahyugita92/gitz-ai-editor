@@ -160,6 +160,60 @@ object SilenceAutoEditor {
         }
     }
 
+    /**
+     * Builds one sequential export track from the ordered footage timeline.
+     * Caption timestamps are interpreted on the assembled timeline, then translated
+     * back to each source clip's trimmed source-time range before overlays are drawn.
+     */
+    fun createTimelineEditedItems(
+        context: Context,
+        footage: List<FootageClip>,
+        outputFormat: String,
+        captionWords: List<CaptionWord>,
+        captionStyle: CaptionStyleConfig,
+        autoZoomEnabled: Boolean,
+        visualUri: Uri?,
+        visualDurationSeconds: Int,
+        voiceEnhancementStrength: Float,
+        transitionStyle: String,
+        transitionDurationMs: Int
+    ): List<EditedMediaItem> {
+        require(footage.isNotEmpty()) { "Tambahkan minimal satu footage." }
+        var timelineOffsetMs = 0L
+        return footage.mapIndexed { index, clip ->
+            val clipStartOnTimeline = timelineOffsetMs
+            val clipEndOnTimeline = clipStartOnTimeline + clip.durationMs
+            val localCaptionWords = captionWords.mapNotNull { word ->
+                val overlapStart = maxOf(word.startMs, clipStartOnTimeline)
+                val overlapEnd = minOf(word.endMs, clipEndOnTimeline)
+                if (overlapEnd <= overlapStart) null else CaptionWord(
+                    text = word.text,
+                    startMs = clip.trimStartMs + (overlapStart - clipStartOnTimeline),
+                    endMs = clip.trimStartMs + (overlapEnd - clipStartOnTimeline)
+                )
+            }
+            val items = createEditedItems(
+                context = context,
+                uri = Uri.parse(clip.sourceUri),
+                clips = listOf(clip.trimStartMs to clip.trimEndMs),
+                enhanceVoice = true,
+                outputFormat = outputFormat,
+                editingStyle = "Standard",
+                captionWords = localCaptionWords,
+                captionStyle = captionStyle,
+                autoZoomEnabled = autoZoomEnabled,
+                visualUri = if (index == 0) visualUri else null,
+                visualDurationSeconds = visualDurationSeconds,
+                voiceEnhancementStrength = voiceEnhancementStrength,
+                zoomKeyframes = emptyList(),
+                transitionStyle = "Cut",
+                transitionDurationMs = transitionDurationMs
+            )
+            timelineOffsetMs = clipEndOnTimeline
+            items
+        }.flatten()
+    }
+
     fun createEditedItems(
         context: Context,
         uri: Uri,
