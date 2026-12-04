@@ -24,7 +24,22 @@ fun buildCaptionLines(
     require(wordsPerLine in 1..10) { "Words per line must be between 1 and 10" }
     if (words.isEmpty()) return emptyList()
 
-    val sorted = words.sortedWith(compareBy<CaptionWord> { it.startMs }.thenBy { it.endMs })
+    val ordered = words.sortedWith(compareBy<CaptionWord> { it.startMs }.thenBy { it.endMs })
+    // Whisper can return overlapping word intervals. Trim each word at the
+    // next word's start so only one timed word can be active at a time.
+    // If two words share a start time, keep the later-ending recognition.
+    val sorted = ordered.mapIndexedNotNull { index, word ->
+        val next = ordered.getOrNull(index + 1)
+        val safeEnd = if (next != null && next.startMs > word.startMs) {
+            minOf(word.endMs, next.startMs)
+        } else if (next != null && next.startMs == word.startMs) {
+            word.startMs
+        } else {
+            word.endMs
+        }
+        if (safeEnd > word.startMs) word.copy(endMs = safeEnd) else null
+    }
+    if (sorted.isEmpty()) return emptyList()
     val result = mutableListOf<CaptionLine>()
     var current = mutableListOf<CaptionWord>()
 
