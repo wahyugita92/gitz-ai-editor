@@ -469,6 +469,28 @@ private fun GitzHome() {
             TextAction("Setelan", onClick = { settingsDialogOpen = true })
         }
 
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CompactTool("Auto Cut", "Potong jeda", enabled = videoUri != null && !previewBusy && !isExporting,
+                onClick = { videoUri?.let { prepareEditPreview(it) } },
+                onLongClick = { toolDialog = "cut" }, modifier = Modifier.weight(1f))
+            CompactTool(if (captionBusy) "Proses..." else "Caption", "Transkripsi", enabled = videoUri != null && !captionBusy && !isExporting,
+                onClick = { videoUri?.let { startCaption(it) } },
+                onLongClick = { toolDialog = "caption" }, modifier = Modifier.weight(1f))
+            CompactTool("Audio", "Voice clean", enabled = videoUri != null,
+                onClick = { toolDialog = "audio" }, onLongClick = { toolDialog = "audio" }, modifier = Modifier.weight(1f))
+            CompactTool("Style", captionStyle.font.displayName, enabled = true,
+                onClick = { toolDialog = "caption" }, onLongClick = { toolDialog = "caption" }, modifier = Modifier.weight(1f))
+            CompactTool("Format", format, enabled = videoUri != null,
+                onClick = { toolDialog = "format" }, onLongClick = { toolDialog = "format" }, modifier = Modifier.weight(1f))
+            CompactTool("Transisi", "Pengaturan", enabled = videoUri != null,
+                onClick = { toolDialog = "transition" }, onLongClick = { toolDialog = "transition" }, modifier = Modifier.weight(1f))
+        }
+
+
         Box(modifier = Modifier.weight(1f, fill = true).fillMaxWidth(), contentAlignment = Alignment.Center) {
             if (videoUri == null) {
                 Box(
@@ -499,26 +521,6 @@ private fun GitzHome() {
                 modifier = Modifier.clickable { videoPicker.launch(arrayOf("video/*")) })
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            CompactTool("Auto Cut", "Potong jeda", enabled = videoUri != null && !previewBusy && !isExporting,
-                onClick = { videoUri?.let { prepareEditPreview(it) } },
-                onLongClick = { toolDialog = "cut" }, modifier = Modifier.weight(1f))
-            CompactTool(if (captionBusy) "Proses..." else "Caption", "Transkripsi", enabled = videoUri != null && !captionBusy && !isExporting,
-                onClick = { videoUri?.let { startCaption(it) } },
-                onLongClick = { toolDialog = "caption" }, modifier = Modifier.weight(1f))
-            CompactTool("Audio", "Voice clean", enabled = videoUri != null,
-                onClick = { toolDialog = "audio" }, onLongClick = { toolDialog = "audio" }, modifier = Modifier.weight(1f))
-            CompactTool("Style", captionStyle.font.displayName, enabled = true,
-                onClick = { toolDialog = "caption" }, onLongClick = { toolDialog = "caption" }, modifier = Modifier.weight(1f))
-            CompactTool("Format", format, enabled = videoUri != null,
-                onClick = { toolDialog = "format" }, onLongClick = { toolDialog = "format" }, modifier = Modifier.weight(1f))
-            CompactTool("Transisi", "Pengaturan", enabled = videoUri != null,
-                onClick = { toolDialog = "transition" }, onLongClick = { toolDialog = "transition" }, modifier = Modifier.weight(1f))
-        }
 
         if (videoUri != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
