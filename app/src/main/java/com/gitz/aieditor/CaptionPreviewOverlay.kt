@@ -1,6 +1,5 @@
 package com.gitz.aieditor
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -10,8 +9,11 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -81,32 +83,27 @@ fun CaptionPreviewOverlay(
             },
             contentAlignment = alignment
         ) {
-        Row(
-            modifier = Modifier
-                .offset(x = previewWidthDp * style.offsetX, y = previewHeightDp * style.offsetY)
-                .padding(horizontal = 8.dp, vertical = 14.dp)
-                .padding(horizontal = 2.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        val captionText = buildAnnotatedString {
             line.words.forEachIndexed { index, word ->
-                if (style.animation != CaptionAnimationMode.WORD_REPLACE || index == activeIndex) {
-                    val highlighted = emphasis.getOrElse(index) { false }
-                    val wordColor = if (highlighted) {
-                        Color(style.activeWordColor)
-                    } else {
-                        Color(style.inactiveWordColor)
-                    }
-                    Text(
-                        text = word.text,
-                        color = wordColor,
-                        fontSize = style.fontSizeSp.coerceIn(12f, 48f).sp,
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = captionFontFamily
-                    )
-                }
+                val highlighted = emphasis.getOrElse(index) { false }
+                val wordColor = if (highlighted) Color(style.activeWordColor) else Color(style.inactiveWordColor)
+                withStyle(SpanStyle(color = wordColor)) { append(word.text) }
+                if (index < line.words.lastIndex) append(" ")
             }
         }
-        }
+        Text(
+            text = captionText,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 8.dp, vertical = 10.dp)
+                .offset(x = previewWidthDp * style.offsetX, y = previewHeightDp * style.offsetY),
+            fontSize = style.fontSizeSp.coerceIn(12f, 48f).sp,
+            fontWeight = FontWeight.SemiBold,
+            fontFamily = captionFontFamily,
+            textAlign = TextAlign.Center,
+            lineHeight = (style.fontSizeSp.coerceIn(12f, 48f) * 1.12f).sp,
+            maxLines = 2,
+            softWrap = true
+        )
     }
 }
