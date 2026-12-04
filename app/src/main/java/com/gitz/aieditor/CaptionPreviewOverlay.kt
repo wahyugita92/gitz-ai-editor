@@ -2,6 +2,7 @@ package com.gitz.aieditor
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -49,6 +51,9 @@ fun CaptionPreviewOverlay(
     }
     val emphasis = captionWordEmphasis(line, positionMs, style.animation)
     val captionFontFamily = remember(style.font) { style.font.composeFontFamily() }
+    val currentOffsetX by rememberUpdatedState(style.offsetX)
+    val currentOffsetY by rememberUpdatedState(style.offsetY)
+    val positionChange by rememberUpdatedState(onPositionChange)
 
     BoxWithConstraints(
         modifier = modifier.fillMaxSize(),
@@ -58,21 +63,24 @@ fun CaptionPreviewOverlay(
         val previewWidthPx = with(density) { maxWidth.toPx().coerceAtLeast(1f) }
         val previewHeightPx = with(density) { maxHeight.toPx().coerceAtLeast(1f) }
 
+        Box(
+            modifier = Modifier.fillMaxSize().pointerInput(previewWidthPx, previewHeightPx) {
+                detectDragGestures { change, dragAmount ->
+                    change.consume()
+                    val nextX = (currentOffsetX + dragAmount.x / previewWidthPx).coerceIn(-0.45f, 0.45f)
+                    val nextY = (currentOffsetY + dragAmount.y / previewHeightPx).coerceIn(-0.45f, 0.45f)
+                    positionChange(nextX, nextY)
+                }
+            },
+            contentAlignment = alignment
+        ) {
         Row(
             modifier = Modifier
                 .offset(x = maxWidth * style.offsetX, y = maxHeight * style.offsetY)
-                .pointerInput(style.offsetX, style.offsetY, line, previewWidthPx, previewHeightPx) {
-                    detectDragGestures { change, dragAmount ->
-                        change.consume()
-                        val nextX = (style.offsetX + dragAmount.x / previewWidthPx).coerceIn(-0.45f, 0.45f)
-                        val nextY = (style.offsetY + dragAmount.y / previewHeightPx).coerceIn(-0.45f, 0.45f)
-                        onPositionChange(nextX, nextY)
-                    }
-                }
-                .padding(horizontal = 14.dp, vertical = 22.dp)
-                .background(Color.Black.copy(alpha = 0.62f), RoundedCornerShape(10.dp))
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                .padding(horizontal = 8.dp, vertical = 14.dp)
+                .background(Color.Black.copy(alpha = 0.58f), RoundedCornerShape(7.dp))
+                .padding(horizontal = 8.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             line.words.forEachIndexed { index, word ->
@@ -86,12 +94,13 @@ fun CaptionPreviewOverlay(
                     Text(
                         text = word.text,
                         color = wordColor,
-                        fontSize = style.fontSizeSp.sp,
+                        fontSize = minOf(style.fontSizeSp, (maxWidth.value * 0.085f).coerceIn(12f, 16f)).sp,
                         fontWeight = FontWeight.SemiBold,
                         fontFamily = captionFontFamily
                     )
                 }
             }
+        }
         }
     }
 }
