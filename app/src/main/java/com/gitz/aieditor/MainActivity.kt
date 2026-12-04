@@ -17,6 +17,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -377,128 +378,7 @@ private fun GitzHome() {
     }
 
 
-    Column(
-        modifier = Modifier.fillMaxSize().background(Background).padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp))
-                    .background(Brush.linearGradient(listOf(Accent, Color(0xFF22D3EE)))),
-                contentAlignment = Alignment.Center
-            ) { Text("G", fontSize = 21.sp, fontWeight = FontWeight.Black, color = Color.White) }
-            Spacer(Modifier.width(8.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text("GITZ AI EDITOR", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.7.sp)
-                Text(if (activeProjectId != null) "Project aktif" else "AI video workspace", fontSize = 10.sp, color = Muted)
-            }
-            Surface(shape = CircleShape, color = Panel,
-                modifier = Modifier.clickable(enabled = undoHistory.isNotEmpty()) { undoEdit() }) {
-                androidx.compose.material3.Icon(Icons.Outlined.Undo, contentDescription = "Undo",
-                    tint = if (undoHistory.isNotEmpty()) Color.White else Muted.copy(alpha = 0.35f),
-                    modifier = Modifier.padding(7.dp).size(16.dp))
-            }
-            Spacer(Modifier.width(3.dp))
-            Surface(shape = CircleShape, color = Panel,
-                modifier = Modifier.clickable(enabled = redoHistory.isNotEmpty()) { redoEdit() }) {
-                androidx.compose.material3.Icon(Icons.Outlined.Redo, contentDescription = "Redo",
-                    tint = if (redoHistory.isNotEmpty()) Color.White else Muted.copy(alpha = 0.35f),
-                    modifier = Modifier.padding(7.dp).size(16.dp))
-            }
-            Spacer(Modifier.width(3.dp))
-            Surface(shape = CircleShape, color = Panel, modifier = Modifier.clickable { projectDialogOpen = true }) {
-                androidx.compose.material3.Icon(Icons.Outlined.FolderOpen, contentDescription = "Proyek",
-                    tint = Color.White, modifier = Modifier.padding(8.dp).size(18.dp))
-            }
-            Spacer(Modifier.width(4.dp))
-            Surface(shape = CircleShape, color = Panel, modifier = Modifier.clickable { settingsDialogOpen = true }) {
-                androidx.compose.material3.Icon(Icons.Outlined.Settings, contentDescription = "Pengaturan API",
-                    tint = Color.White, modifier = Modifier.padding(8.dp).size(18.dp))
-            }
-        }
-
-        Box(modifier = Modifier.weight(1f, fill = true).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            if (videoUri == null) {
-                Box(
-                    modifier = Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(16.dp))
-                        .background(Panel).border(1.dp, Color(0xFF343B4B), RoundedCornerShape(16.dp))
-                        .clickable { videoPicker.launch(arrayOf("video/*")) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        androidx.compose.material3.Icon(Icons.Outlined.FolderOpen, null, tint = Color(0xFFB9A1FF), modifier = Modifier.size(30.dp))
-                        Spacer(Modifier.height(8.dp))
-                        Text("Pilih video", fontWeight = FontWeight.SemiBold)
-                        Text("MP4 · MOV · Video lainnya", fontSize = 10.sp, color = Muted)
-                    }
-                }
-            } else {
-                VideoPreview(uri = videoUri!!, words = captionWords, captionStyle = captionStyle, clips = previewClips,
-                    previewGeneration = previewGeneration, autoZoomEnabled = autoZoomEnabled, outputFormat = format,
-                    editingStyle = "Standard", zoomKeyframes = zoomKeyframes,
-                    onCaptionPositionChange = { x, y -> captionStyle = captionStyle.copy(offsetX = x, offsetY = y) },
-                    onCaptionFontSizeChange = { size -> captionStyle = captionStyle.copy(fontSizeSp = size.coerceIn(12f, 48f)) })
-            }
-        }
-
-        if (videoUri != null) {
-            Text("VIDEO DIPILIH  ·  Ketuk untuk ganti", color = Color(0xFF86EFAC), fontSize = 10.sp,
-                modifier = Modifier.clickable { videoPicker.launch(arrayOf("video/*")) })
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            CompactTool("Auto Cut", "Potong jeda", enabled = videoUri != null && !previewBusy && !isExporting,
-                onClick = { videoUri?.let { prepareEditPreview(it) } },
-                onLongClick = { toolDialog = "cut" }, modifier = Modifier.weight(1f))
-            CompactTool(if (captionBusy) "Proses..." else "Caption", "Transkripsi", enabled = videoUri != null && !captionBusy && !isExporting,
-                onClick = { videoUri?.let { startCaption(it) } },
-                onLongClick = { toolDialog = "caption" }, modifier = Modifier.weight(1f))
-            CompactTool("Audio", "Voice clean", enabled = videoUri != null,
-                onClick = { toolDialog = "audio" }, onLongClick = { toolDialog = "audio" }, modifier = Modifier.weight(1f))
-            CompactTool("Zoom", if (autoZoomEnabled) "Auto ON" else "Auto OFF", enabled = videoUri != null,
-                onClick = { toolDialog = "zoom" },
-                onLongClick = { toolDialog = "zoom" }, modifier = Modifier.weight(1f))
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            CompactTool("Caption style", captionStyle.font.displayName, enabled = true,
-                onClick = { toolDialog = "caption" }, onLongClick = { toolDialog = "caption" }, modifier = Modifier.weight(1f))
-            CompactTool("Format", format, enabled = videoUri != null,
-                onClick = { toolDialog = "format" }, onLongClick = { toolDialog = "format" }, modifier = Modifier.weight(1f))
-            CompactTool("Transisi", "Pengaturan", enabled = videoUri != null,
-                onClick = { toolDialog = "transition" }, onLongClick = { toolDialog = "transition" }, modifier = Modifier.weight(1f))
-        }
-
-        if (videoUri != null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                CompactTool("Potong manual", "${manualCutRanges.size} bagian dibuang", enabled = !previewBusy && !isExporting,
-                    onClick = { toolDialog = "manualcut" }, onLongClick = { toolDialog = "manualcut" }, modifier = Modifier.weight(1f))
-                CompactTool("Keyframe", "${zoomKeyframes.size} titik", enabled = true,
-                    onClick = { toolDialog = "zoom" }, onLongClick = { toolDialog = "zoom" }, modifier = Modifier.weight(1f))
-                CompactTool("Reset edit", "Kembalikan pengaturan edit", enabled = !isExporting && !captionBusy,
-                    onClick = { resetEditDialogOpen = true },
-                    onLongClick = { resetEditDialogOpen = true }, modifier = Modifier.weight(1f))
-            }
-        }
-
-        if (previewBusy || captionBusy || previewStatus != null || captionStatus != null) {
-            Text(
-                when {
-                    captionBusy -> captionStatus ?: "Membuat caption..."
-                    previewBusy -> "Menganalisis jeda video..."
-                    captionStatus?.startsWith("Berhasil") == true -> captionStatus!!
-                    else -> previewStatus ?: captionStatus.orEmpty()
-                },
-                color = if (captionStatus?.startsWith("Berhasil") == true) Color(0xFF86EFAC) else Muted,
-                fontSize = 10.sp, maxLines = 2
-            )
-            if (captionBusy || previewBusy) androidx.compose.material3.LinearProgressIndicator(
-                modifier = Modifier.fillMaxWidth().height(3.dp), color = Color(0xFF22D3EE), trackColor = Panel
-            )
-        }
-
-        Button(
-            onClick = {
+    val renderAction: () -> Unit = {
                 val source = videoUri
                 if (source != null && !isExporting) {
                     val enhanceVoice = true
@@ -565,22 +445,114 @@ private fun GitzHome() {
                         }
                     }.start()
                 }
-            },
-            enabled = videoUri != null && !isExporting,
-            modifier = Modifier.fillMaxWidth().height(46.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Accent, disabledContainerColor = Color(0xFF292D38))
-        ) {
-            androidx.compose.material3.Icon(Icons.Outlined.AutoAwesome, contentDescription = null)
-            Spacer(Modifier.width(9.dp))
-            Text(if (isExporting) "MERENDER MP4..." else "RENDER / JADIKAN MP4", fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            }
+
+    Column(
+        modifier = Modifier.fillMaxSize().background(Background).padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp))
+                    .background(Brush.linearGradient(listOf(Accent, Color(0xFF22D3EE)))),
+                contentAlignment = Alignment.Center
+            ) { Text("G", fontSize = 21.sp, fontWeight = FontWeight.Black, color = Color.White) }
+            Spacer(Modifier.width(8.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text("GITZ AI EDITOR", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.7.sp)
+                Text(if (activeProjectId != null) "Project aktif" else "AI video workspace", fontSize = 10.sp, color = Muted)
+            }
+            LongPressIconAction(Icons.Outlined.Undo, "Undo", "Undo", { undoEdit() }, enabled = undoHistory.isNotEmpty(), touchSize = 34.dp, iconSize = 16.dp)
+            Spacer(Modifier.width(2.dp))
+            LongPressIconAction(Icons.Outlined.Redo, "Redo", "Redo", { redoEdit() }, enabled = redoHistory.isNotEmpty(), touchSize = 34.dp, iconSize = 16.dp)
+            Spacer(Modifier.width(2.dp))
+            LongPressIconAction(Icons.Outlined.FolderOpen, "Proyek", "Proyek", { projectDialogOpen = true }, touchSize = 34.dp, iconSize = 17.dp)
+            Spacer(Modifier.width(2.dp))
+            LongPressIconAction(Icons.Outlined.Settings, "Pengaturan API", "Pengaturan API", { settingsDialogOpen = true }, touchSize = 34.dp, iconSize = 17.dp)
         }
-        Spacer(Modifier.height(10.dp))
-        Text(
-            if (isExporting) "Menganalisis suara dan merender potongan video. Jangan tutup aplikasi." else "Render MP4 menerapkan Auto Cut, potongan manual, audio, zoom, transisi, dan caption yang sudah dibuat.",
-            modifier = Modifier.fillMaxWidth(), color = Color(0xFF9AA3B2),
-            fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center
-        )
+
+        Box(modifier = Modifier.weight(1f, fill = true).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            if (videoUri == null) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(16.dp))
+                        .background(Panel).border(1.dp, Color(0xFF343B4B), RoundedCornerShape(16.dp))
+                        .clickable { videoPicker.launch(arrayOf("video/*")) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        androidx.compose.material3.Icon(Icons.Outlined.FolderOpen, null, tint = Color(0xFFB9A1FF), modifier = Modifier.size(30.dp))
+                        Spacer(Modifier.height(8.dp))
+                        Text("Pilih video", fontWeight = FontWeight.SemiBold)
+                        Text("MP4 · MOV · Video lainnya", fontSize = 10.sp, color = Muted)
+                    }
+                }
+            } else {
+                VideoPreview(uri = videoUri!!, words = captionWords, captionStyle = captionStyle, clips = previewClips,
+                    previewGeneration = previewGeneration, autoZoomEnabled = autoZoomEnabled, outputFormat = format,
+                    editingStyle = "Standard", zoomKeyframes = zoomKeyframes,
+                    onCaptionPositionChange = { x, y -> captionStyle = captionStyle.copy(offsetX = x, offsetY = y) },
+                    onCaptionFontSizeChange = { size -> captionStyle = captionStyle.copy(fontSizeSp = size.coerceIn(12f, 48f)) },
+                    onRenderClick = renderAction, renderEnabled = !isExporting, isExporting = isExporting)
+            }
+        }
+
+        if (videoUri != null) {
+            Text("VIDEO DIPILIH  ·  Ketuk untuk ganti", color = Color(0xFF86EFAC), fontSize = 10.sp,
+                modifier = Modifier.clickable { videoPicker.launch(arrayOf("video/*")) })
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            CompactTool("Auto Cut", "Potong jeda", enabled = videoUri != null && !previewBusy && !isExporting,
+                onClick = { videoUri?.let { prepareEditPreview(it) } },
+                onLongClick = { toolDialog = "cut" }, modifier = Modifier.weight(1f))
+            CompactTool(if (captionBusy) "Proses..." else "Caption", "Transkripsi", enabled = videoUri != null && !captionBusy && !isExporting,
+                onClick = { videoUri?.let { startCaption(it) } },
+                onLongClick = { toolDialog = "caption" }, modifier = Modifier.weight(1f))
+            CompactTool("Audio", "Voice clean", enabled = videoUri != null,
+                onClick = { toolDialog = "audio" }, onLongClick = { toolDialog = "audio" }, modifier = Modifier.weight(1f))
+            CompactTool("Zoom", if (autoZoomEnabled) "Auto ON" else "Auto OFF", enabled = videoUri != null,
+                onClick = { toolDialog = "zoom" },
+                onLongClick = { toolDialog = "zoom" }, modifier = Modifier.weight(1f))
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            CompactTool("Caption style", captionStyle.font.displayName, enabled = true,
+                onClick = { toolDialog = "caption" }, onLongClick = { toolDialog = "caption" }, modifier = Modifier.weight(1f))
+            CompactTool("Format", format, enabled = videoUri != null,
+                onClick = { toolDialog = "format" }, onLongClick = { toolDialog = "format" }, modifier = Modifier.weight(1f))
+            CompactTool("Transisi", "Pengaturan", enabled = videoUri != null,
+                onClick = { toolDialog = "transition" }, onLongClick = { toolDialog = "transition" }, modifier = Modifier.weight(1f))
+        }
+
+        if (videoUri != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                CompactTool("Potong manual", "${manualCutRanges.size} bagian dibuang", enabled = !previewBusy && !isExporting,
+                    onClick = { toolDialog = "manualcut" }, onLongClick = { toolDialog = "manualcut" }, modifier = Modifier.weight(1f))
+                CompactTool("Keyframe", "${zoomKeyframes.size} titik", enabled = true,
+                    onClick = { toolDialog = "zoom" }, onLongClick = { toolDialog = "zoom" }, modifier = Modifier.weight(1f))
+                CompactTool("Reset edit", "Kembalikan pengaturan edit", enabled = !isExporting && !captionBusy,
+                    onClick = { resetEditDialogOpen = true },
+                    onLongClick = { resetEditDialogOpen = true }, modifier = Modifier.weight(1f))
+            }
+        }
+
+        if (previewBusy || captionBusy || previewStatus != null || captionStatus != null) {
+            Text(
+                when {
+                    captionBusy -> captionStatus ?: "Membuat caption..."
+                    previewBusy -> "Menganalisis jeda video..."
+                    captionStatus?.startsWith("Berhasil") == true -> captionStatus!!
+                    else -> previewStatus ?: captionStatus.orEmpty()
+                },
+                color = if (captionStatus?.startsWith("Berhasil") == true) Color(0xFF86EFAC) else Muted,
+                fontSize = 10.sp, maxLines = 2
+            )
+            if (captionBusy || previewBusy) androidx.compose.material3.LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth().height(3.dp), color = Color(0xFF22D3EE), trackColor = Panel
+            )
+        }
+
+
 
 
     }
@@ -1283,6 +1255,76 @@ private fun GitzHome() {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
+private fun LongPressIconAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    selected: Boolean = false,
+    accent: Boolean = false,
+    iconSize: androidx.compose.ui.unit.Dp = 18.dp,
+    touchSize: androidx.compose.ui.unit.Dp = 38.dp
+) {
+    var showLabel by remember { mutableStateOf(false) }
+    LaunchedEffect(showLabel) {
+        if (showLabel) {
+            delay(1100)
+            showLabel = false
+        }
+    }
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Surface(
+            modifier = Modifier
+                .size(touchSize)
+                .clip(RoundedCornerShape(11.dp))
+                .combinedClickable(
+                    enabled = enabled,
+                    onClick = onClick,
+                    onLongClick = { showLabel = true }
+                ),
+            shape = RoundedCornerShape(11.dp),
+            color = when {
+                accent && enabled -> Accent
+                selected -> Accent.copy(alpha = 0.28f)
+                else -> Panel
+            },
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp,
+                if (selected || accent) Accent.copy(alpha = 0.65f) else Color(0xFF303849)
+            )
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                androidx.compose.material3.Icon(
+                    imageVector = icon,
+                    contentDescription = contentDescription,
+                    tint = if (enabled) Color.White else Muted.copy(alpha = 0.4f),
+                    modifier = Modifier.size(iconSize)
+                )
+            }
+        }
+        if (showLabel) {
+            Surface(
+                shape = RoundedCornerShape(7.dp),
+                color = Color(0xFF303849),
+                shadowElevation = 5.dp
+            ) {
+                Text(
+                    label,
+                    color = Color.White,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+                    maxLines = 2
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
 private fun CompactTool(
     title: String,
     subtitle: String,
@@ -1302,32 +1344,16 @@ private fun CompactTool(
         "reset edit" -> Icons.Outlined.RestartAlt
         else -> Icons.Outlined.Tune
     }
-    Surface(
-        modifier = modifier.height(32.dp).combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick),
-        shape = RoundedCornerShape(9.dp),
-        color = Panel,
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF303849))
-    ) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(vertical = 3.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            androidx.compose.material3.Icon(
-                imageVector = icon,
-                contentDescription = "$title: $subtitle",
-                tint = if (enabled) Color.White else Muted,
-                modifier = Modifier.size(12.dp)
-            )
-            Text(
-                text = title,
-                color = if (enabled) Color.White else Muted,
-                fontSize = 7.sp,
-                maxLines = 1,
-                fontWeight = FontWeight.Medium
-            )
-        }
-    }
+    LongPressIconAction(
+        icon = icon,
+        label = "$title · $subtitle",
+        contentDescription = "$title: $subtitle",
+        enabled = enabled,
+        onClick = onClick,
+        modifier = modifier.height(38.dp),
+        iconSize = 18.dp,
+        touchSize = 36.dp
+    )
 }
 
 @Composable
@@ -1403,7 +1429,10 @@ private fun VideoPreview(
     editingStyle: String,
     zoomKeyframes: List<ZoomKeyframe>,
     onCaptionPositionChange: (Float, Float) -> Unit,
-    onCaptionFontSizeChange: (Float) -> Unit
+    onCaptionFontSizeChange: (Float) -> Unit,
+    onRenderClick: () -> Unit,
+    renderEnabled: Boolean,
+    isExporting: Boolean
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val player = remember(uri) { ExoPlayer.Builder(context).build() }
@@ -1513,8 +1542,9 @@ private fun VideoPreview(
     }
 
     Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+      Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
       androidx.compose.foundation.layout.BoxWithConstraints(
-          modifier = Modifier.fillMaxWidth(),
+          modifier = Modifier.weight(1f),
           contentAlignment = Alignment.Center
       ) {
           val previewRatio = when (outputFormat) {
@@ -1579,16 +1609,33 @@ private fun VideoPreview(
         }
           }
       }
+      Column(
+          modifier = Modifier.width(44.dp),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.Center
+      ) {
+          LongPressIconAction(
+              icon = if (isExporting) Icons.Outlined.AutoAwesome else Icons.Outlined.AutoAwesome,
+              label = if (isExporting) "Sedang merender video" else "Render MP4",
+              contentDescription = if (isExporting) "Sedang merender" else "Render MP4",
+              enabled = renderEnabled,
+              onClick = onRenderClick,
+              accent = true,
+              iconSize = 22.dp,
+              touchSize = 42.dp
+          )
+      }
+      }
       Row(
-          modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+          modifier = Modifier.fillMaxWidth().padding(top = 5.dp),
           horizontalArrangement = Arrangement.Center,
           verticalAlignment = Alignment.CenterVertically
       ) {
-          Surface(
-              modifier = Modifier
-                  .clip(RoundedCornerShape(20.dp))
-                  .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
-                  .clickable {
+          LongPressIconAction(
+              icon = if (isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+              label = if (isPlaying) "Pause" else "Play",
+              contentDescription = if (isPlaying) "Pause video" else "Play video",
+              onClick = {
                   if (player.isPlaying || player.playWhenReady) {
                       player.pause()
                   } else {
@@ -1598,40 +1645,30 @@ private fun VideoPreview(
                       if (atEndOfAutoCut || player.playbackState == Player.STATE_ENDED) {
                           player.seekTo(retainedClips?.firstOrNull()?.first ?: 0L)
                       }
-                      // Explicitly set playWhenReady as well as play(); this is more
-                      // reliable after a seek/stop cycle on older Android Media3 devices.
                       player.playWhenReady = true
                       player.play()
                   }
               },
-              shape = RoundedCornerShape(20.dp),
-              color = Accent
-          ) {
-              Row(
-                  modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.Center
-              ) {
-                  androidx.compose.material3.Icon(
-                      imageVector = if (isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                      contentDescription = if (isPlaying) "Pause" else "Play",
-                      modifier = Modifier.size(19.dp),
-                      tint = Color.White
-                  )
-                  Spacer(Modifier.width(5.dp))
-                  Text(if (isPlaying) "PAUSE" else "PLAY", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-              }
-          }
-          Spacer(Modifier.width(8.dp))
-          Surface(
-              modifier = Modifier.clip(CircleShape).clickable { fillPreviewToScreen = false },
-              color = if (!fillPreviewToScreen) Accent.copy(alpha = 0.25f) else Panel
-          ) { androidx.compose.material3.Icon(Icons.Outlined.AspectRatio, contentDescription = "Fit", modifier = Modifier.padding(8.dp).size(18.dp), tint = Color.White) }
-          Spacer(Modifier.width(5.dp))
-          Surface(
-              modifier = Modifier.clip(CircleShape).clickable { fillPreviewToScreen = true },
-              color = if (fillPreviewToScreen) Accent.copy(alpha = 0.25f) else Panel
-          ) { androidx.compose.material3.Icon(Icons.Outlined.ZoomIn, contentDescription = "Fill", modifier = Modifier.padding(8.dp).size(18.dp), tint = Color.White) }
+              accent = true,
+              iconSize = 22.dp,
+              touchSize = 42.dp
+          )
+          Spacer(Modifier.width(10.dp))
+          LongPressIconAction(
+              icon = Icons.Outlined.AspectRatio,
+              label = "Fit: tampilkan seluruh video",
+              contentDescription = "Fit video",
+              onClick = { fillPreviewToScreen = false },
+              selected = !fillPreviewToScreen
+          )
+          Spacer(Modifier.width(6.dp))
+          LongPressIconAction(
+              icon = Icons.Outlined.ZoomIn,
+              label = "Fill: penuhi area preview",
+              contentDescription = "Fill video",
+              onClick = { fillPreviewToScreen = true },
+              selected = fillPreviewToScreen
+          )
       }
       Row(
           modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
