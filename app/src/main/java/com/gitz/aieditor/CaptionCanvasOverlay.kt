@@ -65,35 +65,59 @@ class CaptionCanvasOverlay(
         }
         if (pieces.isEmpty()) return
 
-        val gap = textPaint.textSize * 0.22f
-        val widths = pieces.map { textPaint.measureText(it.first) }
-        val totalWidth = widths.sum() + gap * (pieces.size - 1).coerceAtLeast(0)
         val maxWidth = canvas.width * 0.90f
-        val fit = if (totalWidth > maxWidth) maxWidth / totalWidth else 1f
-        if (fit < 1f) textPaint.textSize *= fit
-        val finalGap = gap * fit
-        val finalWidths = pieces.map { textPaint.measureText(it.first) }
-        val finalTotal = finalWidths.sum() + finalGap * (pieces.size - 1).coerceAtLeast(0)
+        val gap = textPaint.textSize * 0.22f
+        val visualLines = mutableListOf<MutableList<Triple<String, Int, Int>>>()
+        var currentLine = mutableListOf<Triple<String, Int, Int>>()
+        var currentWidth = 0f
+        pieces.forEach { piece ->
+            val wordWidth = textPaint.measureText(piece.first)
+            val nextWidth = if (currentLine.isEmpty()) wordWidth else currentWidth + gap + wordWidth
+            if (currentLine.isNotEmpty() && nextWidth > maxWidth && visualLines.size < 1) {
+                visualLines += currentLine
+                currentLine = mutableListOf()
+                currentWidth = 0f
+            }
+            currentLine += piece
+            currentWidth = if (currentLine.size == 1) wordWidth else currentWidth + gap + wordWidth
+        }
+        if (currentLine.isNotEmpty()) visualLines += currentLine
 
-        val boxWidth = finalTotal
-        val boxHeight = textPaint.textSize
-        val left = ((canvas.width - boxWidth) / 2f + canvas.width * captionStyle.offsetX)
-            .coerceIn(0f, (canvas.width - boxWidth).coerceAtLeast(0f))
+        // Keep captions readable on narrow portrait videos: wrap into at most two
+        // centered rows instead of shrinking a whole sentence into tiny text.
+        val safeLines = visualLines.take(2)
+        if (safeLines.isEmpty()) return
+        val lineWidths = safeLines.map { row ->
+            row.sumOf { textPaint.measureText(it.first).toDouble() }.toFloat() +
+                gap * (row.size - 1).coerceAtLeast(0)
+        }
+        val largestWidth = lineWidths.maxOrNull() ?: return
+        if (largestWidth > maxWidth) {
+            textPaint.textSize *= (maxWidth / largestWidth).coerceIn(0.55f, 1f)
+        }
+        val scaledGap = textPaint.textSize * 0.22f
+        val rowHeight = textPaint.descent() - textPaint.ascent()
+        val blockHeight = rowHeight * safeLines.size
         val anchorY = when (captionStyle.position) {
             CaptionPosition.TOP_CENTER -> canvas.height * 0.18f
             CaptionPosition.CENTER -> canvas.height * 0.50f
             CaptionPosition.BOTTOM_CENTER -> canvas.height * 0.82f
         }
         val centerY = (anchorY + canvas.height * captionStyle.offsetY)
-            .coerceIn(boxHeight / 2f, canvas.height - boxHeight / 2f)
-        val top = centerY - boxHeight / 2f
+            .coerceIn(blockHeight / 2f, canvas.height - blockHeight / 2f)
+        val blockTop = centerY - blockHeight / 2f
 
-        var x = left
-        val baseline = top - textPaint.ascent()
-        pieces.forEachIndexed { index, piece ->
-            textPaint.color = piece.second
-            canvas.drawText(piece.first, x, baseline, textPaint)
-            x += finalWidths[index] + finalGap
+        safeLines.forEachIndexed { rowIndex, row ->
+            val widths = row.map { textPaint.measureText(it.first) }
+            val rowWidth = widths.sum() + scaledGap * (row.size - 1).coerceAtLeast(0)
+            var x = ((canvas.width - rowWidth) / 2f + canvas.width * captionStyle.offsetX)
+                .coerceIn(0f, (canvas.width - rowWidth).coerceAtLeast(0f))
+            val baseline = blockTop + rowHeight * rowIndex - textPaint.ascent()
+            row.forEachIndexed { index, piece ->
+                textPaint.color = piece.second
+                canvas.drawText(piece.first, x, baseline, textPaint)
+                x += widths[index] + scaledGap
+            }
         }
     }
 }
