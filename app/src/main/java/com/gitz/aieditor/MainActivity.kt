@@ -627,7 +627,7 @@ private fun GitzHome() {
                                     val updated = footageTimeline.remove(clip.id)
                                     persistFootageTimeline(updated)
                                     if (videoUri?.toString() == clip.sourceUri) {
-                                        val next = updated.clips.firstOrNull()?.sourceUri?.let(Uri::parse)
+                                        val next = updated.clips.firstOrNull()?.sourceUri?.let { Uri.parse(it) }
                                         videoUri = next
                                         savedPreferences.edit().putString("last_video_uri", next?.toString()).apply()
                                         previewClips = null
