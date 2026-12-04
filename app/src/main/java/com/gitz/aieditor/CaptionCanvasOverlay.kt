@@ -34,6 +34,7 @@ class CaptionCanvasOverlay(
         color = android.graphics.Color.WHITE
         textAlign = Paint.Align.LEFT
         this.typeface = typeface
+        setShadowLayer(5f, 0f, 2.5f, android.graphics.Color.BLACK)
     }
 
     override fun onDraw(canvas: Canvas, presentationTimeUs: Long) {
