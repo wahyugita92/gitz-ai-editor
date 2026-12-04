@@ -1579,18 +1579,31 @@ private fun VideoPreview(
           verticalAlignment = Alignment.CenterVertically
       ) {
           Surface(
-              modifier = Modifier.clip(CircleShape).clickable {
-                  if (player.isPlaying) player.pause() else player.play()
+              modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable {
+                  if (player.isPlaying) {
+                      player.pause()
+                  } else {
+                      if (durationMs > 0L && player.currentPosition >= durationMs) player.seekTo(0L)
+                      player.play()
+                  }
               },
-              shape = CircleShape,
-              color = Panel
+              shape = RoundedCornerShape(20.dp),
+              color = Accent
           ) {
-              androidx.compose.material3.Icon(
-                  imageVector = if (isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                  contentDescription = if (isPlaying) "Pause" else "Play",
-                  modifier = Modifier.padding(8.dp).size(20.dp),
-                  tint = Color.White
-              )
+              Row(
+                  modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.Center
+              ) {
+                  androidx.compose.material3.Icon(
+                      imageVector = if (isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                      contentDescription = if (isPlaying) "Pause" else "Play",
+                      modifier = Modifier.size(19.dp),
+                      tint = Color.White
+                  )
+                  Spacer(Modifier.width(5.dp))
+                  Text(if (isPlaying) "PAUSE" else "PLAY", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+              }
           }
           Spacer(Modifier.width(8.dp))
           Surface(
