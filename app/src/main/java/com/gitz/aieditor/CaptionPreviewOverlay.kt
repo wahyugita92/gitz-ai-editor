@@ -49,11 +49,7 @@ fun CaptionPreviewOverlay(
     }
     if (activeIndex < 0) return
 
-    val alignment = when (style.position) {
-        CaptionPosition.TOP_CENTER -> Alignment.TopCenter
-        CaptionPosition.CENTER -> Alignment.Center
-        CaptionPosition.BOTTOM_CENTER -> Alignment.BottomCenter
-    }
+    val alignment = Alignment.Center
     val emphasis = captionWordEmphasis(line, positionMs, style.animation)
     val visibleIndices = when (style.animation) {
         CaptionAnimationMode.WORD_REPLACE -> listOf(activeIndex)
@@ -104,13 +100,20 @@ fun CaptionPreviewOverlay(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 8.dp, vertical = 10.dp)
-                .offset(x = previewWidthDp * style.offsetX, y = previewHeightDp * style.offsetY),
+                .offset(
+                    x = previewWidthDp * style.offsetX,
+                    y = previewHeightDp * (when (style.position) {
+                        CaptionPosition.TOP_CENTER -> -0.32f
+                        CaptionPosition.CENTER -> 0f
+                        CaptionPosition.BOTTOM_CENTER -> 0.32f
+                    } + style.offsetY)
+                ),
             fontSize = style.fontSizeSp.coerceIn(12f, 48f).sp,
             fontWeight = FontWeight.SemiBold,
             fontFamily = captionFontFamily,
             textAlign = TextAlign.Center,
             lineHeight = (style.fontSizeSp.coerceIn(12f, 48f) * 1.12f).sp,
-            maxLines = 2,
+            maxLines = 4,
             softWrap = true,
             style = androidx.compose.ui.text.TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.95f), Offset(1.5f, 2f), 4f))
         )
