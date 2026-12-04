@@ -462,11 +462,46 @@ private fun GitzHome() {
                     exportMessage = null
                     Thread {
                         try {
-                            // Audio analysis runs in the background so the UI stays responsive.
-                            val analysis = SilenceAutoEditor.analyze(context, source)
-                            val finalClips = subtractClipRanges(analysis.clips, manualCutRanges)
-                            require(finalClips.isNotEmpty()) { "Semua bagian video terpilih untuk dibuang. Hapus atau ubah potongan manual." }
-                            val editedItems = SilenceAutoEditor.createEditedItems(context, source, finalClips, enhanceVoice, format, "Standard", captionWords, captionStyle, autoZoomEnabled, visualUri, visualDurationSeconds, voiceEnhancementStrength, zoomKeyframes, transitionStyle, transitionDurationMs)
+                            // Render the saved footage order as one sequential Media3 sequence.
+                            val renderTimeline = footageTimeline.clips.toList()
+                            require(renderTimeline.isNotEmpty()) { "Tambahkan footage sebelum render." }
+                            val totalDurationMs: Long
+                            val removedDurationMs: Long
+                            val outputClipCount: Int
+                            val editedItems = if (renderTimeline.size == 1) {
+                                // Preserve the existing silence-cut workflow for a single source.
+                                val analysis = SilenceAutoEditor.analyze(context, source)
+                                val finalClips = subtractClipRanges(analysis.clips, manualCutRanges)
+                                require(finalClips.isNotEmpty()) { "Semua bagian video terpilih untuk dibuang. Hapus atau ubah potongan manual." }
+                                totalDurationMs = analysis.originalDurationMs
+                                removedDurationMs = analysis.removedMs
+                                outputClipCount = finalClips.size
+                                SilenceAutoEditor.createEditedItems(
+                                    context, source, finalClips, enhanceVoice, format, "Standard",
+                                    captionWords, captionStyle, autoZoomEnabled, visualUri,
+                                    visualDurationSeconds, voiceEnhancementStrength, zoomKeyframes,
+                                    transitionStyle, transitionDurationMs
+                                )
+                            } else {
+                                // For multiple sources, keep each clip intact and preserve timeline order.
+                                // Auto Cut is deliberately not applied across unrelated source files.
+                                totalDurationMs = renderTimeline.sumOf { it.durationMs }
+                                removedDurationMs = 0L
+                                outputClipCount = renderTimeline.size
+                                SilenceAutoEditor.createTimelineEditedItems(
+                                    context = context,
+                                    footage = renderTimeline,
+                                    outputFormat = format,
+                                    captionWords = captionWords,
+                                    captionStyle = captionStyle,
+                                    autoZoomEnabled = autoZoomEnabled,
+                                    visualUri = visualUri,
+                                    visualDurationSeconds = visualDurationSeconds,
+                                    voiceEnhancementStrength = voiceEnhancementStrength,
+                                    transitionStyle = transitionStyle,
+                                    transitionDurationMs = transitionDurationMs
+                                )
+                            }
                             val moviesFolder = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir
                             val folder = File(moviesFolder, "Gitz AI Editor").apply { mkdirs() }
                             val output = File(folder, "Gitz_Render_" + System.currentTimeMillis() + ".mp4")
@@ -484,8 +519,8 @@ private fun GitzHome() {
                                     val transformer = Transformer.Builder(context)
                                         .addListener(object : Transformer.Listener {
                                             override fun onCompleted(composition: Composition, exportResult: ExportResult) {
-                                                val removedSeconds = analysis.removedMs / 1000.0
-                                                val message = "RENDER MP4 selesai!\\n\\nDurasi awal: ${analysis.originalDurationMs / 1000.0} detik\\nBagian yang dipotong: ${"%.1f".format(java.util.Locale.US, removedSeconds)} detik\\nJumlah klip: ${finalClips.size}\\n\\nFile MP4 tersimpan di:\\n${output.absolutePath}\\n\\n${if (enhanceVoice) "Podcast Voice Enhance: aktif (noise reduction ringan, EQ, compression, limiter)." else "Voice enhancement selalu aktif."}"
+                                                val removedSeconds = removedDurationMs / 1000.0
+                                                val message = "RENDER MP4 selesai!\\n\\nDurasi timeline: ${totalDurationMs / 1000.0} detik\\nBagian yang dipotong: ${"%.1f".format(java.util.Locale.US, removedSeconds)} detik\\nJumlah klip: ${outputClipCount}\\n\\nFile MP4 tersimpan di:\\n${output.absolutePath}\\n\\n${if (enhanceVoice) "Podcast Voice Enhance: aktif (noise reduction ringan, EQ, compression, limiter)." else "Voice enhancement selalu aktif."}"
                                                 mainHandler.post {
                                                     isExporting = false
                                                     lastExportFile = output
