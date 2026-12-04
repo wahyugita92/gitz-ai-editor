@@ -280,23 +280,22 @@ private fun GitzHome() {
         }.start()
     }
 
-    fun runCaptionTranscription(source: Uri, apiKey: String) {
-        captionStatus = "Menyiapkan audio untuk dikirim..."
+    fun runCaptionTranscription(footage: List<FootageClip>, apiKey: String) {
+        captionStatus = "Menyiapkan ${footage.size} footage untuk Auto Caption..."
         Thread {
             try {
-                val words = GroqTranscriptionPipeline.transcribeVideo(
+                val words = GroqTranscriptionPipeline.transcribeTimeline(
                     context.applicationContext,
-                    source,
+                    footage,
                     apiKey,
-                    onChunkStarted = { chunk ->
-                        mainHandler.post {
-                            captionStatus = "Mengirim audio bagian $chunk ke layanan transkripsi..."
-                        }
+                    onClipStarted = { clip, total ->
+                        mainHandler.post { captionStatus = "Menganalisis footage $clip dari $total..." }
                     },
-                    onChunkCompleted = { chunk, wordsFound ->
-                        mainHandler.post {
-                            captionStatus = "Bagian $chunk selesai · $wordsFound kata ditemukan."
-                        }
+                    onChunkStarted = { clip, chunk ->
+                        mainHandler.post { captionStatus = "Footage $clip · mengirim audio bagian $chunk..." }
+                    },
+                    onChunkCompleted = { clip, chunk, wordsFound ->
+                        mainHandler.post { captionStatus = "Footage $clip · bagian $chunk selesai · $wordsFound kata." }
                     }
                 )
                 mainHandler.post {
@@ -330,7 +329,7 @@ private fun GitzHome() {
         }.start()
     }
 
-    fun startCaption(source: Uri) {
+    fun startCaption() {
         if (captionBusy) return
         val apiKey = groqApiKey.trim()
         if (apiKey.isBlank()) {
@@ -338,11 +337,23 @@ private fun GitzHome() {
             settingsDialogOpen = true
             return
         }
+        val sources = footageTimeline.clips.ifEmpty {
+            listOfNotNull(videoUri?.let { uri ->
+                runCatching {
+                    val duration = readVideoDuration(uri)
+                    FootageClip("single-${uri.hashCode()}", uri.toString(), duration, label = "Footage")
+                }.getOrNull()
+            })
+        }
+        if (sources.isEmpty()) {
+            captionStatus = "Tambahkan video terlebih dahulu."
+            return
+        }
         captionBusy = true
         captionProgress = 0
         // Keep the previous transcript visible until the replacement succeeds.
         // A failed re-transcription must not erase captions the user already edited.
-        runCaptionTranscription(source, apiKey)
+        runCaptionTranscription(sources, apiKey)
     }
 
     val visualPicker = rememberLauncherForActivityResult(
@@ -588,7 +599,7 @@ private fun GitzHome() {
                 onClick = { videoUri?.let { prepareEditPreview(it) } },
                 onLongClick = { toolDialog = "cut" }, modifier = Modifier.weight(1f))
             CompactTool(if (captionBusy) "Proses..." else "Caption", "Transkripsi", enabled = videoUri != null && !captionBusy && !isExporting,
-                onClick = { videoUri?.let { startCaption(it) } },
+                onClick = { startCaption() },
                 onLongClick = { toolDialog = "caption" }, modifier = Modifier.weight(1f))
             CompactTool("Audio", "Voice clean", enabled = videoUri != null,
                 onClick = { toolDialog = "audio" }, onLongClick = { toolDialog = "audio" }, modifier = Modifier.weight(1f))
@@ -1266,7 +1277,7 @@ private fun GitzHome() {
                             captionStatus = "API key dihapus."
                         } else {
                             captionStatus = "API key tersimpan. Auto Caption dimulai..."
-                            videoUri?.let { startCaption(it) }
+                            startCaption()
                         }
                     }.onFailure { error ->
                         captionStatus = "Gagal menyimpan API key: " + (error.message ?: "kesalahan penyimpanan")
