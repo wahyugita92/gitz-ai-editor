@@ -646,6 +646,13 @@ private fun GitzHome() {
                         Row(
                             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(7.dp))
                                 .background(if (videoUri?.toString() == clip.sourceUri) Color(0xFF25233B) else Panel)
+                                .clickable {
+                                    val selected = Uri.parse(clip.sourceUri)
+                                    videoUri = selected
+                                    savedPreferences.edit().putString("last_video_uri", selected.toString()).apply()
+                                    previewClips = null
+                                    previewGeneration += 1L
+                                }
                                 .padding(horizontal = 7.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
