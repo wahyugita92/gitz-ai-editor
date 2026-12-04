@@ -511,9 +511,6 @@ private fun GitzHome() {
                 onLongClick = { toolDialog = "caption" }, modifier = Modifier.weight(1f))
             CompactTool("Audio", "Voice clean", enabled = videoUri != null,
                 onClick = { toolDialog = "audio" }, onLongClick = { toolDialog = "audio" }, modifier = Modifier.weight(1f))
-            CompactTool("Zoom", if (autoZoomEnabled) "Auto ON" else "Auto OFF", enabled = videoUri != null,
-                onClick = { toolDialog = "zoom" },
-                onLongClick = { toolDialog = "zoom" }, modifier = Modifier.weight(1f))
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -527,10 +524,6 @@ private fun GitzHome() {
 
         if (videoUri != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                CompactTool("Potong manual", "${manualCutRanges.size} bagian dibuang", enabled = !previewBusy && !isExporting,
-                    onClick = { toolDialog = "manualcut" }, onLongClick = { toolDialog = "manualcut" }, modifier = Modifier.weight(1f))
-                CompactTool("Keyframe", "${zoomKeyframes.size} titik", enabled = true,
-                    onClick = { toolDialog = "zoom" }, onLongClick = { toolDialog = "zoom" }, modifier = Modifier.weight(1f))
                 CompactTool("Reset edit", "Kembalikan pengaturan edit", enabled = !isExporting && !captionBusy,
                     onClick = { resetEditDialogOpen = true },
                     onLongClick = { resetEditDialogOpen = true }, modifier = Modifier.weight(1f))
@@ -1268,58 +1261,36 @@ private fun LongPressIconAction(
     iconSize: androidx.compose.ui.unit.Dp = 18.dp,
     touchSize: androidx.compose.ui.unit.Dp = 38.dp
 ) {
-    var showLabel by remember { mutableStateOf(false) }
-    LaunchedEffect(showLabel) {
-        if (showLabel) {
-            delay(1100)
-            showLabel = false
-        }
-    }
-    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Surface(
-            modifier = Modifier
-                .size(touchSize)
-                .clip(RoundedCornerShape(11.dp))
-                .combinedClickable(
-                    enabled = enabled,
-                    onClick = onClick,
-                    onLongClick = { showLabel = true }
-                ),
-            shape = RoundedCornerShape(11.dp),
-            color = when {
-                accent && enabled -> Accent
-                selected -> Accent.copy(alpha = 0.28f)
-                else -> Panel
-            },
-            border = androidx.compose.foundation.BorderStroke(
-                1.dp,
-                if (selected || accent) Accent.copy(alpha = 0.65f) else Color(0xFF303849)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Surface(
+        modifier = modifier
+            .size(touchSize)
+            .clip(RoundedCornerShape(11.dp))
+            .combinedClickable(
+                enabled = enabled,
+                onClick = onClick,
+                onLongClick = {
+                    android.widget.Toast.makeText(context, label, android.widget.Toast.LENGTH_SHORT).show()
+                }
+            ),
+        shape = RoundedCornerShape(11.dp),
+        color = when {
+            accent && enabled -> Accent
+            selected -> Accent.copy(alpha = 0.28f)
+            else -> Panel
+        },
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            if (selected || accent) Accent.copy(alpha = 0.65f) else Color(0xFF303849)
+        )
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            androidx.compose.material3.Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = if (enabled) Color.White else Muted.copy(alpha = 0.4f),
+                modifier = Modifier.size(iconSize)
             )
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                androidx.compose.material3.Icon(
-                    imageVector = icon,
-                    contentDescription = contentDescription,
-                    tint = if (enabled) Color.White else Muted.copy(alpha = 0.4f),
-                    modifier = Modifier.size(iconSize)
-                )
-            }
-        }
-        if (showLabel) {
-            Surface(
-                shape = RoundedCornerShape(7.dp),
-                color = Color(0xFF303849),
-                shadowElevation = 5.dp
-            ) {
-                Text(
-                    label,
-                    color = Color.White,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
-                    maxLines = 2
-                )
-            }
         }
     }
 }
@@ -1557,7 +1528,7 @@ private fun VideoPreview(
           // controls, and timeline. Previously only 8dp was reserved, so the
           // preview frame consumed the entire weighted parent and clipped the
           // playback controls on compact phones (including Android 8 devices).
-          val controlRoom = 92.dp
+          val controlRoom = 190.dp
           val availablePreviewHeight = (maxHeight - controlRoom).coerceAtLeast(120.dp)
           val frameHeight = minOf(520.dp, maxWidth / previewRatio, availablePreviewHeight)
           val frameWidth = frameHeight * previewRatio
@@ -1702,9 +1673,9 @@ private fun VideoPreview(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(6.dp)
       ) {
-          Text("VIDEO", color = Muted, fontSize = 8.sp, modifier = Modifier.width(42.dp))
+          Text("VIDEO", color = Color(0xFFB8C7DD), fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(48.dp))
           androidx.compose.foundation.layout.BoxWithConstraints(
-              modifier = Modifier.weight(1f).height(15.dp)
+              modifier = Modifier.weight(1f).height(19.dp)
                   .clip(RoundedCornerShape(4.dp)).background(Panel)
           ) {
               val total = durationMs.coerceAtLeast(1L).toFloat()
@@ -1730,9 +1701,9 @@ private fun VideoPreview(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(6.dp)
       ) {
-          Text("CAPTION", color = Muted, fontSize = 8.sp, modifier = Modifier.width(42.dp))
+          Text("CAPTION", color = Color(0xFFD4BFFF), fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(48.dp))
           androidx.compose.foundation.layout.BoxWithConstraints(
-              modifier = Modifier.weight(1f).height(20.dp)
+              modifier = Modifier.weight(1f).height(24.dp)
                   .clip(RoundedCornerShape(4.dp)).background(Panel)
           ) {
               val total = durationMs.coerceAtLeast(1L).toFloat()
