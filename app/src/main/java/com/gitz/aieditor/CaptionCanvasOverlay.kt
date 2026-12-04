@@ -57,7 +57,7 @@ class CaptionCanvasOverlay(
         val emphasis = captionWordEmphasis(line, timeMs, captionStyle.animation)
 
         val scale = min(canvas.width / 1080f, canvas.height / 1920f).coerceAtLeast(0.35f)
-        textPaint.textSize = captionStyle.fontSizeSp * 3f * scale
+        textPaint.textSize = minOf(captionStyle.fontSizeSp, 16f) * 3f * scale
         val visible = when (captionStyle.animation) {
             CaptionAnimationMode.WORD_REPLACE -> listOf(activeIndex)
             CaptionAnimationMode.WORD_HIGHLIGHT -> line.words.indices.toList()
