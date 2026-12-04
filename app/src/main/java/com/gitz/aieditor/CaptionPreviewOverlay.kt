@@ -105,5 +105,6 @@ fun CaptionPreviewOverlay(
             maxLines = 2,
             softWrap = true
         )
+        }
     }
 }
