@@ -617,7 +617,7 @@ private fun GitzHome() {
                     }
                 }
             } else {
-                VideoPreview(uri = videoUri!!, words = captionWords, captionStyle = captionStyle, clips = previewClips,
+                VideoPreview(playlist = footageTimeline.clips.ifEmpty { listOf(FootageClip("single", videoUri!!.toString(), 1L, label = "Footage")) }, words = captionWords, captionStyle = captionStyle, clips = if (footageTimeline.clips.size <= 1) previewClips else null,
                     previewGeneration = previewGeneration, autoZoomEnabled = autoZoomEnabled, outputFormat = format,
                     editingStyle = "Standard", zoomKeyframes = zoomKeyframes,
                     onCaptionPositionChange = { x, y -> captionStyle = captionStyle.copy(offsetX = x, offsetY = y) },
@@ -1571,7 +1571,7 @@ private fun subtractClipRanges(clips: List<Pair<Long, Long>>, removalRanges: Lis
 @OptIn(UnstableApi::class)
 @Composable
 private fun VideoPreview(
-    uri: Uri,
+    playlist: List<FootageClip>,
     words: List<CaptionWord>,
     captionStyle: CaptionStyleConfig,
     clips: List<Pair<Long, Long>>?,
@@ -1587,17 +1587,32 @@ private fun VideoPreview(
     isExporting: Boolean
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val player = remember(uri) { ExoPlayer.Builder(context).build() }
-    var positionMs by remember(uri) { mutableStateOf(0L) }
-    var durationMs by remember(uri) { mutableStateOf(0L) }
-    var isPlaying by remember(uri) { mutableStateOf(true) }
-    var activeClipIndex by remember(uri) { mutableStateOf(0) }
-    var sourceAspectRatio by remember(uri) { mutableStateOf(16f / 9f) }
-    var fillPreviewToScreen by remember(uri) { mutableStateOf(false) }
-    var previewZoomScale by remember(uri) { mutableStateOf(1f) }
-    var previewZoomX by remember(uri) { mutableStateOf(0f) }
-    var previewZoomY by remember(uri) { mutableStateOf(0f) }
-    val previewClips = clips?.takeIf { it.isNotEmpty() }
+    val playlistUris = remember(playlist) { playlist.map { Uri.parse(it.sourceUri) } }
+    val playlistDurations = remember(playlist) { playlist.map { it.durationMs.coerceAtLeast(1L) } }
+    val totalPlaylistDuration = playlistDurations.sum().coerceAtLeast(1L)
+    val player = remember(playlistUris) { ExoPlayer.Builder(context).build() }
+    var positionMs by remember(playlistUris) { mutableStateOf(0L) }
+    var durationMs by remember(playlistUris) { mutableStateOf(totalPlaylistDuration) }
+    var isPlaying by remember(playlistUris) { mutableStateOf(true) }
+    var activeClipIndex by remember(playlistUris) { mutableStateOf(0) }
+    var sourceAspectRatio by remember(playlistUris) { mutableStateOf(16f / 9f) }
+    var fillPreviewToScreen by remember(playlistUris) { mutableStateOf(false) }
+    var previewZoomScale by remember(playlistUris) { mutableStateOf(1f) }
+    var previewZoomX by remember(playlistUris) { mutableStateOf(0f) }
+    var previewZoomY by remember(playlistUris) { mutableStateOf(0f) }
+    val previewClips = clips?.takeIf { it.isNotEmpty() }?.takeIf { playlist.size <= 1 }
+
+    fun seekGlobalTimeline(targetMs: Long) {
+        var remaining = targetMs.coerceIn(0L, totalPlaylistDuration)
+        var targetIndex = 0
+        while (targetIndex < playlistDurations.lastIndex && remaining >= playlistDurations[targetIndex]) {
+            remaining -= playlistDurations[targetIndex]
+            targetIndex++
+        }
+        player.seekTo(targetIndex, remaining.coerceIn(0L, playlistDurations[targetIndex]))
+        activeClipIndex = targetIndex
+        positionMs = targetMs.coerceIn(0L, totalPlaylistDuration)
+    }
 
     DisposableEffect(player) {
         onDispose { player.release() }
@@ -1612,16 +1627,15 @@ private fun VideoPreview(
             }
         }
         player.addListener(listener)
-        // Preview one original source item. Repeated clipped copies of the same URI
-        // in a playlist can fail to start on older Android decoder implementations.
-        // Removed sections are skipped by the playback ticker below.
+        // Load each source once as a playlist. ExoPlayer advances to the next
+        // footage automatically, preserving the order selected in the footage list.
         player.stop()
         player.clearMediaItems()
-        player.setMediaItem(MediaItem.fromUri(uri))
+        player.setMediaItems(playlistUris.map { MediaItem.fromUri(it) })
         activeClipIndex = 0
         positionMs = previewClips?.firstOrNull()?.first ?: 0L
         player.prepare()
-        player.seekTo(previewClips?.firstOrNull()?.first ?: 0L)
+        if (previewClips?.firstOrNull() != null) player.seekTo(previewClips.first().first)
         player.playWhenReady = true
         isPlaying = true
         onDispose { player.removeListener(listener) }
@@ -1631,45 +1645,30 @@ private fun VideoPreview(
     // currentPosition relative to each clipped media item, so add that clip's source
     // start time before resolving the active caption line.
     val captionLines = remember(words, captionStyle.wordsPerLine) { buildCaptionLines(words, captionStyle.wordsPerLine) }
-    val activeLineIndex = activeCaptionLineIndex(captionLines, positionMs)
+    val activeLineIndex = if (activeClipIndex == 0) activeCaptionLineIndex(captionLines, player.currentPosition.coerceAtLeast(0L)) else -1
 
     DisposableEffect(player, previewClips, zoomKeyframes, autoZoomEnabled) {
         val handler = Handler(Looper.getMainLooper())
         val ticker = object : Runnable {
             override fun run() {
-                var currentPosition = player.currentPosition.coerceAtLeast(0L)
-                var index = 0
+                val index = player.currentMediaItemIndex.coerceIn(0, playlist.lastIndex.coerceAtLeast(0))
+                val localPosition = player.currentPosition.coerceAtLeast(0L)
+                val offset = playlistDurations.take(index).sum()
+                var currentPosition = offset + localPosition
                 if (!previewClips.isNullOrEmpty()) {
-                    val currentClip = previewClips.indexOfFirst { currentPosition >= it.first && currentPosition < it.second }
-                    if (currentClip >= 0) {
-                        index = currentClip
-                    } else {
-                        val nextClip = previewClips.indexOfFirst { it.first > currentPosition }
-                        when {
-                            nextClip >= 0 -> {
-                                index = nextClip
-                                currentPosition = previewClips[nextClip].first
-                                player.seekTo(currentPosition)
-                            }
-                            currentPosition >= previewClips.last().second -> {
-                                // Auto Cut preview uses the original source as one item.
-                                // When the final retained range ends, park at the first
-                                // retained frame so Play can always start again reliably.
-                                index = 0
-                                currentPosition = previewClips.first().first
-                                player.pause()
-                                player.seekTo(currentPosition)
-                            }
-                            currentPosition < previewClips.first().first -> {
-                                currentPosition = previewClips.first().first
-                                player.seekTo(currentPosition)
-                            }
-                        }
+                    val currentClip = previewClips.indexOfFirst { localPosition >= it.first && localPosition < it.second }
+                    if (currentClip < 0 && localPosition >= previewClips.last().second) {
+                        player.pause()
+                        player.seekTo(previewClips.first().first)
+                        currentPosition = previewClips.first().first
+                    } else if (currentClip < 0 && localPosition < previewClips.first().first) {
+                        player.seekTo(previewClips.first().first)
+                        currentPosition = previewClips.first().first
                     }
                 }
                 activeClipIndex = index
                 positionMs = currentPosition
-                durationMs = player.duration.takeIf { it > 0L && it != androidx.media3.common.C.TIME_UNSET } ?: durationMs
+                durationMs = totalPlaylistDuration
                 val manual = interpolatePreviewKeyframe(zoomKeyframes, positionMs)
                 if (manual != null) {
                     previewZoomScale = manual.scale
@@ -1790,7 +1789,7 @@ private fun VideoPreview(
                       val atEndOfAutoCut = !retainedClips.isNullOrEmpty() &&
                           player.currentPosition >= retainedClips.last().second
                       if (atEndOfAutoCut || player.playbackState == Player.STATE_ENDED) {
-                          player.seekTo(retainedClips?.firstOrNull()?.first ?: 0L)
+                          player.seekTo(0, retainedClips?.firstOrNull()?.first ?: 0L)
                       }
                       player.playWhenReady = true
                       player.play()
@@ -1820,8 +1819,7 @@ private fun VideoPreview(
           onValueChange = { value ->
               if (durationMs > 0L) {
                   val target = value.toLong().coerceIn(0L, durationMs)
-                  positionMs = target
-                  player.seekTo(target)
+                  seekGlobalTimeline(target)
               }
           },
           valueRange = 0f..(durationMs.coerceAtLeast(1L).toFloat()),
@@ -1878,8 +1876,7 @@ private fun VideoPreview(
                           .clip(RoundedCornerShape(2.dp))
                           .background(Accent)
                           .clickable {
-                              positionMs = word.startMs
-                              player.seekTo(word.startMs)
+                              if (activeClipIndex == 0) seekGlobalTimeline(word.startMs)
                           }
                   )
               }
