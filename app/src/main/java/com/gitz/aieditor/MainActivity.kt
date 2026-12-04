@@ -174,13 +174,26 @@ private fun GitzHome() {
                     .orEmpty().lines().filter { it.isNotBlank() }.mapNotNull { row ->
                         val parts = row.split("\t")
                         if (parts.size < 3) null else runCatching {
-                            FootageClip(parts[0], parts[1], parts[2].toLong(), label = parts.getOrNull(3) ?: "Footage")
+                            val sourceDuration = parts[2].toLong()
+                            if (parts.size >= 6) {
+                                FootageClip(
+                                    parts[0], parts[1], sourceDuration,
+                                    trimStartMs = parts[3].toLong(),
+                                    trimEndMs = parts[4].toLong(),
+                                    label = parts[5]
+                                )
+                            } else {
+                                FootageClip(parts[0], parts[1], sourceDuration, label = parts.getOrNull(3) ?: "Footage")
+                            }
                         }.getOrNull()
                     }
             )
         )
     }
     var pendingReplacementClipId by remember { mutableStateOf<String?>(null) }
+    var trimDialogClipId by remember { mutableStateOf<String?>(null) }
+    var trimStartDraftMs by remember { mutableStateOf(0L) }
+    var trimEndDraftMs by remember { mutableStateOf(1L) }
     var format by remember { mutableStateOf("9:16") }
     var exportMessage by remember { mutableStateOf<String?>(null) }
     var isExporting by remember { mutableStateOf(false) }
@@ -386,7 +399,11 @@ private fun GitzHome() {
         savedPreferences.edit().putString(
             "footage_timeline_v1",
             timeline.clips.joinToString("\n") {
-                listOf(it.id, it.sourceUri, it.sourceDurationMs.toString(), it.label.replace("\t", " ")).joinToString("\t")
+                listOf(
+                    it.id, it.sourceUri, it.sourceDurationMs.toString(),
+                    it.trimStartMs.toString(), it.trimEndMs.toString(),
+                    it.label.replace("\t", " ")
+                ).joinToString("\t")
             }
         ).apply()
     }
@@ -713,6 +730,12 @@ private fun GitzHome() {
                                     pendingReplacementClipId = clip.id
                                     replaceFootagePicker.launch(arrayOf("video/*"))
                                 })
+                            TextAction("Trim", enabled = !isExporting && !captionBusy,
+                                onClick = {
+                                    trimDialogClipId = clip.id
+                                    trimStartDraftMs = clip.trimStartMs
+                                    trimEndDraftMs = clip.trimEndMs
+                                })
                             TextAction("↑", enabled = index > 0 && !isExporting,
                                 onClick = { persistFootageTimeline(footageTimeline.move(clip.id, index - 1)) })
                             TextAction("↓", enabled = index < footageTimeline.clips.lastIndex && !isExporting,
@@ -826,6 +849,70 @@ private fun GitzHome() {
                 }
             }
         }
+    }
+
+    val trimDialogClip = footageTimeline.clips.firstOrNull { it.id == trimDialogClipId }
+    if (trimDialogClipId != null && trimDialogClip != null) {
+        val sourceDuration = trimDialogClip.sourceDurationMs.coerceAtLeast(2L)
+        val safeStart = trimStartDraftMs.coerceIn(0L, sourceDuration - 1L)
+        val safeEnd = trimEndDraftMs.coerceIn(safeStart + 1L, sourceDuration)
+        fun formatTrimTime(ms: Long): String {
+            val seconds = ms.coerceAtLeast(0L) / 1000L
+            val millis = ms.coerceAtLeast(0L) % 1000L
+            return "%02d:%02d.%1d".format(seconds / 60L, seconds % 60L, millis / 100L)
+        }
+        AlertDialog(
+            onDismissRequest = { trimDialogClipId = null },
+            title = { Text("Trim · ${trimDialogClip.label}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Atur bagian video yang ingin dipakai.", color = Muted, fontSize = 12.sp)
+                    Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                        Text("Awal  ${formatTrimTime(safeStart)}", color = Color.White, fontSize = 12.sp)
+                        Text("Akhir  ${formatTrimTime(safeEnd)}", color = Color.White, fontSize = 12.sp)
+                    }
+                    Text("Titik awal", color = Muted, fontSize = 10.sp)
+                    androidx.compose.material3.Slider(
+                        value = safeStart.toFloat(),
+                        onValueChange = { value ->
+                            trimStartDraftMs = value.toLong().coerceIn(0L, (safeEnd - 1L).coerceAtLeast(0L))
+                        },
+                        valueRange = 0f..sourceDuration.toFloat()
+                    )
+                    Text("Titik akhir", color = Muted, fontSize = 10.sp)
+                    androidx.compose.material3.Slider(
+                        value = safeEnd.toFloat(),
+                        onValueChange = { value ->
+                            trimEndDraftMs = value.toLong().coerceIn((safeStart + 1L).coerceAtMost(sourceDuration), sourceDuration)
+                        },
+                        valueRange = 1f..sourceDuration.toFloat()
+                    )
+                    Text("Durasi terpakai: ${((safeEnd - safeStart) / 1000f)} detik", color = Color(0xFF86EFAC), fontSize = 11.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    runCatching {
+                        val updated = footageTimeline.trim(trimDialogClip.id, safeStart, safeEnd)
+                        persistFootageTimeline(updated)
+                        previewClips = null
+                        previewGeneration += 1L
+                        captionWords = emptyList()
+                        captionStatus = "Trim diperbarui. Buat ulang Auto Caption agar waktunya sesuai."
+                        previewStatus = "Rentang footage diperbarui."
+                    }.onFailure {
+                        captionStatus = "Gagal menyimpan trim: " + (it.message ?: "kesalahan")
+                    }
+                    trimDialogClipId = null
+                }) { Text("Simpan") }
+            },
+            dismissButton = {
+                TextButton(onClick = { trimDialogClipId = null }) { Text("Batal") }
+            },
+            containerColor = Panel,
+            titleContentColor = Color.White,
+            textContentColor = Muted
+        )
     }
 
     if (resetEditDialogOpen) {
