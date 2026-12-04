@@ -436,7 +436,8 @@ private fun GitzHome() {
                 VideoPreview(uri = videoUri!!, words = captionWords, captionStyle = captionStyle, clips = previewClips,
                     previewGeneration = previewGeneration, autoZoomEnabled = autoZoomEnabled, outputFormat = format,
                     editingStyle = "Standard", zoomKeyframes = zoomKeyframes,
-                    onCaptionPositionChange = { x, y -> captionStyle = captionStyle.copy(offsetX = x, offsetY = y) })
+                    onCaptionPositionChange = { x, y -> captionStyle = captionStyle.copy(offsetX = x, offsetY = y) },
+                    onCaptionFontSizeChange = { size -> captionStyle = captionStyle.copy(fontSizeSp = size.coerceIn(12f, 48f)) })
             }
         }
 
@@ -774,7 +775,7 @@ private fun GitzHome() {
                                             activeWordColor = state.optLong("captionActiveColor", 0xFFFFD54FL),
                                             inactiveWordColor = state.optLong("captionInactiveColor", 0xFFFFFFFFL),
                                             position = runCatching { CaptionPosition.valueOf(state.optString("captionPosition")) }.getOrDefault(CaptionPosition.BOTTOM_CENTER),
-                                            fontSizeSp = state.optDouble("captionFontSize", 16.0).toFloat().coerceIn(12f, 16f),
+                                            fontSizeSp = state.optDouble("captionFontSize", 16.0).toFloat().coerceIn(12f, 48f),
                                             wordsPerLine = state.optInt("captionWordsPerLine", 3).coerceIn(1, 10),
                                             offsetX = state.optDouble("captionOffsetX", 0.0).toFloat().coerceIn(-0.45f, 0.45f),
                                             offsetY = state.optDouble("captionOffsetY", 0.0).toFloat().coerceIn(-0.45f, 0.45f)
@@ -1401,7 +1402,8 @@ private fun VideoPreview(
     outputFormat: String,
     editingStyle: String,
     zoomKeyframes: List<ZoomKeyframe>,
-    onCaptionPositionChange: (Float, Float) -> Unit
+    onCaptionPositionChange: (Float, Float) -> Unit,
+    onCaptionFontSizeChange: (Float) -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val player = remember(uri) { ExoPlayer.Builder(context).build() }
@@ -1562,7 +1564,8 @@ private fun VideoPreview(
             positionMs = positionMs,
             style = captionStyle,
             modifier = Modifier.fillMaxSize(),
-            onPositionChange = onCaptionPositionChange
+            onPositionChange = onCaptionPositionChange,
+            onFontSizeChange = onCaptionFontSizeChange
         )
         if (editingStyle == "Cinematic") {
             Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().fillMaxHeight(0.075f).background(Color.Black))
