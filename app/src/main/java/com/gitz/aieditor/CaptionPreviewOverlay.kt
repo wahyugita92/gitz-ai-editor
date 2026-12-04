@@ -46,9 +46,7 @@ fun CaptionPreviewOverlay(
 ) {
     if (line == null) return
 
-    val activeIndex = line.words.indexOfFirst {
-        positionMs >= it.startMs && positionMs < it.endMs
-    }
+    val activeIndex = activeCaptionWordIndex(line, positionMs)
     if (activeIndex < 0) return
 
     val emphasis = captionWordEmphasis(line, positionMs, style.animation)
@@ -75,6 +73,10 @@ fun CaptionPreviewOverlay(
         val density = LocalDensity.current
         val previewWidthPx = with(density) { maxWidth.toPx().coerceAtLeast(1f) }
         val previewHeightPx = with(density) { maxHeight.toPx().coerceAtLeast(1f) }
+        // Match CaptionCanvasOverlay's pixel font scale (1080x1920 reference),
+        // then convert pixels back to Compose sp for this device density.
+        val exportScale = kotlin.math.min(previewWidthPx / 1080f, previewHeightPx / 1920f).coerceAtLeast(0.35f)
+        val previewFontSizeSp = (style.fontSizeSp.coerceIn(12f, 48f) * 3f * exportScale / density.density).coerceAtLeast(1f)
         val baseY = when (style.position) {
             CaptionPosition.TOP_CENTER -> -0.32f
             CaptionPosition.CENTER -> 0f
@@ -128,11 +130,13 @@ fun CaptionPreviewOverlay(
                         x = previewWidthDp * style.offsetX,
                         y = previewHeightDp * (baseY + style.offsetY)
                     ),
-                fontSize = style.fontSizeSp.coerceIn(12f, 48f).sp,
+                fontSize = previewFontSizeSp.sp,
+                maxLines = if (style.animation == CaptionAnimationMode.WORD_REPLACE) 1 else Int.MAX_VALUE,
+                softWrap = style.animation != CaptionAnimationMode.WORD_REPLACE,
                 fontWeight = FontWeight.SemiBold,
                 fontFamily = captionFontFamily,
                 textAlign = TextAlign.Center,
-                lineHeight = (style.fontSizeSp.coerceIn(12f, 48f) * 1.12f).sp,
+                lineHeight = (previewFontSizeSp * 1.12f).sp,
                 style = androidx.compose.ui.text.TextStyle(
                     shadow = Shadow(Color.Black.copy(alpha = 0.95f), Offset(1.5f, 2f), 4f)
                 )
