@@ -54,7 +54,6 @@ fun CaptionPreviewOverlay(
         CaptionPosition.CENTER -> Alignment.Center
         CaptionPosition.BOTTOM_CENTER -> Alignment.BottomCenter
     }
-    val activeIndex = line.words.indexOfFirst { positionMs >= it.startMs && positionMs < it.endMs }
     val emphasis = captionWordEmphasis(line, positionMs, style.animation)
     val visibleIndices = when (style.animation) {
         CaptionAnimationMode.WORD_REPLACE -> listOf(activeIndex)
