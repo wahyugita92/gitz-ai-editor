@@ -38,6 +38,10 @@ class CaptionCanvasOverlay(
     }
 
     override fun onDraw(canvas: Canvas, presentationTimeUs: Long) {
+        // Clear the previous frame before drawing the current timed caption.
+        // Without this, a reused overlay canvas can retain old words and make
+        // every subsequent caption appear stacked in the exported MP4.
+        canvas.drawColor(android.graphics.Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR)
         if (localLines.isEmpty() || canvas.width <= 0 || canvas.height <= 0) return
         val timeMs = presentationTimeUs / 1000L
         // Transformer versions may deliver either item-local timestamps or sequence-global
