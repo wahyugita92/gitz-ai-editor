@@ -463,13 +463,10 @@ private fun GitzHome() {
                 Text("GITZ AI EDITOR", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.7.sp)
                 Text(if (activeProjectId != null) "Project aktif" else "AI video workspace", fontSize = 10.sp, color = Muted)
             }
-            LongPressIconAction(Icons.Outlined.Undo, "Undo", "Undo", { undoEdit() }, enabled = undoHistory.isNotEmpty(), touchSize = 34.dp, iconSize = 16.dp)
-            Spacer(Modifier.width(2.dp))
-            LongPressIconAction(Icons.Outlined.Redo, "Redo", "Redo", { redoEdit() }, enabled = redoHistory.isNotEmpty(), touchSize = 34.dp, iconSize = 16.dp)
-            Spacer(Modifier.width(2.dp))
-            LongPressIconAction(Icons.Outlined.FolderOpen, "Proyek", "Proyek", { projectDialogOpen = true }, touchSize = 34.dp, iconSize = 17.dp)
-            Spacer(Modifier.width(2.dp))
-            LongPressIconAction(Icons.Outlined.Settings, "Pengaturan API", "Pengaturan API", { settingsDialogOpen = true }, touchSize = 34.dp, iconSize = 17.dp)
+            TextAction("Undo", enabled = undoHistory.isNotEmpty(), onClick = { undoEdit() })
+            TextAction("Redo", enabled = redoHistory.isNotEmpty(), onClick = { redoEdit() })
+            TextAction("Proyek", onClick = { projectDialogOpen = true })
+            TextAction("Setelan", onClick = { settingsDialogOpen = true })
         }
 
         Box(modifier = Modifier.weight(1f, fill = true).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -502,7 +499,11 @@ private fun GitzHome() {
                 modifier = Modifier.clickable { videoPicker.launch(arrayOf("video/*")) })
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             CompactTool("Auto Cut", "Potong jeda", enabled = videoUri != null && !previewBusy && !isExporting,
                 onClick = { videoUri?.let { prepareEditPreview(it) } },
                 onLongClick = { toolDialog = "cut" }, modifier = Modifier.weight(1f))
@@ -511,10 +512,7 @@ private fun GitzHome() {
                 onLongClick = { toolDialog = "caption" }, modifier = Modifier.weight(1f))
             CompactTool("Audio", "Voice clean", enabled = videoUri != null,
                 onClick = { toolDialog = "audio" }, onLongClick = { toolDialog = "audio" }, modifier = Modifier.weight(1f))
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            CompactTool("Caption style", captionStyle.font.displayName, enabled = true,
+            CompactTool("Style", captionStyle.font.displayName, enabled = true,
                 onClick = { toolDialog = "caption" }, onLongClick = { toolDialog = "caption" }, modifier = Modifier.weight(1f))
             CompactTool("Format", format, enabled = videoUri != null,
                 onClick = { toolDialog = "format" }, onLongClick = { toolDialog = "format" }, modifier = Modifier.weight(1f))
@@ -1297,6 +1295,32 @@ private fun LongPressIconAction(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
+private fun TextAction(
+    label: String,
+    enabled: Boolean = true,
+    accent: Boolean = false,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Text(
+        text = label,
+        modifier = modifier
+            .clip(RoundedCornerShape(5.dp))
+            .combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onClick)
+            .padding(horizontal = 3.dp, vertical = 4.dp),
+        color = when {
+            !enabled -> Muted.copy(alpha = 0.4f)
+            accent -> Color(0xFF67E8F9)
+            else -> Color.White
+        },
+        fontSize = 10.sp,
+        fontWeight = if (accent) FontWeight.Bold else FontWeight.Medium,
+        maxLines = 1
+    )
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
 private fun CompactTool(
     title: String,
     subtitle: String,
@@ -1305,26 +1329,17 @@ private fun CompactTool(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val icon = when (title.lowercase()) {
-        "auto cut", "potong manual" -> Icons.Outlined.ContentCut
-        "caption", "proses..." -> Icons.Outlined.Subtitles
-        "caption style" -> Icons.Outlined.Tune
-        "audio" -> Icons.Outlined.GraphicEq
-        "zoom", "keyframe" -> Icons.Outlined.ZoomIn
-        "format" -> Icons.Outlined.AspectRatio
-        "transisi" -> Icons.Outlined.AutoAwesome
-        "reset edit" -> Icons.Outlined.RestartAlt
-        else -> Icons.Outlined.Tune
-    }
-    LongPressIconAction(
-        icon = icon,
-        label = "$title · $subtitle",
-        contentDescription = "$title: $subtitle",
-        enabled = enabled,
-        onClick = onClick,
-        modifier = modifier.height(38.dp),
-        iconSize = 18.dp,
-        touchSize = 36.dp
+    Text(
+        text = title,
+        modifier = modifier
+            .clip(RoundedCornerShape(5.dp))
+            .combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick)
+            .padding(horizontal = 1.dp, vertical = 5.dp),
+        color = if (enabled) Color.White else Muted.copy(alpha = 0.4f),
+        fontSize = 9.sp,
+        fontWeight = FontWeight.Medium,
+        maxLines = 1,
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center
     )
 }
 
@@ -1528,7 +1543,7 @@ private fun VideoPreview(
           // controls, and timeline. Previously only 8dp was reserved, so the
           // preview frame consumed the entire weighted parent and clipped the
           // playback controls on compact phones (including Android 8 devices).
-          val controlRoom = 190.dp
+          val controlRoom = 142.dp
           val availablePreviewHeight = (maxHeight - controlRoom).coerceAtLeast(120.dp)
           val frameHeight = minOf(520.dp, maxWidth / previewRatio, availablePreviewHeight)
           val frameWidth = frameHeight * previewRatio
@@ -1582,31 +1597,26 @@ private fun VideoPreview(
           }
       }
       Column(
-          modifier = Modifier.width(44.dp),
+          modifier = Modifier.width(48.dp),
           horizontalAlignment = Alignment.CenterHorizontally,
           verticalArrangement = Arrangement.Center
       ) {
-          LongPressIconAction(
-              icon = if (isExporting) Icons.Outlined.AutoAwesome else Icons.Outlined.AutoAwesome,
-              label = if (isExporting) "Sedang merender video" else "Render MP4",
-              contentDescription = if (isExporting) "Sedang merender" else "Render MP4",
+          TextAction(
+              label = if (isExporting) "Proses" else "Render",
               enabled = renderEnabled,
-              onClick = onRenderClick,
               accent = true,
-              iconSize = 22.dp,
-              touchSize = 42.dp
+              onClick = onRenderClick
           )
       }
       }
       Row(
-          modifier = Modifier.fillMaxWidth().padding(top = 5.dp),
+          modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
           horizontalArrangement = Arrangement.Center,
           verticalAlignment = Alignment.CenterVertically
       ) {
-          LongPressIconAction(
-              icon = if (isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+          TextAction(
               label = if (isPlaying) "Pause" else "Play",
-              contentDescription = if (isPlaying) "Pause video" else "Play video",
+              accent = true,
               onClick = {
                   if (player.isPlaying || player.playWhenReady) {
                       player.pause()
@@ -1620,27 +1630,12 @@ private fun VideoPreview(
                       player.playWhenReady = true
                       player.play()
                   }
-              },
-              accent = true,
-              iconSize = 22.dp,
-              touchSize = 42.dp
+              }
           )
-          Spacer(Modifier.width(10.dp))
-          LongPressIconAction(
-              icon = Icons.Outlined.AspectRatio,
-              label = "Fit: tampilkan seluruh video",
-              contentDescription = "Fit video",
-              onClick = { fillPreviewToScreen = false },
-              selected = !fillPreviewToScreen
-          )
-          Spacer(Modifier.width(6.dp))
-          LongPressIconAction(
-              icon = Icons.Outlined.ZoomIn,
-              label = "Fill: penuhi area preview",
-              contentDescription = "Fill video",
-              onClick = { fillPreviewToScreen = true },
-              selected = fillPreviewToScreen
-          )
+          Spacer(Modifier.width(12.dp))
+          TextAction("Fit", onClick = { fillPreviewToScreen = false })
+          Spacer(Modifier.width(8.dp))
+          TextAction("Fill", onClick = { fillPreviewToScreen = true })
       }
       Row(
           modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
