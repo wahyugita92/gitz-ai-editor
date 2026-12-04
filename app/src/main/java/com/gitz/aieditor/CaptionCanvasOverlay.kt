@@ -74,7 +74,7 @@ class CaptionCanvasOverlay(
         pieces.forEach { piece ->
             val wordWidth = textPaint.measureText(piece.first)
             val nextWidth = if (currentLine.isEmpty()) wordWidth else currentWidth + gap + wordWidth
-            if (currentLine.isNotEmpty() && nextWidth > maxWidth && visualLines.size < 1) {
+            if (currentLine.isNotEmpty() && nextWidth > maxWidth) {
                 visualLines += currentLine
                 currentLine = mutableListOf()
                 currentWidth = 0f
@@ -84,9 +84,8 @@ class CaptionCanvasOverlay(
         }
         if (currentLine.isNotEmpty()) visualLines += currentLine
 
-        // Keep captions readable on narrow portrait videos: wrap into at most two
-        // centered rows instead of shrinking a whole sentence into tiny text.
-        val safeLines = visualLines.take(2)
+        // Render every wrapped row; never discard overflow words from a spoken caption.
+        val safeLines = visualLines
         if (safeLines.isEmpty()) return
         val lineWidths = safeLines.map { row ->
             row.sumOf { textPaint.measureText(it.first).toDouble() }.toFloat() +
