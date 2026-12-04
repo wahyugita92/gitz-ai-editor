@@ -624,7 +624,7 @@ private fun GitzHome() {
             }
 
     Column(
-        modifier = Modifier.fillMaxSize().background(Background).padding(horizontal = 12.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxSize().background(Background).padding(horizontal = 5.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -687,7 +687,8 @@ private fun GitzHome() {
                     editingStyle = "Standard", zoomKeyframes = zoomKeyframes,
                     onCaptionPositionChange = { x, y -> captionStyle = captionStyle.copy(offsetX = x, offsetY = y) },
                     onCaptionFontSizeChange = { size -> captionStyle = captionStyle.copy(fontSizeSp = size.coerceIn(12f, 48f)) },
-                    onRenderClick = renderAction, renderEnabled = !isExporting, isExporting = isExporting)
+                    onRenderClick = renderAction, onResetClick = { resetEditDialogOpen = true },
+                    renderEnabled = !isExporting, isExporting = isExporting)
             }
         }
 
@@ -760,14 +761,6 @@ private fun GitzHome() {
             }
         }
 
-
-        if (videoUri != null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                CompactTool("Reset edit", "Kembalikan pengaturan edit", enabled = !isExporting && !captionBusy,
-                    onClick = { resetEditDialogOpen = true },
-                    onLongClick = { resetEditDialogOpen = true }, modifier = Modifier.weight(1f))
-            }
-        }
 
         if (previewBusy || captionBusy || previewStatus != null || captionStatus != null) {
             Text(
@@ -1723,6 +1716,7 @@ private fun VideoPreview(
     onCaptionPositionChange: (Float, Float) -> Unit,
     onCaptionFontSizeChange: (Float) -> Unit,
     onRenderClick: () -> Unit,
+    onResetClick: () -> Unit,
     renderEnabled: Boolean,
     isExporting: Boolean
 ) {
@@ -1849,7 +1843,7 @@ private fun VideoPreview(
       Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
       androidx.compose.foundation.layout.BoxWithConstraints(
           modifier = Modifier.weight(1f),
-          contentAlignment = Alignment.Center
+          contentAlignment = Alignment.CenterStart
       ) {
           val previewRatio = when (outputFormat) {
               "9:16" -> 9f / 16f
@@ -1914,15 +1908,20 @@ private fun VideoPreview(
           }
       }
       Column(
-          modifier = Modifier.width(48.dp),
+          modifier = Modifier.width(40.dp),
           horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.Center
+          verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)
       ) {
           TextAction(
               label = if (isExporting) "Proses" else "Render",
               enabled = renderEnabled,
               accent = true,
               onClick = onRenderClick
+          )
+          TextAction(
+              label = "Reset",
+              enabled = !isExporting,
+              onClick = onResetClick
           )
       }
       }
