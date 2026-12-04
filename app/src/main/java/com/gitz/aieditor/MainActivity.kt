@@ -1837,7 +1837,14 @@ private fun VideoPreview(
                   .clip(RoundedCornerShape(4.dp)).background(Panel)
           ) {
               val total = durationMs.coerceAtLeast(1L).toFloat()
-              val ranges = previewClips ?: listOf(0L to durationMs.coerceAtLeast(1L))
+              val ranges = if (!previewClips.isNullOrEmpty()) previewClips else {
+                  var offset = 0L
+                  playlistDurations.map { length ->
+                      val range = offset to (offset + length)
+                      offset += length
+                      range
+                  }
+              }
               ranges.forEach { range ->
                   val left = maxWidth * (range.first.toFloat() / total).coerceIn(0f, 1f)
                   val width = (maxWidth * ((range.second - range.first).toFloat() / total).coerceIn(0f, 1f))
@@ -1876,7 +1883,7 @@ private fun VideoPreview(
                           .clip(RoundedCornerShape(2.dp))
                           .background(Accent)
                           .clickable {
-                              if (activeClipIndex == 0) seekGlobalTimeline(word.startMs)
+                              seekGlobalTimeline(word.startMs)
                           }
                   )
               }
