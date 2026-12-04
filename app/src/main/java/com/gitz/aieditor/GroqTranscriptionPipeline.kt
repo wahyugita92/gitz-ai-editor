@@ -42,6 +42,41 @@ object GroqTranscriptionPipeline {
         return allWords.sortedBy { it.startMs }
     }
 
+    fun transcribeTimeline(
+        context: Context,
+        footage: List<FootageClip>,
+        apiKey: String,
+        onClipStarted: ((clipNumber: Int, clipCount: Int) -> Unit)? = null,
+        onChunkStarted: ((clipNumber: Int, chunkNumber: Int) -> Unit)? = null,
+        onChunkCompleted: ((clipNumber: Int, chunkNumber: Int, wordsFound: Int) -> Unit)? = null
+    ): List<CaptionWord> {
+        require(footage.isNotEmpty()) { "Belum ada footage di timeline." }
+        val combined = ArrayList<CaptionWord>()
+        var timelineOffsetMs = 0L
+        footage.forEachIndexed { index, clip ->
+            onClipStarted?.invoke(index + 1, footage.size)
+            val sourceWords = transcribeVideo(
+                context = context,
+                videoUri = Uri.parse(clip.sourceUri),
+                apiKey = apiKey,
+                onChunkStarted = { chunk -> onChunkStarted?.invoke(index + 1, chunk) },
+                onChunkCompleted = { chunk, count -> onChunkCompleted?.invoke(index + 1, chunk, count) }
+            )
+            sourceWords.forEach { word ->
+                // Whisper timestamps are relative to the original source file.
+                // Keep only words inside this clip's selected source range, then
+                // translate them onto the concatenated timeline.
+                if (word.endMs > clip.trimStartMs && word.startMs < clip.trimEndMs) {
+                    val start = (word.startMs.coerceAtLeast(clip.trimStartMs) - clip.trimStartMs) + timelineOffsetMs
+                    val end = (word.endMs.coerceAtMost(clip.trimEndMs) - clip.trimStartMs) + timelineOffsetMs
+                    if (end > start) combined += CaptionWord(word.text, start, end)
+                }
+            }
+            timelineOffsetMs += clip.durationMs
+        }
+        return combined.sortedBy { it.startMs }
+    }
+
     private fun transcribeChunk(
         apiKey: String,
         samples: FloatArray,
