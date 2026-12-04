@@ -1303,7 +1303,7 @@ private fun CompactTool(
         else -> Icons.Outlined.Tune
     }
     Surface(
-        modifier = modifier.height(48.dp).combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick),
+        modifier = modifier.height(40.dp).combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick),
         shape = RoundedCornerShape(9.dp),
         color = Panel,
         border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF303849))
@@ -1317,12 +1317,12 @@ private fun CompactTool(
                 imageVector = icon,
                 contentDescription = "$title: $subtitle",
                 tint = if (enabled) Color.White else Muted,
-                modifier = Modifier.size(17.dp)
+                modifier = Modifier.size(15.dp)
             )
             Text(
                 text = title,
                 color = if (enabled) Color.White else Muted,
-                fontSize = 9.sp,
+                fontSize = 8.sp,
                 maxLines = 1,
                 fontWeight = FontWeight.Medium
             )
@@ -1520,9 +1520,9 @@ private fun VideoPreview(
               else -> sourceAspectRatio.coerceIn(0.35f, 3f)
           }
           // Keep room for playback and timeline controls on compact screens.
-          val controlRoom = 92.dp
+          val controlRoom = 64.dp
           val availablePreviewHeight = (maxHeight - controlRoom).coerceAtLeast(120.dp)
-          val frameHeight = minOf(300.dp, maxWidth / previewRatio, availablePreviewHeight)
+          val frameHeight = minOf(380.dp, maxWidth / previewRatio, availablePreviewHeight)
           val frameWidth = frameHeight * previewRatio
           Box(
               modifier = Modifier.width(frameWidth).height(frameHeight)
