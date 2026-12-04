@@ -1599,6 +1599,19 @@ private fun VideoPreview(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val playlistUris = remember(playlist) { playlist.map { Uri.parse(it.sourceUri) } }
+    val playlistItems = remember(playlist) {
+        playlist.map { clip ->
+            MediaItem.Builder()
+                .setUri(Uri.parse(clip.sourceUri))
+                .setClippingConfiguration(
+                    MediaItem.ClippingConfiguration.Builder()
+                        .setStartPositionMs(clip.trimStartMs)
+                        .setEndPositionMs(clip.trimEndMs)
+                        .build()
+                )
+                .build()
+        }
+    }
     val playlistDurations = remember(playlist) { playlist.map { it.durationMs.coerceAtLeast(1L) } }
     val totalPlaylistDuration = playlistDurations.sum().coerceAtLeast(1L)
     val player = remember(playlistUris) { ExoPlayer.Builder(context).build() }
@@ -1642,7 +1655,7 @@ private fun VideoPreview(
         // footage automatically, preserving the order selected in the footage list.
         player.stop()
         player.clearMediaItems()
-        player.setMediaItems(playlistUris.map { MediaItem.fromUri(it) })
+        player.setMediaItems(playlistItems)
         activeClipIndex = 0
         positionMs = previewClips?.firstOrNull()?.first ?: 0L
         player.prepare()
@@ -1656,7 +1669,7 @@ private fun VideoPreview(
     // currentPosition relative to each clipped media item, so add that clip's source
     // start time before resolving the active caption line.
     val captionLines = remember(words, captionStyle.wordsPerLine) { buildCaptionLines(words, captionStyle.wordsPerLine) }
-    val activeLineIndex = if (activeClipIndex == 0) activeCaptionLineIndex(captionLines, player.currentPosition.coerceAtLeast(0L)) else -1
+    val activeLineIndex = activeCaptionLineIndex(captionLines, positionMs)
 
     DisposableEffect(player, previewClips, zoomKeyframes, autoZoomEnabled) {
         val handler = Handler(Looper.getMainLooper())
