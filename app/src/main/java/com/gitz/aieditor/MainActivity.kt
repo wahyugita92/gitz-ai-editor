@@ -1471,8 +1471,11 @@ private fun VideoPreview(
                                 player.seekTo(currentPosition)
                             }
                             currentPosition >= previewClips.last().second -> {
-                                index = previewClips.lastIndex
-                                currentPosition = previewClips.last().second
+                                // Auto Cut preview uses the original source as one item.
+                                // When the final retained range ends, park at the first
+                                // retained frame so Play can always start again reliably.
+                                index = 0
+                                currentPosition = previewClips.first().first
                                 player.pause()
                                 player.seekTo(currentPosition)
                             }
@@ -1580,10 +1583,18 @@ private fun VideoPreview(
       ) {
           Surface(
               modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable {
-                  if (player.isPlaying) {
+                  if (player.isPlaying || player.playWhenReady) {
                       player.pause()
                   } else {
-                      if (durationMs > 0L && player.currentPosition >= durationMs) player.seekTo(0L)
+                      val retainedClips = previewClips
+                      val atEndOfAutoCut = !retainedClips.isNullOrEmpty() &&
+                          player.currentPosition >= retainedClips.last().second
+                      if (atEndOfAutoCut || player.playbackState == Player.STATE_ENDED) {
+                          player.seekTo(retainedClips?.firstOrNull()?.first ?: 0L)
+                      }
+                      // Explicitly set playWhenReady as well as play(); this is more
+                      // reliable after a seek/stop cycle on older Android Media3 devices.
+                      player.playWhenReady = true
                       player.play()
                   }
               },
