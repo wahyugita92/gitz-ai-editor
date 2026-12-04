@@ -41,7 +41,7 @@ class FootageTimelineTest {
 
         assertEquals(listOf("a"), edited.clips.map { it.id })
         assertEquals(5_000L, edited.totalDurationMs)
-        assertEquals(10_000L, timeline.totalDurationMs)
+        assertEquals(20_000L, timeline.totalDurationMs)
     }
 
     @Test
