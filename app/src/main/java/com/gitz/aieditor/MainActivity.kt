@@ -194,6 +194,7 @@ private fun GitzHome() {
     var trimDialogClipId by remember { mutableStateOf<String?>(null) }
     var trimStartDraftMs by remember { mutableStateOf(0L) }
     var trimEndDraftMs by remember { mutableStateOf(1L) }
+    var selectedFootageClipId by remember { mutableStateOf(footageTimeline.clips.firstOrNull()?.id) }
     var format by remember { mutableStateOf("9:16") }
     var exportMessage by remember { mutableStateOf<String?>(null) }
     var isExporting by remember { mutableStateOf(false) }
@@ -436,7 +437,8 @@ private fun GitzHome() {
                     videoUri = first
                     savedPreferences.edit().putString("last_video_uri", first.toString()).apply()
                 }
-                captionStatus = "Footage ditambahkan. Preview dan render gabungan multi-klip masih tahap integrasi."
+                selectedFootageClipId = additions.last().id
+                captionStatus = "Footage ditambahkan ke Timeline."
             }
         }
     }
@@ -498,11 +500,9 @@ private fun GitzHome() {
             videoUri = uri
             savedPreferences.edit().putString("last_video_uri", uri.toString()).apply()
             val duration = runCatching { readVideoDuration(context, uri) }.getOrDefault(1L)
-            persistFootageTimeline(
-                FootageTimeline().add(
-                    FootageClip("clip_" + System.nanoTime().toString(), uri.toString(), duration, label = "Footage 1")
-                )
-            )
+            val initialClip = FootageClip("clip_" + System.nanoTime().toString(), uri.toString(), duration, label = "Footage 1")
+            persistFootageTimeline(FootageTimeline().add(initialClip))
+            selectedFootageClipId = initialClip.id
             val createdProject = runCatching {
                 projectStore.create("Proyek " + (projectStore.list().size + 1), uri.toString(), format)
             }.getOrNull()
@@ -698,8 +698,7 @@ private fun GitzHome() {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("VIDEO  ·  ${footageTimeline.clips.size} klip", color = Color(0xFF86EFAC), fontSize = 10.sp,
-                    modifier = Modifier.clickable { videoPicker.launch(arrayOf("video/*")) })
+                Text("TIMELINE  ·  ${footageTimeline.clips.size} footage", color = Color(0xFF86EFAC), fontSize = 10.sp)
                 TextAction("+ Tambah", enabled = !isExporting && !captionBusy,
                     onClick = { footagePicker.launch(arrayOf("video/*")) })
             }
@@ -711,8 +710,9 @@ private fun GitzHome() {
                     footageTimeline.clips.forEachIndexed { index, clip ->
                         Row(
                             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(7.dp))
-                                .background(if (videoUri?.toString() == clip.sourceUri) Color(0xFF25233B) else Panel)
+                                 .background(if (selectedFootageClipId == clip.id) Color(0xFF25233B) else Panel)
                                 .clickable {
+                                    selectedFootageClipId = clip.id
                                     val selected = Uri.parse(clip.sourceUri)
                                     videoUri = selected
                                     savedPreferences.edit().putString("last_video_uri", selected.toString()).apply()
@@ -723,7 +723,7 @@ private fun GitzHome() {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text("${index + 1}. ${clip.label}", fontSize = 10.sp,
-                                color = if (videoUri?.toString() == clip.sourceUri) Color(0xFFC4B5FD) else Color.White,
+                                color = if (selectedFootageClipId == clip.id) Color(0xFFC4B5FD) else Color.White,
                                 modifier = Modifier.weight(1f), maxLines = 1)
                             Text("${clip.durationMs / 1000}s", fontSize = 9.sp, color = Muted)
                             TextAction("Ganti", enabled = !isExporting && !captionBusy,
