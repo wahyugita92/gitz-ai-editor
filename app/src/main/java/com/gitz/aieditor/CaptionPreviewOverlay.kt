@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -35,7 +35,8 @@ fun CaptionPreviewOverlay(
     positionMs: Long,
     style: CaptionStyleConfig,
     modifier: Modifier = Modifier,
-    onPositionChange: (Float, Float) -> Unit = { _, _ -> }
+    onPositionChange: (Float, Float) -> Unit = { _, _ -> },
+    onFontSizeChange: (Float) -> Unit = {}
 ) {
     if (line == null) return
 
@@ -54,6 +55,8 @@ fun CaptionPreviewOverlay(
     val currentOffsetX = rememberUpdatedState(style.offsetX)
     val currentOffsetY = rememberUpdatedState(style.offsetY)
     val positionChange = rememberUpdatedState(onPositionChange)
+    val fontSizeChange = rememberUpdatedState(onFontSizeChange)
+    val currentFontSize = rememberUpdatedState(style.fontSizeSp)
 
     BoxWithConstraints(
         modifier = modifier.fillMaxSize(),
@@ -67,11 +70,13 @@ fun CaptionPreviewOverlay(
 
         Box(
             modifier = Modifier.fillMaxSize().pointerInput(previewWidthPx, previewHeightPx) {
-                detectDragGestures { change, dragAmount ->
-                    change.consume()
-                    val nextX = (currentOffsetX.value + dragAmount.x / previewWidthPx).coerceIn(-0.45f, 0.45f)
-                    val nextY = (currentOffsetY.value + dragAmount.y / previewHeightPx).coerceIn(-0.45f, 0.45f)
-                    positionChange.value(nextX, nextY)
+                detectTransformGestures { _, pan, zoom, _ ->
+                    val nextX = (currentOffsetX.value + pan.x / previewWidthPx).coerceIn(-0.45f, 0.45f)
+                    val nextY = (currentOffsetY.value + pan.y / previewHeightPx).coerceIn(-0.45f, 0.45f)
+                    if (pan.x != 0f || pan.y != 0f) positionChange.value(nextX, nextY)
+                    if (zoom != 1f) {
+                        fontSizeChange.value((currentFontSize.value * zoom).coerceIn(12f, 48f))
+                    }
                 }
             },
             contentAlignment = alignment
@@ -80,8 +85,7 @@ fun CaptionPreviewOverlay(
             modifier = Modifier
                 .offset(x = previewWidthDp * style.offsetX, y = previewHeightDp * style.offsetY)
                 .padding(horizontal = 8.dp, vertical = 14.dp)
-                .background(Color.Black.copy(alpha = 0.58f), RoundedCornerShape(7.dp))
-                .padding(horizontal = 8.dp, vertical = 5.dp),
+                .padding(horizontal = 2.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -96,7 +100,7 @@ fun CaptionPreviewOverlay(
                     Text(
                         text = word.text,
                         color = wordColor,
-                        fontSize = minOf(style.fontSizeSp, (previewWidthDp.value * 0.085f).coerceIn(12f, 16f)).sp,
+                        fontSize = style.fontSizeSp.coerceIn(12f, 48f).sp,
                         fontWeight = FontWeight.SemiBold,
                         fontFamily = captionFontFamily
                     )
