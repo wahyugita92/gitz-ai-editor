@@ -210,7 +210,9 @@ private fun GitzHome() {
                 .lines().filter { it.isNotBlank() }.mapNotNull { line ->
                     val parts = line.split("\t")
                     if (parts.size < 3) null else runCatching {
-                        parts[0] to ClipTransitionConfig(parts[1], parts[2].toInt().coerceIn(0, 2000))
+                        val duration = parts[2].toInt().coerceIn(0, 2000)
+                        val startOffset = parts.getOrNull(3)?.toIntOrNull() ?: -(duration / 2)
+                        parts[0] to ClipTransitionConfig(parts[1], duration, startOffset)
                     }.getOrNull()
                 }.toMap()
         )
@@ -219,7 +221,7 @@ private fun GitzHome() {
         savedPreferences.edit().putString(
             "clip_transitions_v1",
             transitionConfigs.entries.joinToString("\n") { (clipId, config) ->
-                listOf(clipId, config.style, config.durationMs.toString()).joinToString("\t")
+                listOf(clipId, config.style, config.durationMs.toString(), config.startOffsetMs.toString()).joinToString("\t")
             }
         ).apply()
     }
@@ -2336,47 +2338,71 @@ private fun TimelineEditor(
                                     val activeWidth = (item.durationMs / 1000f * pxPerSecond).coerceAtLeast(20f)
                                     total + if (item.id == trimModeClipId) sourceWidth else activeWidth
                                 }.dp
+                                val transitionStartX = joinX + (transition.startOffsetMs / 1000f * pxPerSecond).dp
                                 Box(
                                     Modifier.align(Alignment.CenterStart)
-                                        .offset(x = joinX - transitionWidth / 2)
+                                        .offset(x = if (transition.durationMs > 0) transitionStartX else joinX - 12.dp)
                                         .width(transitionWidth)
                                         .height(30.dp)
                                         .clip(RoundedCornerShape(3.dp))
                                         .background(if (transition.durationMs > 0) Color(0xFFFFA726) else Color(0xFF303846))
                                         .border(1.dp, if (transition.durationMs > 0) Color(0xFFFFCC80) else Color(0xFF8290A5), RoundedCornerShape(3.dp))
-                                        // One recognizer handles both tap-to-select and hold-then-drag-to-resize.
-                                        .pointerInput(boundaryId, enabled, pxPerSecond, transition.durationMs > 0) {
+                                        .combinedClickable(
+                                            enabled = enabled,
+                                            onClick = { editingTransitionAfterClipId = boundaryId },
+                                            onLongClick = { }
+                                        )
+                                        .pointerInput(boundaryId, enabled, pxPerSecond, transition.durationMs, transition.startOffsetMs) {
                                             if (enabled && transition.durationMs > 0) {
-                                                var currentDurationMs = transition.durationMs
+                                                var startOffset = transition.startOffsetMs
+                                                var duration = transition.durationMs
                                                 var fractionalMs = 0f
-                                                androidx.compose.foundation.gestures.awaitEachGesture {
-                                                    val down = awaitFirstDown(requireUnconsumed = false)
-                                                    val longPress = awaitLongPressOrCancellation(down.id)
-                                                    if (longPress != null) {
-                                                        fractionalMs = 0f
-                                                        horizontalDrag(longPress.id) { change ->
-                                                            val exactDeltaMs = (change.positionChange().x / density / pxPerSecond * 1000f) + fractionalMs
-                                                            val deltaMs = exactDeltaMs.toInt()
-                                                            fractionalMs = exactDeltaMs - deltaMs
-                                                            val maxDuration = TransitionEngine.maxCenteredDurationMs(clip, nextClip).coerceAtLeast(100)
-                                                            val updatedDuration = (currentDurationMs + deltaMs).coerceIn(100, maxDuration)
-                                                            if (updatedDuration != currentDurationMs) {
-                                                                currentDurationMs = updatedDuration
-                                                                onTransitionChange(boundaryId, transition.copy(durationMs = updatedDuration))
-                                                            }
-                                                            change.consume()
+                                                var dragMode = 0 // move body, trim left edge, trim right edge
+                                                detectDragGestures(
+                                                    onDragStart = { down ->
+                                                        val edgePx = 16.dp.toPx()
+                                                        dragMode = when {
+                                                            down.x <= edgePx -> 1
+                                                            down.x >= size.width - edgePx -> 2
+                                                            else -> 0
                                                         }
-                                                    } else {
-                                                        val up = waitForUpOrCancellation()
-                                                        if (up != null) editingTransitionAfterClipId = boundaryId
+                                                        fractionalMs = 0f
+                                                    },
+                                                    onDrag = { change, dragAmount ->
+                                                        val exactDelta = (dragAmount.x / density / pxPerSecond * 1000f) + fractionalMs
+                                                        val deltaMs = exactDelta.toInt()
+                                                        fractionalMs = exactDelta - deltaMs
+                                                        if (deltaMs != 0) {
+                                                            val minDuration = 100
+                                                            val maxDuration = TransitionEngine.MAX_TRANSITION_DURATION_MS
+                                                            val leftLimit = -clip.durationMs.toInt().coerceAtLeast(0)
+                                                            val rightLimit = nextClip.durationMs.toInt().coerceAtLeast(0)
+                                                            val nextStart: Int
+                                                            val nextDuration: Int
+                                                            when (dragMode) {
+                                                                1 -> {
+                                                                    val fixedEnd = startOffset + duration
+                                                                    nextStart = (startOffset + deltaMs).coerceIn(leftLimit, fixedEnd - minDuration)
+                                                                    nextDuration = (fixedEnd - nextStart).coerceAtMost(maxDuration)
+                                                                }
+                                                                2 -> {
+                                                                    nextStart = startOffset
+                                                                    nextDuration = (duration + deltaMs).coerceIn(minDuration, minOf(maxDuration, rightLimit - startOffset))
+                                                                }
+                                                                else -> {
+                                                                    nextDuration = duration
+                                                                    nextStart = (startOffset + deltaMs).coerceIn(leftLimit, rightLimit - duration)
+                                                                }
+                                                            }
+                                                            if (nextDuration >= minDuration && (nextStart != startOffset || nextDuration != duration)) {
+                                                                startOffset = nextStart
+                                                                duration = nextDuration
+                                                                onTransitionChange(boundaryId, transition.copy(durationMs = duration, startOffsetMs = startOffset))
+                                                            }
+                                                        }
+                                                        change.consume()
                                                     }
-                                                }
-                                            } else if (enabled) {
-                                                androidx.compose.foundation.gestures.awaitEachGesture {
-                                                    awaitFirstDown(requireUnconsumed = false)
-                                                    val up = waitForUpOrCancellation()
-                                                    if (up != null) editingTransitionAfterClipId = boundaryId
-                                                }
+                                                )
                                             }
                                         },
                                     contentAlignment = Alignment.Center
@@ -2395,10 +2421,11 @@ private fun TimelineEditor(
                                                 x += step
                                             }
                                         }
+                                        Box(Modifier.align(Alignment.CenterStart).width(7.dp).fillMaxHeight().background(Color(0xFFFFE0B2)))
+                                        Box(Modifier.align(Alignment.CenterEnd).width(7.dp).fillMaxHeight().background(Color(0xFFFFE0B2)))
                                     } else {
                                         Text("+", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                                     }
-
                                 }
                             }
                         }
