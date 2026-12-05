@@ -2336,8 +2336,8 @@ private fun TimelineEditor(
                                         .width(transitionWidth)
                                         .height(30.dp)
                                         .clip(RoundedCornerShape(3.dp))
-                                        .background(if (transition.durationMs > 0) Color(0xFFB8BEC8) else Color(0xFF303846))
-                                        .border(1.dp, if (transition.durationMs > 0) Color(0xFFE5E7EB) else Color(0xFF8290A5), RoundedCornerShape(3.dp))
+                                        .background(if (transition.durationMs > 0) Color(0xFFFFA726) else Color(0xFF303846))
+                                        .border(1.dp, if (transition.durationMs > 0) Color(0xFFFFCC80) else Color(0xFF8290A5), RoundedCornerShape(3.dp))
                                         .clickable(enabled = enabled) { editingTransitionAfterClipId = boundaryId }
                                         .pointerInput(boundaryId, enabled, pxPerSecond) {
                                             if (enabled && transition.durationMs > 0) {
@@ -2372,7 +2372,7 @@ private fun TimelineEditor(
                                             var x = -size.height
                                             while (x < size.width) {
                                                 drawLine(
-                                                    color = Color(0xFF596273),
+                                                    color = Color(0xFF8A3B00),
                                                     start = androidx.compose.ui.geometry.Offset(x, 0f),
                                                     end = androidx.compose.ui.geometry.Offset(x + size.height, size.height),
                                                     strokeWidth = 2.dp.toPx()
