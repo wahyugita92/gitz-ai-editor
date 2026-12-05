@@ -2319,12 +2319,31 @@ private fun TimelineEditor(
                                         .clip(RoundedCornerShape(5.dp))
                                         .background(if (transition.durationMs > 0) Color(0xFF263B50) else Color(0xFF171D29))
                                         .border(1.dp, if (transition.durationMs > 0) Color(0xFF38BDF8) else Color(0xFF465267), RoundedCornerShape(5.dp))
-                                        .clickable(enabled = enabled) { editingTransitionAfterClipId = boundaryId },
+                                        .clickable(enabled = enabled) { editingTransitionAfterClipId = boundaryId }
+                                        .pointerInput(boundaryId, enabled) {
+                                            if (enabled && transition.durationMs > 0) {
+                                                var currentDurationMs = transition.durationMs
+                                                var fractionalMs = 0f
+                                                detectDragGestures { change, dragAmount ->
+                                                    change.consume()
+                                                    // 28dp horizontal drag changes the transition by one second.
+                                                    val exactDeltaMs = (dragAmount.x / density / 28f * 1000f) + fractionalMs
+                                                    val deltaMs = exactDeltaMs.toInt()
+                                                    fractionalMs = exactDeltaMs - deltaMs
+                                                    val updatedDuration = (currentDurationMs + deltaMs).coerceIn(100, 2000)
+                                                    if (updatedDuration != currentDurationMs) {
+                                                        currentDurationMs = updatedDuration
+                                                        onTransitionChange(boundaryId, transition.copy(durationMs = updatedDuration))
+                                                    }
+                                                }
+                                            }
+                                        },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                                         Text(if (transition.durationMs > 0) "✦" else "+", color = if (transition.durationMs > 0) Color(0xFF7DD3FC) else Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                                         Text(if (transition.durationMs > 0) "${transition.durationMs}ms" else "FX", color = Color(0xFFCBD5E1), fontSize = 6.sp, maxLines = 1)
+                                        if (transition.durationMs > 0) Text("↔ drag", color = Color(0xFF93C5FD), fontSize = 5.sp, maxLines = 1)
                                     }
                                 }
                             }
