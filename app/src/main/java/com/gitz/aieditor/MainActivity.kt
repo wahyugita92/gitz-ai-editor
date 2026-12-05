@@ -2341,10 +2341,10 @@ private fun TimelineEditor(
                                     val activeWidth = (item.durationMs / 1000f * pxPerSecond).coerceAtLeast(20f)
                                     total + if (item.id == trimModeClipId) sourceWidth else activeWidth
                                 }.dp
-                                val transitionStartX = joinX + (transition.startOffsetMs / 1000f * pxPerSecond).dp
+                                val transitionCenterX = joinX + ((transition.startOffsetMs + transition.durationMs / 2f) / 1000f * pxPerSecond).dp
                                 Box(
                                     Modifier.align(Alignment.CenterStart)
-                                        .offset(x = if (transition.durationMs > 0) transitionStartX else joinX - 12.dp)
+                                        .offset(x = if (transition.durationMs > 0) transitionCenterX - transitionWidth / 2 else joinX - 12.dp)
                                         .width(transitionWidth)
                                         .height(30.dp)
                                         .clip(RoundedCornerShape(3.dp))
