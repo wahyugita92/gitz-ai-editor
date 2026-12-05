@@ -2338,32 +2338,7 @@ private fun TimelineEditor(
                                         .clip(RoundedCornerShape(3.dp))
                                         .background(if (transition.durationMs > 0) Color(0xFFFFA726) else Color(0xFF303846))
                                         .border(1.dp, if (transition.durationMs > 0) Color(0xFFFFCC80) else Color(0xFF8290A5), RoundedCornerShape(3.dp))
-                                        .clickable(enabled = enabled) { editingTransitionAfterClipId = boundaryId }
-                                        .pointerInput(boundaryId, enabled, pxPerSecond) {
-                                            if (enabled && transition.durationMs > 0) {
-                                                // Keep the drag session alive while duration changes trigger recomposition.
-                                                var currentDurationMs = transition.durationMs
-                                                var fractionalMs = 0f
-                                                detectDragGestures(
-                                                    onDragStart = {
-                                                        currentDurationMs = transition.durationMs
-                                                        fractionalMs = 0f
-                                                    }
-                                                ) { change, dragAmount ->
-                                                    change.consume()
-                                                    // Match timeline scale: dragging one second's width changes duration by one second.
-                                                    val exactDeltaMs = (dragAmount.x / density / pxPerSecond * 1000f) + fractionalMs
-                                                    val deltaMs = exactDeltaMs.toInt()
-                                                    fractionalMs = exactDeltaMs - deltaMs
-                                                    val maxDuration = TransitionEngine.maxCenteredDurationMs(clip, nextClip).coerceAtLeast(100)
-                                                    val updatedDuration = (currentDurationMs + deltaMs).coerceIn(100, maxDuration)
-                                                    if (updatedDuration != currentDurationMs) {
-                                                        currentDurationMs = updatedDuration
-                                                        onTransitionChange(boundaryId, transition.copy(durationMs = updatedDuration))
-                                                    }
-                                                }
-                                            }
-                                        },
+                                        .clickable(enabled = enabled) { editingTransitionAfterClipId = boundaryId },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     if (transition.durationMs > 0) {
@@ -2382,6 +2357,38 @@ private fun TimelineEditor(
                                         }
                                     } else {
                                         Text("+", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                    if (enabled && transition.durationMs > 0) {
+                                        // Resize grips: drag the left grip outward to the left or the right grip outward to the right.
+                                        listOf(-1f, 1f).forEach { edgeDirection ->
+                                            Box(
+                                                Modifier.align(if (edgeDirection < 0f) Alignment.CenterStart else Alignment.CenterEnd)
+                                                    .width(9.dp)
+                                                    .fillMaxHeight()
+                                                    .background(Color(0xFFFFE0B2).copy(alpha = 0.95f))
+                                                    .pointerInput(boundaryId, edgeDirection, pxPerSecond, transition.durationMs) {
+                                                        var currentDurationMs = transition.durationMs
+                                                        var fractionalMs = 0f
+                                                        detectDragGestures(
+                                                            onDragStart = {
+                                                                currentDurationMs = transition.durationMs
+                                                                fractionalMs = 0f
+                                                            }
+                                                        ) { change, dragAmount ->
+                                                            change.consume()
+                                                            val exactDeltaMs = (dragAmount.x / density / pxPerSecond * 1000f * edgeDirection) + fractionalMs
+                                                            val deltaMs = exactDeltaMs.toInt()
+                                                            fractionalMs = exactDeltaMs - deltaMs
+                                                            val maxDuration = TransitionEngine.maxCenteredDurationMs(clip, nextClip).coerceAtLeast(100)
+                                                            val updatedDuration = (currentDurationMs + deltaMs).coerceIn(100, maxDuration)
+                                                            if (updatedDuration != currentDurationMs) {
+                                                                currentDurationMs = updatedDuration
+                                                                onTransitionChange(boundaryId, transition.copy(durationMs = updatedDuration))
+                                                            }
+                                                        }
+                                                    }
+                                            )
+                                        }
                                     }
                                 }
                             }
