@@ -15,7 +15,9 @@ import androidx.media3.effect.CanvasOverlay
 class ClipFadeOverlay(
     private val clipDurationUs: Long,
     private val fadeDurationUs: Long,
-    fadeColor: Int = Color.BLACK
+    fadeColor: Int = Color.BLACK,
+    private val fadeInEnabled: Boolean = true,
+    private val fadeOutEnabled: Boolean = true
 ) : CanvasOverlay(true) {
     private val paint = Paint().apply {
         color = fadeColor
@@ -27,11 +29,11 @@ class ClipFadeOverlay(
         val duration = fadeDurationUs.coerceAtLeast(1L)
             .coerceAtMost((clipDurationUs / 2L).coerceAtLeast(1L))
         val time = presentationTimeUs.coerceAtLeast(0L)
-        val fadeInAlpha = if (time < duration) {
+        val fadeInAlpha = if (fadeInEnabled && time < duration) {
             (255f * (1f - time.toFloat() / duration.toFloat())).toInt()
         } else 0
         val remainingUs = (clipDurationUs - time).coerceAtLeast(0L)
-        val fadeOutAlpha = if (remainingUs < duration) {
+        val fadeOutAlpha = if (fadeOutEnabled && remainingUs < duration) {
             (255f * (1f - remainingUs.toFloat() / duration.toFloat())).toInt()
         } else 0
         paint.alpha = maxOf(fadeInAlpha, fadeOutAlpha).coerceIn(0, 255)
