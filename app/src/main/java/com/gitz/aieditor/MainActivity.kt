@@ -2214,20 +2214,27 @@ private fun TimelineEditor(
     if (deletingClip != null) {
         AlertDialog(
             onDismissRequest = { pendingDeleteClip = null },
-            title = { Text("Hapus footage?") },
-            text = { Text("Yakin ingin menghapus " + deletingClip.label + " dari timeline? File asli di perangkat tidak akan dihapus.", color = Muted) },
+            title = { Text("Hapus footage?", color = Color(0xFF111827)) },
+            text = {
+                Text(
+                    "Yakin ingin menghapus " + deletingClip.label + " dari timeline? File asli di perangkat tidak akan dihapus.",
+                    color = Color(0xFF4B5563)
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
                     onDelete(deletingClip)
                     pendingDeleteClip = null
-                }) { Text("Delete", color = Color(0xFFF87171)) }
+                }) { Text("Delete", color = Color(0xFFDC2626)) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDeleteClip = null }) { Text("Cancel") }
+                TextButton(onClick = { pendingDeleteClip = null }) {
+                    Text("Cancel", color = Color(0xFF6B7280))
+                }
             },
-            containerColor = Panel,
-            titleContentColor = Color.White,
-            textContentColor = Muted
+            containerColor = Color.White,
+            titleContentColor = Color(0xFF111827),
+            textContentColor = Color(0xFF4B5563)
         )
     }
 
