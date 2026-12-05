@@ -1,11 +1,9 @@
 package com.gitz.aieditor
 
 /**
- * Shared timing math for transitions placed directly on a cut.
- *
- * The outgoing transition uses the visible tail of the left clip and the
- * incoming transition uses the visible head of the right clip. The original
- * source files and trim values remain non-destructive.
+ * Timing for a transition interval relative to the edit point.
+ * The outgoing side consumes the visible tail of the left clip; the incoming
+ * side consumes the visible head of the right clip. Clips remain butted together.
  */
 data class CenteredTransitionPlan(
     val durationMs: Int,
@@ -19,6 +17,7 @@ data class CenteredTransitionPlan(
 
 object TransitionEngine {
     const val MAX_TRANSITION_DURATION_MS = 2_000
+    const val MIN_TRANSITION_DURATION_MS = 100
 
     fun maxCenteredDurationMs(left: FootageClip, right: FootageClip): Int {
         val available = minOf(
@@ -29,25 +28,46 @@ object TransitionEngine {
         return available.coerceAtLeast(0L).toInt()
     }
 
+    /** Default Premiere alignment: Center at Cut. */
     fun createCenteredPlan(
         left: FootageClip,
         right: FootageClip,
         editPointMs: Long,
         requestedDurationMs: Int
+    ): CenteredTransitionPlan = createPlan(
+        left, right, editPointMs, requestedDurationMs, -(requestedDurationMs / 2)
+    )
+
+    /**
+     * Create a plan for a transition whose start can be shifted relative to the cut.
+     * startOffsetMs = -duration/2 centers it; 0 aligns its start to the cut;
+     * -duration aligns its end to the cut.
+     */
+    fun createPlan(
+        left: FootageClip,
+        right: FootageClip,
+        editPointMs: Long,
+        requestedDurationMs: Int,
+        startOffsetMs: Int
     ): CenteredTransitionPlan {
         require(requestedDurationMs > 0) { "Transition duration must be positive." }
-        val duration = requestedDurationMs.coerceAtMost(maxCenteredDurationMs(left, right))
-        require(duration > 0) { "Both clips must contain visible frames for a transition." }
-        val before = duration / 2L
-        val after = duration - before
+        val maxDuration = maxCenteredDurationMs(left, right)
+        require(maxDuration > 0) { "Both clips must contain visible frames for a transition." }
+        val duration = requestedDurationMs.coerceAtMost(maxDuration)
+        val leftLimit = -left.durationMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        val rightLimit = right.durationMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        val start = startOffsetMs.coerceIn(leftLimit, rightLimit - duration)
+        val end = start + duration
+        val outgoingMs = (minOf(end, 0) - start).coerceAtLeast(0)
+        val incomingMs = (end - maxOf(start, 0)).coerceAtLeast(0)
         return CenteredTransitionPlan(
             durationMs = duration,
-            timelineStartMs = editPointMs - before,
-            timelineEndMs = editPointMs + after,
-            leftSourceStartMs = left.trimEndMs - before,
+            timelineStartMs = editPointMs + start,
+            timelineEndMs = editPointMs + end,
+            leftSourceStartMs = left.trimEndMs - outgoingMs,
             leftSourceEndMs = left.trimEndMs,
             rightSourceStartMs = right.trimStartMs,
-            rightSourceEndMs = right.trimStartMs + after
+            rightSourceEndMs = right.trimStartMs + incomingMs
         )
     }
 }
