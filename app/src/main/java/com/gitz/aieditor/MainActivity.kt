@@ -2109,14 +2109,6 @@ private fun TimelineEditor(
                                         }
                                     }
                                 )) {
-                                Box(
-                                    Modifier.align(Alignment.TopStart).padding(2.dp).size(19.dp)
-                                        .clip(CircleShape).background(Color(0xFFB8323A))
-                                        .clickable(enabled = enabled) { pendingDeleteClip = clip },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text("×", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                                }
                                 if (isTrimming) {
                                     // Retained IN–OUT range stays normal; excluded source ranges are explicitly positioned red.
                                     val rightTrimStart = leftTrimWidth + activeWidth
@@ -2212,6 +2204,7 @@ private fun TimelineEditor(
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(7.dp)).background(Color(0xFF171B27)).padding(horizontal = 5.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("Klip ${selectedIndex + 1}", color = Color(0xFFC4B5FD), fontSize = 9.sp, modifier = Modifier.weight(1f), maxLines = 1)
                     TextAction("Ganti", enabled = enabled, onClick = { onReplace(selectedClip) })
+                    TextAction("Delete footage", enabled = enabled, onClick = { pendingDeleteClip = selectedClip })
                     TextAction("←", enabled = enabled && selectedIndex > 0, onClick = { onMove(selectedClip, selectedIndex - 1) })
                     TextAction("→", enabled = enabled && selectedIndex < clips.lastIndex, onClick = { onMove(selectedClip, selectedIndex + 1) })
                 }
