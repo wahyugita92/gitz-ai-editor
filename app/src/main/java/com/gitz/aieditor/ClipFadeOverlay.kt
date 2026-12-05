@@ -6,18 +6,16 @@ import android.graphics.Paint
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.CanvasOverlay
 
-/**
- * Fade-through-black at the head and tail of each retained clip.
- * Each clip is rendered independently, so this avoids pretending to be a
- * cross-dissolve between two simultaneously visible source frames.
- */
+/** Fade overlay positioned on a clip's local timeline. */
 @UnstableApi
 class ClipFadeOverlay(
     private val clipDurationUs: Long,
     private val fadeDurationUs: Long,
     fadeColor: Int = Color.BLACK,
     private val fadeInEnabled: Boolean = true,
-    private val fadeOutEnabled: Boolean = true
+    private val fadeOutEnabled: Boolean = true,
+    private val fadeInStartUs: Long = 0L,
+    private val fadeOutStartUs: Long = (clipDurationUs - fadeDurationUs).coerceAtLeast(0L)
 ) : CanvasOverlay(true) {
     private val paint = Paint().apply {
         color = fadeColor
@@ -26,15 +24,15 @@ class ClipFadeOverlay(
     }
 
     override fun onDraw(canvas: Canvas, presentationTimeUs: Long) {
-        val duration = fadeDurationUs.coerceAtLeast(1L)
-            .coerceAtMost((clipDurationUs / 2L).coerceAtLeast(1L))
+        val duration = fadeDurationUs.coerceAtLeast(1L).coerceAtMost(clipDurationUs.coerceAtLeast(1L))
         val time = presentationTimeUs.coerceAtLeast(0L)
-        val fadeInAlpha = if (fadeInEnabled && time < duration) {
-            (255f * (1f - time.toFloat() / duration.toFloat())).toInt()
+        val fadeInEnd = fadeInStartUs + duration
+        val fadeInAlpha = if (fadeInEnabled && time in fadeInStartUs until fadeInEnd) {
+            (255f * (1f - (time - fadeInStartUs).toFloat() / duration.toFloat())).toInt()
         } else 0
-        val remainingUs = (clipDurationUs - time).coerceAtLeast(0L)
-        val fadeOutAlpha = if (fadeOutEnabled && remainingUs < duration) {
-            (255f * (1f - remainingUs.toFloat() / duration.toFloat())).toInt()
+        val fadeOutEnd = fadeOutStartUs + duration
+        val fadeOutAlpha = if (fadeOutEnabled && time in fadeOutStartUs until fadeOutEnd) {
+            (255f * ((time - fadeOutStartUs).toFloat() / duration.toFloat())).toInt()
         } else 0
         paint.alpha = maxOf(fadeInAlpha, fadeOutAlpha).coerceIn(0, 255)
         if (paint.alpha > 0) {
