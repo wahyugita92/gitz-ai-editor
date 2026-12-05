@@ -1752,6 +1752,11 @@ private fun VideoPreview(
     val playlistDurations = remember(playlist) { playlist.map { it.durationMs.coerceAtLeast(1L) } }
     val totalPlaylistDuration = playlistDurations.sum().coerceAtLeast(1L)
     val player = remember(playlistUris) { ExoPlayer.Builder(context).build() }
+    // A muted second decoder is layered over the primary preview only while a
+    // Cross Dissolve boundary is active.
+    val crossfadePlayer = remember(playlistUris) { ExoPlayer.Builder(context).build() }
+    var crossfadeTargetIndex by remember(playlistUris) { mutableStateOf(-1) }
+    var crossfadeAlpha by remember(playlistUris) { mutableStateOf(0f) }
     var positionMs by remember(playlistUris) { mutableStateOf(0L) }
     var durationMs by remember(playlistUris) { mutableStateOf(totalPlaylistDuration) }
     var isPlaying by remember(playlistUris) { mutableStateOf(true) }
@@ -1775,8 +1780,22 @@ private fun VideoPreview(
         positionMs = targetMs.coerceIn(0L, totalPlaylistDuration)
     }
 
-    DisposableEffect(player) {
-        onDispose { player.release() }
+    DisposableEffect(player, crossfadePlayer) {
+        onDispose {
+            player.release()
+            crossfadePlayer.release()
+        }
+    }
+    LaunchedEffect(crossfadeTargetIndex, playlistItems) {
+        if (crossfadeTargetIndex in playlistItems.indices) {
+            crossfadePlayer.pause()
+            crossfadePlayer.volume = 0f
+            crossfadePlayer.setMediaItem(playlistItems[crossfadeTargetIndex])
+            crossfadePlayer.prepare()
+            crossfadePlayer.seekTo(0L)
+        } else {
+            crossfadePlayer.pause()
+        }
     }
     DisposableEffect(player, playlistItems, previewClips, outputFormat, previewGeneration, selectedClipId) {
         val listener = object : Player.Listener {
@@ -1845,6 +1864,34 @@ private fun VideoPreview(
                 val localPosition = player.currentPosition.coerceAtLeast(0L)
                 val offset = playlistDurations.take(index).sum()
                 var currentPosition = offset + localPosition
+                var nextCrossfadeIndex = -1
+                var nextCrossfadeAlpha = 0f
+                var boundaryStart = 0L
+                for (boundaryIndex in 0 until playlist.lastIndex) {
+                    boundaryStart += playlist[boundaryIndex].durationMs
+                    val transition = transitionConfigs["${playlist[boundaryIndex].id}|${playlist[boundaryIndex + 1].id}"]
+                    if (transition?.style == "Cross Dissolve" && transition.durationMs > 0) {
+                        val halfWindow = transition.durationMs / 2L
+                        val windowStart = boundaryStart - halfWindow
+                        val windowEnd = boundaryStart + halfWindow
+                        if (currentPosition in (windowStart - 1500L)..windowEnd) {
+                            nextCrossfadeIndex = boundaryIndex + 1
+                        }
+                        if (currentPosition in windowStart..windowEnd) {
+                            nextCrossfadeAlpha = ((currentPosition - windowStart).toFloat() /
+                                (windowEnd - windowStart).coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
+                        }
+                    }
+                }
+                if (nextCrossfadeIndex != crossfadeTargetIndex) {
+                    crossfadeTargetIndex = nextCrossfadeIndex
+                }
+                crossfadeAlpha = nextCrossfadeAlpha
+                if (nextCrossfadeAlpha > 0f && crossfadePlayer.mediaItemCount > 0) {
+                    if (!crossfadePlayer.isPlaying) crossfadePlayer.play()
+                } else {
+                    crossfadePlayer.pause()
+                }
                 if (!previewClips.isNullOrEmpty()) {
                     val currentClip = previewClips.indexOfFirst { localPosition >= it.first && localPosition < it.second }
                     if (currentClip < 0 && localPosition >= previewClips.last().second) {
@@ -1941,6 +1988,24 @@ private fun VideoPreview(
             Box(
                 modifier = Modifier.fillMaxSize()
                     .background(color.copy(alpha = alpha))
+            )
+        }
+        if (crossfadeAlpha > 0f && crossfadeTargetIndex in playlist.indices) {
+            AndroidView(
+                factory = { viewContext ->
+                    (android.view.LayoutInflater.from(viewContext)
+                        .inflate(R.layout.player_preview, null, false) as PlayerView).apply {
+                        player = crossfadePlayer
+                        useController = false
+                        resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    }
+                },
+                update = {
+                    it.player = crossfadePlayer
+                    it.useController = false
+                    it.resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                },
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = crossfadeAlpha }
             )
         }
         CaptionPreviewOverlay(
