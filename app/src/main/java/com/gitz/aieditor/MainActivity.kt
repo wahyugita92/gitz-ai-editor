@@ -2339,13 +2339,20 @@ private fun TimelineEditor(
                                         .background(if (transition.durationMs > 0) Color(0xFFB8BEC8) else Color(0xFF303846))
                                         .border(1.dp, if (transition.durationMs > 0) Color(0xFFE5E7EB) else Color(0xFF8290A5), RoundedCornerShape(3.dp))
                                         .clickable(enabled = enabled) { editingTransitionAfterClipId = boundaryId }
-                                        .pointerInput(boundaryId, enabled, transition.style, transition.durationMs) {
+                                        .pointerInput(boundaryId, enabled, pxPerSecond) {
                                             if (enabled && transition.durationMs > 0) {
+                                                // Keep the drag session alive while duration changes trigger recomposition.
                                                 var currentDurationMs = transition.durationMs
                                                 var fractionalMs = 0f
-                                                detectDragGestures { change, dragAmount ->
+                                                detectDragGestures(
+                                                    onDragStart = {
+                                                        currentDurationMs = transition.durationMs
+                                                        fractionalMs = 0f
+                                                    }
+                                                ) { change, dragAmount ->
                                                     change.consume()
-                                                    val exactDeltaMs = (dragAmount.x / density / 28f * 1000f) + fractionalMs
+                                                    // Match timeline scale: dragging one second's width changes duration by one second.
+                                                    val exactDeltaMs = (dragAmount.x / density / pxPerSecond * 1000f) + fractionalMs
                                                     val deltaMs = exactDeltaMs.toInt()
                                                     fractionalMs = exactDeltaMs - deltaMs
                                                     val maxDuration = TransitionEngine.maxCenteredDurationMs(clip, nextClip).coerceAtLeast(100)
