@@ -2320,7 +2320,7 @@ private fun TimelineEditor(
                                         .background(if (transition.durationMs > 0) Color(0xFF263B50) else Color(0xFF171D29))
                                         .border(1.dp, if (transition.durationMs > 0) Color(0xFF38BDF8) else Color(0xFF465267), RoundedCornerShape(5.dp))
                                         .clickable(enabled = enabled) { editingTransitionAfterClipId = boundaryId }
-                                        .pointerInput(boundaryId, enabled) {
+                                        .pointerInput(boundaryId, enabled, transition.style) {
                                             if (enabled && transition.durationMs > 0) {
                                                 var currentDurationMs = transition.durationMs
                                                 var fractionalMs = 0f
