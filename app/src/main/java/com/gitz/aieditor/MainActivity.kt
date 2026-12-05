@@ -712,6 +712,7 @@ private fun GitzHome() {
                 VideoPreview(playlist = footageTimeline.clips.ifEmpty { listOf(FootageClip("single", videoUri!!.toString(), 1L, label = "Footage")) }, selectedClipId = selectedFootageClipId, words = captionWords, captionStyle = captionStyle, clips = if (footageTimeline.clips.size <= 1) previewClips else null,
                     previewGeneration = previewGeneration, autoZoomEnabled = autoZoomEnabled, outputFormat = format,
                     editingStyle = "Standard", zoomKeyframes = zoomKeyframes,
+                    transitionConfigs = transitionConfigs,
                     onPositionChange = { previewPlayheadPositionMs = it },
                     onCaptionPositionChange = { x, y -> captionStyle = captionStyle.copy(offsetX = x, offsetY = y) },
                     onCaptionFontSizeChange = { size -> captionStyle = captionStyle.copy(fontSizeSp = size.coerceIn(12f, 48f)) },
@@ -1724,6 +1725,7 @@ private fun VideoPreview(
     outputFormat: String,
     editingStyle: String,
     zoomKeyframes: List<ZoomKeyframe>,
+    transitionConfigs: Map<String, ClipTransitionConfig>,
     onPositionChange: (Long) -> Unit,
     onCaptionPositionChange: (Float, Float) -> Unit,
     onCaptionFontSizeChange: (Float) -> Unit,
@@ -1807,6 +1809,33 @@ private fun VideoPreview(
     // start time before resolving the active caption line.
     val captionLines = remember(words, captionStyle.wordsPerLine) { buildCaptionLines(words, captionStyle.wordsPerLine) }
     val activeLineIndex = activeCaptionLineIndex(captionLines, positionMs)
+    // Preview Dip transitions as a color overlay centered on each clip boundary.
+    // The same per-boundary settings are consumed by the export pipeline.
+    val activeDipOverlay = run {
+        var elapsedBeforeClip = 0L
+        var strongestAlpha = 0f
+        var overlayColor: Color? = null
+        for (index in 0 until playlist.lastIndex) {
+            elapsedBeforeClip += playlist[index].durationMs
+            val config = transitionConfigs["${playlist[index].id}|${playlist[index + 1].id}"]
+            val color = when (config?.style) {
+                "Dip to Black" -> Color.Black
+                "Dip to White" -> Color.White
+                else -> null
+            }
+            val duration = config?.durationMs?.coerceIn(0, 2000) ?: 0
+            if (color != null && duration > 0) {
+                val half = duration / 2f
+                val distance = kotlin.math.abs(positionMs - elapsedBeforeClip.toFloat())
+                val alpha = (1f - distance / half.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                if (alpha > strongestAlpha) {
+                    strongestAlpha = alpha
+                    overlayColor = color
+                }
+            }
+        }
+        if (strongestAlpha > 0f && overlayColor != null) overlayColor to strongestAlpha else null
+    }
 
     DisposableEffect(player, previewClips, zoomKeyframes, autoZoomEnabled) {
         val handler = Handler(Looper.getMainLooper())
@@ -1908,6 +1937,12 @@ private fun VideoPreview(
                 translationY = previewZoomY * 120f
             }
         )
+        activeDipOverlay?.let { (color, alpha) ->
+            Box(
+                modifier = Modifier.fillMaxSize()
+                    .background(color.copy(alpha = alpha))
+            )
+        }
         CaptionPreviewOverlay(
             line = captionLines.getOrNull(activeLineIndex),
             positionMs = positionMs,
