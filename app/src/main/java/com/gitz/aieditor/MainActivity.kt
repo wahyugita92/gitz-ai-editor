@@ -42,6 +42,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
@@ -2339,28 +2344,41 @@ private fun TimelineEditor(
                                         .clip(RoundedCornerShape(3.dp))
                                         .background(if (transition.durationMs > 0) Color(0xFFFFA726) else Color(0xFF303846))
                                         .border(1.dp, if (transition.durationMs > 0) Color(0xFFFFCC80) else Color(0xFF8290A5), RoundedCornerShape(3.dp))
-                                        // Put the long-press drag recognizer before clickable so it can claim the gesture.
-                                        .pointerInput(boundaryId, enabled, pxPerSecond) {
+                                        // One recognizer handles both tap-to-select and hold-then-drag-to-resize.
+                                        .pointerInput(boundaryId, enabled, pxPerSecond, transition.durationMs > 0) {
                                             if (enabled && transition.durationMs > 0) {
                                                 var currentDurationMs = transition.durationMs
                                                 var fractionalMs = 0f
-                                                detectDragGesturesAfterLongPress(
-                                                    onDragStart = { fractionalMs = 0f }
-                                                ) { change, dragAmount ->
-                                                    change.consume()
-                                                    val exactDeltaMs = (dragAmount.x / density / pxPerSecond * 1000f) + fractionalMs
-                                                    val deltaMs = exactDeltaMs.toInt()
-                                                    fractionalMs = exactDeltaMs - deltaMs
-                                                    val maxDuration = TransitionEngine.maxCenteredDurationMs(clip, nextClip).coerceAtLeast(100)
-                                                    val updatedDuration = (currentDurationMs + deltaMs).coerceIn(100, maxDuration)
-                                                    if (updatedDuration != currentDurationMs) {
-                                                        currentDurationMs = updatedDuration
-                                                        onTransitionChange(boundaryId, transition.copy(durationMs = updatedDuration))
+                                                androidx.compose.foundation.gestures.awaitEachGesture {
+                                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                                    val longPress = awaitLongPressOrCancellation(down.id)
+                                                    if (longPress != null) {
+                                                        fractionalMs = 0f
+                                                        horizontalDrag(longPress.id) { change ->
+                                                            val exactDeltaMs = (change.positionChange().x / density / pxPerSecond * 1000f) + fractionalMs
+                                                            val deltaMs = exactDeltaMs.toInt()
+                                                            fractionalMs = exactDeltaMs - deltaMs
+                                                            val maxDuration = TransitionEngine.maxCenteredDurationMs(clip, nextClip).coerceAtLeast(100)
+                                                            val updatedDuration = (currentDurationMs + deltaMs).coerceIn(100, maxDuration)
+                                                            if (updatedDuration != currentDurationMs) {
+                                                                currentDurationMs = updatedDuration
+                                                                onTransitionChange(boundaryId, transition.copy(durationMs = updatedDuration))
+                                                            }
+                                                            change.consume()
+                                                        }
+                                                    } else {
+                                                        val up = waitForUpOrCancellation()
+                                                        if (up != null) editingTransitionAfterClipId = boundaryId
                                                     }
                                                 }
+                                            } else if (enabled) {
+                                                androidx.compose.foundation.gestures.awaitEachGesture {
+                                                    awaitFirstDown(requireUnconsumed = false)
+                                                    val up = waitForUpOrCancellation()
+                                                    if (up != null) editingTransitionAfterClipId = boundaryId
+                                                }
                                             }
-                                        }
-                                        .clickable(enabled = enabled) { editingTransitionAfterClipId = boundaryId },
+                                        },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     if (transition.durationMs > 0) {
