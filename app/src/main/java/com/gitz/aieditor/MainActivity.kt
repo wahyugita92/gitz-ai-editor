@@ -2140,7 +2140,7 @@ private fun TimelineEditor(
                                                     val delta = (drag / (density * pxPerSecond) * 1000f).toLong()
                                                     val newStart = (clip.trimStartMs + delta).coerceIn(0L, clip.trimEndMs - 500L)
                                                     if (enabled && newStart != clip.trimStartMs) onTrimRange(clip, newStart, clip.trimEndMs)
-                                                }, onDragEnd = { /* Keep trim mode active so excluded red areas remain visible after releasing the handle. */ })
+                                                }, onDragEnd = { trimModeClipId = null })
                                             },
                                         contentAlignment = Alignment.Center
                                     ) {
@@ -2158,7 +2158,7 @@ private fun TimelineEditor(
                                                     val delta = (drag / (density * pxPerSecond) * 1000f).toLong()
                                                     val newEnd = (clip.trimEndMs + delta).coerceIn(clip.trimStartMs + 500L, clip.sourceDurationMs)
                                                     if (enabled && newEnd != clip.trimEndMs) onTrimRange(clip, clip.trimStartMs, newEnd)
-                                                }, onDragEnd = { /* Keep trim mode active so excluded red areas remain visible after releasing the handle. */ })
+                                                }, onDragEnd = { trimModeClipId = null })
                                             },
                                         contentAlignment = Alignment.Center
                                     ) {
