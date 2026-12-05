@@ -2399,6 +2399,15 @@ private fun TimelineEditor(
     val editingBoundary = editingTransitionAfterClipId
     if (editingBoundary != null) {
         val current = transitionConfigs[editingBoundary] ?: ClipTransitionConfig()
+        val boundaryParts = editingBoundary.split("|")
+        val boundaryIndex = clips.indexOfFirst { it.id == boundaryParts.firstOrNull() }
+        val leftBoundaryClip = clips.getOrNull(boundaryIndex)
+        val rightBoundaryClip = clips.getOrNull(boundaryIndex + 1)
+        val maxCenteredDurationMs = if (leftBoundaryClip != null && rightBoundaryClip != null) {
+            TransitionEngine.maxCenteredDurationMs(leftBoundaryClip, rightBoundaryClip)
+        } else 0
+        val leftHandleMs = leftBoundaryClip?.let { (it.sourceDurationMs - it.trimEndMs).coerceAtLeast(0L) } ?: 0L
+        val rightHandleMs = rightBoundaryClip?.trimStartMs ?: 0L
         val effects = listOf("Cut", "Cross Dissolve", "Dip to Black", "Dip to White", "Film Dissolve", "Push", "Slide", "Wipe")
         AlertDialog(
             onDismissRequest = { editingTransitionAfterClipId = null },
@@ -2425,7 +2434,18 @@ private fun TimelineEditor(
                                 Text((if (current.durationMs == duration) "✓ " else "") + "${duration} ms", color = Color.White)
                             }
                         }
-                        Text("Maksimal 2 detik. Durasi aktual dibatasi oleh handle footage yang tersedia.", color = Muted, fontSize = 10.sp)
+                        if (maxCenteredDurationMs > 0) {
+                            Text(
+                                "Handle tersedia: kiri ${leftHandleMs} ms · kanan ${rightHandleMs} ms. Maksimum transisi centered: ${maxCenteredDurationMs} ms.",
+                                color = Color(0xFF93C5FD), fontSize = 10.sp
+                            )
+                        } else {
+                            Text(
+                                "Belum ada handle untuk transisi centered. Trim Out klip kiri dan Trim In klip kanan agar tersedia frame cadangan di luar titik sambungan.",
+                                color = Color(0xFFFFC078), fontSize = 10.sp
+                            )
+                        }
+                        Text("Durasi transisi dibagi rata pada kedua sisi titik sambungan.", color = Muted, fontSize = 10.sp)
                     }
                 }
             },
