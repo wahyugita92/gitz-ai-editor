@@ -2023,6 +2023,7 @@ private fun VideoPreview(
 }
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 private fun TimelineEditor(
     clips: List<FootageClip>,
     selectedClipId: String?,
@@ -2041,6 +2042,7 @@ private fun TimelineEditor(
     val density = LocalDensity.current.density
     val pxPerSecond = 9f
     val timelineScroll = rememberScrollState()
+    var trimModeClipId by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxWidth().padding(top = 5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -2076,12 +2078,15 @@ private fun TimelineEditor(
                             Box(Modifier.width(clipWidth).fillMaxHeight().padding(end = 1.dp).clip(RoundedCornerShape(4.dp))
                                 .background(if (clip.id == selectedClipId) Color(0xFF35285A) else Color(0xFF202938))
                                 .border(if (clip.id == selectedClipId) 2.dp else 1.dp, if (clip.id == selectedClipId) Accent else Color(0xFF3A4659), RoundedCornerShape(4.dp))
-                                .clickable { onSelect(clip) }) {
+                                .combinedClickable(
+                                    onClick = { onSelect(clip) },
+                                    onLongClick = { onSelect(clip); if (enabled) trimModeClipId = clip.id }
+                                )) {
                                 Column(Modifier.fillMaxSize().padding(horizontal = 5.dp, vertical = 4.dp), verticalArrangement = Arrangement.SpaceBetween) {
                                     Text("${index + 1} · ${clip.label}", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                     Text("${clip.durationMs / 1000L}s", color = Color(0xFFC6D2E2), fontSize = 8.sp)
                                 }
-                                if (clip.id == selectedClipId) {
+                                if (clip.id == trimModeClipId) {
                                     Box(Modifier.align(Alignment.CenterStart).width(10.dp).fillMaxHeight().background(Color(0xFFB99CFF))
                                         .pointerInput(clip.id, clip.trimStartMs, clip.trimEndMs, enabled) {
                                             var drag = 0f
@@ -2089,6 +2094,7 @@ private fun TimelineEditor(
                                                 val delta = (drag / (density * pxPerSecond) * 1000f).toLong()
                                                 val startMs = (clip.trimStartMs + delta).coerceIn(0L, clip.trimEndMs - 500L)
                                                 if (enabled && startMs != clip.trimStartMs) onTrimRange(clip, startMs, clip.trimEndMs)
+                                                trimModeClipId = null
                                             })
                                         })
                                     Box(Modifier.align(Alignment.CenterEnd).width(10.dp).fillMaxHeight().background(Color(0xFFB99CFF))
@@ -2098,6 +2104,7 @@ private fun TimelineEditor(
                                                 val delta = (drag / (density * pxPerSecond) * 1000f).toLong()
                                                 val endMs = (clip.trimEndMs + delta).coerceIn(clip.trimStartMs + 500L, clip.sourceDurationMs)
                                                 if (enabled && endMs != clip.trimEndMs) onTrimRange(clip, clip.trimStartMs, endMs)
+                                                trimModeClipId = null
                                             })
                                         })
                                 }
