@@ -1,7 +1,6 @@
 package com.gitz.aieditor
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class TransitionEngineTest {
@@ -13,7 +12,7 @@ class TransitionEngineTest {
     ) = FootageClip(id, "content://$id", duration, start, end, id)
 
     @Test
-    fun centeredOneSecondTransitionSplitsEvenlyAroundEditPoint() {
+    fun transitionUsesVisibleTailAndHeadAtTheCut() {
         val left = clip("left", start = 0L, end = 9_000L)
         val right = clip("right", start = 1_000L, end = 10_000L)
 
@@ -22,28 +21,26 @@ class TransitionEngineTest {
         assertEquals(4_500L, plan.timelineStartMs)
         assertEquals(5_500L, plan.timelineEndMs)
         assertEquals(8_500L, plan.leftSourceStartMs)
-        assertEquals(9_500L, plan.leftSourceEndMs)
-        assertEquals(500L, plan.rightSourceStartMs)
+        assertEquals(9_000L, plan.leftSourceEndMs)
+        assertEquals(1_000L, plan.rightSourceStartMs)
         assertEquals(1_500L, plan.rightSourceEndMs)
     }
 
     @Test
-    fun durationIsLimitedByTheSmallerAvailableHandle() {
-        val left = clip("left", end = 9_000L) // 1s after the visible out point
-        val right = clip("right", start = 400L) // 400ms before the visible in point
+    fun durationIsLimitedByTheShorterVisibleClip() {
+        val left = clip("left", duration = 700L, end = 700L)
+        val right = clip("right", duration = 1_200L, start = 400L, end = 1_600L)
 
-        assertEquals(800, TransitionEngine.maxCenteredDurationMs(left, right))
-        assertEquals(800, TransitionEngine.createCenteredPlan(left, right, 5_000L, 1_500).durationMs)
+        assertEquals(700, TransitionEngine.maxCenteredDurationMs(left, right))
+        assertEquals(700, TransitionEngine.createCenteredPlan(left, right, 5_000L, 1_500).durationMs)
     }
 
     @Test
-    fun fullLengthClipsDoNotPretendToHaveCenteredHandles() {
+    fun fullLengthClipsCanUseTheirVisibleEndsForTransition() {
         val left = clip("left")
         val right = clip("right")
 
-        assertEquals(0, TransitionEngine.maxCenteredDurationMs(left, right))
-        assertThrows(IllegalArgumentException::class.java) {
-            TransitionEngine.createCenteredPlan(left, right, 5_000L, 500)
-        }
+        assertEquals(2_000, TransitionEngine.maxCenteredDurationMs(left, right))
+        assertEquals(500, TransitionEngine.createCenteredPlan(left, right, 5_000L, 500).durationMs)
     }
 }
