@@ -215,8 +215,17 @@ object SilenceAutoEditor {
                 "Dip to White" -> android.graphics.Color.WHITE
                 else -> null
             }
-            val edgeFadeInDurationMs = previousTransition?.durationMs?.div(2)?.coerceIn(1, 1000) ?: 0
-            val edgeFadeOutDurationMs = nextTransition?.durationMs?.div(2)?.coerceIn(1, 1000) ?: 0
+            val previousStart = previousTransition?.startOffsetMs ?: 0
+            val previousEnd = previousStart + (previousTransition?.durationMs ?: 0)
+            val edgeFadeInStartMs = maxOf(previousStart, 0)
+            val edgeFadeInDurationMs = (previousEnd - edgeFadeInStartMs).coerceAtLeast(0)
+                .coerceAtMost(clip.durationMs.toInt().coerceAtLeast(0))
+            val nextStart = nextTransition?.startOffsetMs ?: 0
+            val nextEnd = nextStart + (nextTransition?.durationMs ?: 0)
+            val outgoingEnd = minOf(nextEnd, 0)
+            val edgeFadeOutDurationMs = (outgoingEnd - nextStart).coerceAtLeast(0)
+                .coerceAtMost(clip.durationMs.toInt().coerceAtLeast(0))
+            val edgeFadeOutStartMs = clip.durationMs.toInt().coerceAtLeast(0) - edgeFadeOutDurationMs
             val items = createEditedItems(
                 context = context,
                 uri = Uri.parse(clip.sourceUri),
@@ -236,7 +245,9 @@ object SilenceAutoEditor {
                 edgeFadeInColor = previousDipColor,
                 edgeFadeOutColor = nextDipColor,
                 edgeFadeInDurationMs = edgeFadeInDurationMs,
-                edgeFadeOutDurationMs = edgeFadeOutDurationMs
+                edgeFadeOutDurationMs = edgeFadeOutDurationMs,
+                edgeFadeInStartMs = edgeFadeInStartMs,
+                edgeFadeOutStartMs = edgeFadeOutStartMs
             )
             timelineOffsetMs = clipEndOnTimeline
             items
@@ -262,7 +273,9 @@ object SilenceAutoEditor {
         edgeFadeInColor: Int? = null,
         edgeFadeOutColor: Int? = null,
         edgeFadeInDurationMs: Int = 0,
-        edgeFadeOutDurationMs: Int = 0
+        edgeFadeOutDurationMs: Int = 0,
+        edgeFadeInStartMs: Int = 0,
+        edgeFadeOutStartMs: Int = 0
     ): List<EditedMediaItem> {
         var sequenceStartMs = 0L
         return clips.mapIndexed { index, (startMs, endMs) ->
@@ -339,7 +352,8 @@ object SilenceAutoEditor {
                     fadeDurationUs = edgeFadeInDurationMs.toLong() * 1_000L,
                     fadeColor = edgeFadeInColor,
                     fadeInEnabled = true,
-                    fadeOutEnabled = false
+                    fadeOutEnabled = false,
+                    fadeInStartUs = edgeFadeInStartMs.toLong() * 1_000L
                 ))
             }
             if (edgeFadeOutColor != null && edgeFadeOutDurationMs > 0) {
@@ -348,7 +362,8 @@ object SilenceAutoEditor {
                     fadeDurationUs = edgeFadeOutDurationMs.toLong() * 1_000L,
                     fadeColor = edgeFadeOutColor,
                     fadeInEnabled = false,
-                    fadeOutEnabled = true
+                    fadeOutEnabled = true,
+                    fadeOutStartUs = edgeFadeOutStartMs.toLong() * 1_000L
                 ))
             }
             if ((transitionStyle == "Fade through black" || transitionStyle == "Fade through white") && clips.size > 1) {
