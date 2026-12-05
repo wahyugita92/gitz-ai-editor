@@ -140,6 +140,26 @@ class MainActivity : ComponentActivity() {
             ) { GitzHome() }
         }
     }
+    val deletingClip = pendingDeleteClip
+    if (deletingClip != null) {
+        AlertDialog(
+            onDismissRequest = { pendingDeleteClip = null },
+            title = { Text("Hapus footage?") },
+            text = { Text("Yakin ingin menghapus " + deletingClip.label + " dari timeline? File asli di perangkat tidak akan dihapus.", color = Muted) },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDelete(deletingClip)
+                    pendingDeleteClip = null
+                }) { Text("Delete", color = Color(0xFFF87171)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteClip = null }) { Text("Cancel") }
+            },
+            containerColor = Panel,
+            titleContentColor = Color.White,
+            textContentColor = Muted
+        )
+    }
 }
 
 @OptIn(UnstableApi::class, ExperimentalFoundationApi::class)
@@ -2059,6 +2079,7 @@ private fun TimelineEditor(
     // Freeze the playhead's timeline coordinate when trim mode starts.
     // Dragging IN/OUT changes clip duration, but must not move the indicator.
     var trimModePlayheadMs by remember { mutableStateOf<Long?>(null) }
+    var pendingDeleteClip by remember { mutableStateOf<FootageClip?>(null) }
     val displayedTimelineDuration = clips.sumOf { clip ->
         if (clip.id == trimModeClipId) clip.sourceDurationMs else clip.durationMs
     }.coerceAtLeast(1L)
@@ -2068,11 +2089,10 @@ private fun TimelineEditor(
                 Text("TIMELINE", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Text("${clips.size} klip · ${totalDuration / 1000L} detik", color = Muted, fontSize = 9.sp)
             }
-            TextAction("+ Tambah", enabled = enabled, onClick = onAdd)
         }
         if (clips.isEmpty()) {
             Box(Modifier.fillMaxWidth().height(76.dp).clip(RoundedCornerShape(9.dp)).background(Panel).border(1.dp, Color(0xFF303849), RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {
-                Text("Tekan + Tambah untuk memasukkan footage", color = Muted, fontSize = 10.sp)
+                Text("Tekan + untuk memasukkan footage", color = Muted, fontSize = 10.sp)
             }
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top) {
@@ -2083,7 +2103,7 @@ private fun TimelineEditor(
                 Column(Modifier.weight(1f).horizontalScroll(timelineScroll), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     // Timeline starts directly with footage; playhead belongs on the footage track only.
                     Box(
-                        Modifier.width((displayedTimelineDuration / 1000f * pxPerSecond).coerceAtLeast(42f).dp).height(54.dp)
+                        Modifier.width(((displayedTimelineDuration / 1000f * pxPerSecond).coerceAtLeast(42f) + 38f).dp).height(54.dp)
                     ) {
                     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(0.dp)) {
                         clips.forEachIndexed { index, clip ->
@@ -2109,6 +2129,14 @@ private fun TimelineEditor(
                                         }
                                     }
                                 )) {
+                                Box(
+                                    Modifier.align(Alignment.TopStart).padding(2.dp).size(19.dp)
+                                        .clip(CircleShape).background(Color(0xFFB8323A))
+                                        .clickable(enabled = enabled) { pendingDeleteClip = clip },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("×", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                }
                                 if (isTrimming) {
                                     // Retained IN–OUT range stays normal; excluded source ranges are explicitly positioned red.
                                     val rightTrimStart = leftTrimWidth + activeWidth
@@ -2173,6 +2201,16 @@ private fun TimelineEditor(
                             }
                         }
                     }
+                    // The add control occupies only the trailing gutter; footage positions and durations stay unchanged.
+                    val addX = (displayedTimelineDuration / 1000f * pxPerSecond).coerceAtLeast(42f).dp
+                    Box(
+                        Modifier.offset(x = addX + 3.dp, y = 12.dp).size(28.dp)
+                            .clip(CircleShape).background(if (enabled) Color(0xFF238B57) else Color(0xFF46515F))
+                            .clickable(enabled = enabled, onClick = onAdd),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("+", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                    }
                     // Playhead overlays the footage track only; it does not enter the ruler or caption track.
                     val indicatorPositionMs = trimModePlayheadMs ?: playheadPositionMs
                     val playheadX = (indicatorPositionMs.coerceIn(0L, displayedTimelineDuration) / 1000f * pxPerSecond).dp
@@ -2196,7 +2234,6 @@ private fun TimelineEditor(
                     TextAction("Ganti", enabled = enabled, onClick = { onReplace(selectedClip) })
                     TextAction("←", enabled = enabled && selectedIndex > 0, onClick = { onMove(selectedClip, selectedIndex - 1) })
                     TextAction("→", enabled = enabled && selectedIndex < clips.lastIndex, onClick = { onMove(selectedClip, selectedIndex + 1) })
-                    TextAction("Hapus", enabled = enabled, onClick = { onDelete(selectedClip) })
                 }
             }
         }
