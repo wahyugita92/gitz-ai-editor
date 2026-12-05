@@ -2517,8 +2517,7 @@ private fun TimelineEditor(
                                 TextButton(
                                     onClick = {
                                         onTransitionChange(editingBoundary, current.copy(startOffsetMs = offset))
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 5.dp, vertical = 2.dp)
+                                    }
                                 ) {
                                     Text(
                                         (if (current.startOffsetMs == offset) "✓ " else "") + label,
