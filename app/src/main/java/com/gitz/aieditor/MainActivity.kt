@@ -2074,39 +2074,59 @@ private fun TimelineEditor(
                     }
                     Row(Modifier.width((totalDuration / 1000f * pxPerSecond).coerceAtLeast(42f).dp).height(54.dp), horizontalArrangement = Arrangement.spacedBy(0.dp)) {
                         clips.forEachIndexed { index, clip ->
-                            val clipWidth = (clip.durationMs / 1000f * pxPerSecond).coerceAtLeast(30f).dp
-                            Box(Modifier.width(clipWidth).fillMaxHeight().padding(end = 1.dp).clip(RoundedCornerShape(4.dp))
+                            val sourceWidth = (clip.sourceDurationMs / 1000f * pxPerSecond).coerceAtLeast(30f).dp
+                            val leftTrimWidth = (clip.trimStartMs / 1000f * pxPerSecond).coerceAtLeast(0f).dp
+                            val activeWidth = (clip.durationMs / 1000f * pxPerSecond).coerceAtLeast(20f).dp
+                            val rightTrimWidth = ((clip.sourceDurationMs - clip.trimEndMs) / 1000f * pxPerSecond).coerceAtLeast(0f).dp
+                            val isTrimming = clip.id == trimModeClipId
+                            val displayWidth = if (isTrimming) sourceWidth else activeWidth
+                            Box(Modifier.width(displayWidth).fillMaxHeight().padding(end = 1.dp).clip(RoundedCornerShape(4.dp))
                                 .background(if (clip.id == selectedClipId) Color(0xFF35285A) else Color(0xFF202938))
                                 .border(if (clip.id == selectedClipId) 2.dp else 1.dp, if (clip.id == selectedClipId) Accent else Color(0xFF3A4659), RoundedCornerShape(4.dp))
                                 .combinedClickable(
                                     onClick = { onSelect(clip) },
                                     onLongClick = { onSelect(clip); if (enabled) trimModeClipId = clip.id }
                                 )) {
-                                Column(Modifier.fillMaxSize().padding(horizontal = 5.dp, vertical = 4.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                                    Text("${index + 1} · ${clip.label}", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                    Text("${clip.durationMs / 1000L}s", color = Color(0xFFC6D2E2), fontSize = 8.sp)
-                                }
-                                if (clip.id == trimModeClipId) {
-                                    Box(Modifier.align(Alignment.CenterStart).width(10.dp).fillMaxHeight().background(Color(0xFFB99CFF))
-                                        .pointerInput(clip.id, clip.trimStartMs, clip.trimEndMs, enabled) {
+                                if (isTrimming) {
+                                    // Red zones are the portions excluded by the current trim range.
+                                    if (clip.trimStartMs > 0L) {
+                                        Box(Modifier.align(Alignment.CenterStart).width(leftTrimWidth).fillMaxHeight().background(Color(0xFFB8323C)))
+                                    }
+                                    if (clip.trimEndMs < clip.sourceDurationMs) {
+                                        Box(Modifier.align(Alignment.CenterEnd).width(rightTrimWidth).fillMaxHeight().background(Color(0xFFB8323C)))
+                                    }
+                                    Box(Modifier.offset(x = leftTrimWidth).width(activeWidth).fillMaxHeight().background(Color(0xFF35285A)))
+                                    Column(Modifier.offset(x = leftTrimWidth).width(activeWidth).fillMaxHeight().padding(horizontal = 5.dp, vertical = 4.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                                        Text("${index + 1} · ${clip.label}", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                        Text("${clip.durationMs / 1000L}s", color = Color(0xFFC6D2E2), fontSize = 8.sp)
+                                    }
+                                    Box(Modifier.align(Alignment.CenterStart).offset(x = leftTrimWidth - 5.dp).width(10.dp).fillMaxHeight().background(Color(0xFFFF6B72))
+                                        .pointerInput(clip.id, "left", enabled) {
                                             var drag = 0f
-                                            detectDragGestures(onDragStart = { drag = 0f }, onDrag = { change, amount -> drag += amount.x; change.consume() }, onDragEnd = {
+                                            detectDragGestures(onDragStart = { drag = 0f }, onDrag = { change, amount ->
+                                                drag += amount.x
+                                                change.consume()
                                                 val delta = (drag / (density * pxPerSecond) * 1000f).toLong()
-                                                val startMs = (clip.trimStartMs + delta).coerceIn(0L, clip.trimEndMs - 500L)
-                                                if (enabled && startMs != clip.trimStartMs) onTrimRange(clip, startMs, clip.trimEndMs)
-                                                trimModeClipId = null
-                                            })
+                                                val newStart = (clip.trimStartMs + delta).coerceIn(0L, clip.trimEndMs - 500L)
+                                                if (enabled && newStart != clip.trimStartMs) onTrimRange(clip, newStart, clip.trimEndMs)
+                                            }, onDragEnd = { trimModeClipId = null })
                                         })
-                                    Box(Modifier.align(Alignment.CenterEnd).width(10.dp).fillMaxHeight().background(Color(0xFFB99CFF))
-                                        .pointerInput(clip.id, clip.trimStartMs, clip.trimEndMs, enabled) {
+                                    Box(Modifier.align(Alignment.CenterStart).offset(x = leftTrimWidth + activeWidth - 5.dp).width(10.dp).fillMaxHeight().background(Color(0xFFFF6B72))
+                                        .pointerInput(clip.id, "right", enabled) {
                                             var drag = 0f
-                                            detectDragGestures(onDragStart = { drag = 0f }, onDrag = { change, amount -> drag += amount.x; change.consume() }, onDragEnd = {
+                                            detectDragGestures(onDragStart = { drag = 0f }, onDrag = { change, amount ->
+                                                drag += amount.x
+                                                change.consume()
                                                 val delta = (drag / (density * pxPerSecond) * 1000f).toLong()
-                                                val endMs = (clip.trimEndMs + delta).coerceIn(clip.trimStartMs + 500L, clip.sourceDurationMs)
-                                                if (enabled && endMs != clip.trimEndMs) onTrimRange(clip, clip.trimStartMs, endMs)
-                                                trimModeClipId = null
-                                            })
+                                                val newEnd = (clip.trimEndMs + delta).coerceIn(clip.trimStartMs + 500L, clip.sourceDurationMs)
+                                                if (enabled && newEnd != clip.trimEndMs) onTrimRange(clip, clip.trimStartMs, newEnd)
+                                            }, onDragEnd = { trimModeClipId = null })
                                         })
+                                } else {
+                                    Column(Modifier.fillMaxSize().padding(horizontal = 5.dp, vertical = 4.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                                        Text("${index + 1} · ${clip.label}", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                        Text("${clip.durationMs / 1000L}s", color = Color(0xFFC6D2E2), fontSize = 8.sp)
+                                    }
                                 }
                             }
                         }
