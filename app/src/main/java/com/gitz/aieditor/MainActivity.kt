@@ -2340,15 +2340,12 @@ private fun TimelineEditor(
                                         .background(if (transition.durationMs > 0) Color(0xFFFFA726) else Color(0xFF303846))
                                         .border(1.dp, if (transition.durationMs > 0) Color(0xFFFFCC80) else Color(0xFF8290A5), RoundedCornerShape(3.dp))
                                         // Put the long-press drag recognizer before clickable so it can claim the gesture.
-                                        .pointerInput(boundaryId, enabled, pxPerSecond, transition.durationMs) {
+                                        .pointerInput(boundaryId, enabled, pxPerSecond) {
                                             if (enabled && transition.durationMs > 0) {
                                                 var currentDurationMs = transition.durationMs
                                                 var fractionalMs = 0f
                                                 detectDragGesturesAfterLongPress(
-                                                    onDragStart = {
-                                                        currentDurationMs = transition.durationMs
-                                                        fractionalMs = 0f
-                                                    }
+                                                    onDragStart = { fractionalMs = 0f }
                                                 ) { change, dragAmount ->
                                                     change.consume()
                                                     val exactDeltaMs = (dragAmount.x / density / pxPerSecond * 1000f) + fractionalMs
