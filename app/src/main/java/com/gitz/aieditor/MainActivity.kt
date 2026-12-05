@@ -2095,13 +2095,14 @@ private fun TimelineEditor(
                                     onLongClick = { onSelect(clip); if (enabled) trimModeClipId = clip.id }
                                 )) {
                                 if (isTrimming) {
-                                    // Draw the retained source range first, then red overlays for excluded ranges.
+                                    // Retained IN–OUT range stays normal; excluded source ranges are explicitly positioned red.
+                                    val rightTrimStart = leftTrimWidth + activeWidth
                                     Box(Modifier.offset(x = leftTrimWidth).width(activeWidth).fillMaxHeight().background(Color(0xFF35285A)))
                                     if (clip.trimStartMs > 0L) {
-                                        Box(Modifier.align(Alignment.CenterStart).width(leftTrimWidth).fillMaxHeight().background(Color(0xFFE53945)))
+                                        Box(Modifier.offset(x = 0.dp).width(leftTrimWidth).fillMaxHeight().background(Color(0xFFE53945)))
                                     }
                                     if (clip.trimEndMs < clip.sourceDurationMs) {
-                                        Box(Modifier.align(Alignment.CenterEnd).width(rightTrimWidth).fillMaxHeight().background(Color(0xFFE53945)))
+                                        Box(Modifier.offset(x = rightTrimStart).width(rightTrimWidth).fillMaxHeight().background(Color(0xFFE53945)))
                                     }
                                     Column(Modifier.offset(x = leftTrimWidth).width(activeWidth).fillMaxHeight().padding(horizontal = 5.dp, vertical = 4.dp), verticalArrangement = Arrangement.SpaceBetween) {
                                         Text("${index + 1} · ${clip.label}", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
