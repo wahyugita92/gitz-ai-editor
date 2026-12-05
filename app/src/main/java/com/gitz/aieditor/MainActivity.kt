@@ -2072,7 +2072,7 @@ private fun TimelineEditor(
         }
         if (clips.isEmpty()) {
             Box(Modifier.fillMaxWidth().height(76.dp).clip(RoundedCornerShape(9.dp)).background(Panel).border(1.dp, Color(0xFF303849), RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {
-                Text("Tekan + untuk memasukkan footage", color = Muted, fontSize = 10.sp)
+                TextAction("+ Tambah footage", enabled = enabled, onClick = onAdd)
             }
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top) {
