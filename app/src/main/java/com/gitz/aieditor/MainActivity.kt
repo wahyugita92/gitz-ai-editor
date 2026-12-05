@@ -2084,7 +2084,10 @@ private fun TimelineEditor(
                             val sourceWidth = (clip.sourceDurationMs / 1000f * pxPerSecond).coerceAtLeast(30f).dp
                             val leftTrimWidth = (clip.trimStartMs / 1000f * pxPerSecond).coerceAtLeast(0f).dp
                             val activeWidth = (clip.durationMs / 1000f * pxPerSecond).coerceAtLeast(20f).dp
-                            val rightTrimWidth = ((clip.sourceDurationMs - clip.trimEndMs) / 1000f * pxPerSecond).coerceAtLeast(0f).dp
+                            // Keep the trim canvas anchored to the original source width.
+                            // Calculate the right excluded area as the remainder after IN + retained range,
+                            // so dragging OUT left always paints the newly excluded footage red.
+                            val rightTrimWidth = (sourceWidth - leftTrimWidth - activeWidth).coerceAtLeast(0.dp)
                             val isTrimming = clip.id == trimModeClipId
                             val displayWidth = if (isTrimming) sourceWidth else activeWidth
                             Box(Modifier.width(displayWidth).fillMaxHeight().padding(end = 1.dp).clip(RoundedCornerShape(4.dp))
