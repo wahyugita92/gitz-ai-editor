@@ -98,6 +98,11 @@ import androidx.media3.transformer.Transformer
 import androidx.media3.effect.Presentation
 import androidx.media3.ui.PlayerView
 
+private data class ClipTransitionConfig(
+    val style: String = "Cut",
+    val durationMs: Int = 0
+)
+
 private data class EditHistorySnapshot(
     val captionWords: List<CaptionWord>,
     val captionStyle: CaptionStyleConfig,
@@ -195,6 +200,25 @@ private fun GitzHome() {
                     }
             )
         )
+    }
+    var transitionConfigs by remember {
+        mutableStateOf(
+            savedPreferences.getString("clip_transitions_v1", "").orEmpty()
+                .lines().filter { it.isNotBlank() }.mapNotNull { line ->
+                    val parts = line.split("\\t")
+                    if (parts.size < 3) null else runCatching {
+                        parts[0] to ClipTransitionConfig(parts[1], parts[2].toInt().coerceIn(0, 2000))
+                    }.getOrNull()
+                }.toMap()
+        )
+    }
+    LaunchedEffect(transitionConfigs) {
+        savedPreferences.edit().putString(
+            "clip_transitions_v1",
+            transitionConfigs.entries.joinToString("\\n") { (clipId, config) ->
+                listOf(clipId, config.style, config.durationMs.toString()).joinToString("\\t")
+            }
+        ).apply()
     }
     var pendingReplacementClipId by remember { mutableStateOf<String?>(null) }
     var trimDialogClipId by remember { mutableStateOf<String?>(null) }
@@ -706,6 +730,13 @@ private fun GitzHome() {
                 selectedClipId = selectedFootageClipId,
                 playheadPositionMs = previewPlayheadPositionMs,
                 captionWords = captionWords,
+                transitionConfigs = transitionConfigs,
+                onTransitionChange = { boundaryClipId, config ->
+                    transitionConfigs = transitionConfigs.toMutableMap().apply {
+                        if (config.style == "Cut" || config.durationMs == 0) remove(boundaryClipId)
+                        else put(boundaryClipId, config)
+                    }
+                },
                 enabled = !isExporting && !captionBusy,
                 onAdd = { footagePicker.launch(arrayOf("video/*")) },
                 onSelect = { clip ->
@@ -2043,6 +2074,8 @@ private fun TimelineEditor(
     selectedClipId: String?,
     playheadPositionMs: Long,
     captionWords: List<CaptionWord>,
+    transitionConfigs: Map<String, ClipTransitionConfig>,
+    onTransitionChange: (String, ClipTransitionConfig) -> Unit,
     enabled: Boolean,
     onAdd: () -> Unit,
     onSelect: (FootageClip) -> Unit,
@@ -2062,6 +2095,7 @@ private fun TimelineEditor(
     // Dragging IN/OUT changes clip duration, but must not move the indicator.
     var trimModePlayheadMs by remember { mutableStateOf<Long?>(null) }
     var pendingDeleteClip by remember { mutableStateOf<FootageClip?>(null) }
+    var editingTransitionAfterClipId by remember { mutableStateOf<String?>(null) }
     val appContext = LocalContext.current
     var dontShowDeleteConfirmation by remember {
         mutableStateOf(
@@ -2093,7 +2127,7 @@ private fun TimelineEditor(
                 Column(Modifier.weight(1f).horizontalScroll(timelineScroll), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     // Timeline starts directly with footage; playhead belongs on the footage track only.
                     Box(
-                        Modifier.width(((displayedTimelineDuration / 1000f * pxPerSecond).coerceAtLeast(42f) + 38f).dp).height(54.dp)
+                        Modifier.width(((displayedTimelineDuration / 1000f * pxPerSecond).coerceAtLeast(42f) + (clips.size - 1).coerceAtLeast(0) * 28f + 38f).dp).height(54.dp)
                     ) {
                     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(0.dp)) {
                         clips.forEachIndexed { index, clip ->
@@ -2181,10 +2215,26 @@ private fun TimelineEditor(
                                     }
                                 }
                             }
+                            if (index < clips.lastIndex) {
+                                val transition = transitionConfigs[clip.id] ?: ClipTransitionConfig()
+                                Box(
+                                    Modifier.width(28.dp).height(54.dp)
+                                        .clip(RoundedCornerShape(5.dp))
+                                        .background(if (transition.durationMs > 0) Color(0xFF263B50) else Color(0xFF171D29))
+                                        .border(1.dp, if (transition.durationMs > 0) Color(0xFF38BDF8) else Color(0xFF465267), RoundedCornerShape(5.dp))
+                                        .clickable(enabled = enabled) { editingTransitionAfterClipId = clip.id },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                        Text(if (transition.durationMs > 0) "✦" else "+", color = if (transition.durationMs > 0) Color(0xFF7DD3FC) else Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                        Text(if (transition.durationMs > 0) "${transition.durationMs}ms" else "FX", color = Color(0xFFCBD5E1), fontSize = 6.sp, maxLines = 1)
+                                    }
+                                }
+                            }
                         }
                     }
                     // The add control occupies only the trailing gutter; footage positions and durations stay unchanged.
-                    val addX = (displayedTimelineDuration / 1000f * pxPerSecond).coerceAtLeast(42f).dp
+                    val addX = ((displayedTimelineDuration / 1000f * pxPerSecond).coerceAtLeast(42f) + (clips.size - 1).coerceAtLeast(0) * 28f).dp
                     Box(
                         Modifier.offset(x = addX + 3.dp, y = 12.dp).size(28.dp)
                             .clip(CircleShape).background(if (enabled) Color(0xFF238B57) else Color(0xFF46515F))
@@ -2195,7 +2245,12 @@ private fun TimelineEditor(
                     }
                     // Playhead overlays the footage track only; it does not enter the ruler or caption track.
                     val indicatorPositionMs = trimModePlayheadMs ?: playheadPositionMs
-                    val playheadX = (indicatorPositionMs.coerceIn(0L, displayedTimelineDuration) / 1000f * pxPerSecond).dp
+                    val boundedPlayhead = indicatorPositionMs.coerceIn(0L, displayedTimelineDuration)
+                    val completedBoundaries = clips.dropLast(1).foldIndexed(0 to 0L) { _, acc, clip ->
+                        val next = acc.second + clip.durationMs
+                        (if (next <= boundedPlayhead) acc.first + 1 else acc.first) to next
+                    }.first
+                    val playheadX = (boundedPlayhead / 1000f * pxPerSecond + completedBoundaries * 28f).dp
                     Box(Modifier.offset(x = (playheadX - 1.dp).coerceAtLeast(0.dp)).width(2.dp).height(54.dp).background(Color(0xFFFF5252)))
                     Box(Modifier.offset(x = (playheadX - 4.dp).coerceAtLeast(0.dp)).width(8.dp).height(7.dp).clip(RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp)).background(Color(0xFFFF5252)))
                     }
@@ -2224,6 +2279,45 @@ private fun TimelineEditor(
                 }
             }
         }
+    }
+    val editingBoundary = editingTransitionAfterClipId
+    if (editingBoundary != null) {
+        val current = transitionConfigs[editingBoundary] ?: ClipTransitionConfig()
+        val effects = listOf("Cut", "Cross Dissolve", "Dip to Black", "Dip to White", "Film Dissolve", "Push", "Slide", "Wipe")
+        AlertDialog(
+            onDismissRequest = { editingTransitionAfterClipId = null },
+            title = { Text("Transisi footage", color = Color.White) },
+            text = {
+                Column(
+                    modifier = Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text("Pilih efek untuk sambungan ini.", color = Muted, fontSize = 12.sp)
+                    effects.forEach { effect ->
+                        TextButton(onClick = {
+                            onTransitionChange(editingBoundary, if (effect == "Cut") ClipTransitionConfig() else current.copy(style = effect, durationMs = current.durationMs.coerceAtLeast(500)))
+                        }) {
+                            Text((if (current.style == effect) "✓ " else "") + effect, color = if (current.style == effect) Color(0xFF7DD3FC) else Color.White)
+                        }
+                    }
+                    if (current.style != "Cut") {
+                        Text("Durasi transisi", color = Muted, fontSize = 12.sp)
+                        listOf(250, 500, 750, 1000, 1500, 2000).forEach { duration ->
+                            TextButton(onClick = {
+                                onTransitionChange(editingBoundary, current.copy(durationMs = duration))
+                            }) {
+                                Text((if (current.durationMs == duration) "✓ " else "") + "${duration} ms", color = Color.White)
+                            }
+                        }
+                        Text("Maksimal 2 detik. Durasi aktual dibatasi oleh handle footage yang tersedia.", color = Muted, fontSize = 10.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { editingTransitionAfterClipId = null }) { Text("Selesai", color = Color(0xFF7DD3FC)) }
+            },
+            containerColor = Panel
+        )
     }
     val deletingClip = pendingDeleteClip
     if (deletingClip != null) {
