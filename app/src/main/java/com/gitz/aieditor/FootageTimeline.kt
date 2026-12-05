@@ -97,5 +97,7 @@ data class FootageTimeline(val clips: List<FootageClip> = emptyList()) {
 /** Transition selected for the boundary between two adjacent footage clips. */
 data class ClipTransitionConfig(
     val style: String = "Cut",
-    val durationMs: Int = 0
+    val durationMs: Int = 0,
+    /** Transition start relative to the cut: negative starts on the outgoing clip. */
+    val startOffsetMs: Int = -(durationMs / 2)
 )
