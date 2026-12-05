@@ -77,6 +77,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
@@ -2319,7 +2320,7 @@ private fun TimelineEditor(
                                 val transitionWidth = if (transition.durationMs > 0) {
                                     (transition.durationMs / 1000f * pxPerSecond).coerceAtLeast(18f).dp
                                 } else 18.dp
-                                Box(Modifier.width(0.dp).height(54.dp)) {
+                                Box(Modifier.width(0.dp).height(54.dp).zIndex(10f)) {
                                     Box(
                                         Modifier.align(Alignment.Center)
                                             .offset(x = -(transitionWidth / 2))
