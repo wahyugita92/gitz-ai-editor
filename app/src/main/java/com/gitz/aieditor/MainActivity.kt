@@ -98,11 +98,6 @@ import androidx.media3.transformer.Transformer
 import androidx.media3.effect.Presentation
 import androidx.media3.ui.PlayerView
 
-private data class ClipTransitionConfig(
-    val style: String = "Cut",
-    val durationMs: Int = 0
-)
-
 private data class EditHistorySnapshot(
     val captionWords: List<CaptionWord>,
     val captionStyle: CaptionStyleConfig,
@@ -595,7 +590,8 @@ private fun GitzHome() {
                                     visualDurationSeconds = visualDurationSeconds,
                                     voiceEnhancementStrength = voiceEnhancementStrength,
                                     transitionStyle = transitionStyle,
-                                    transitionDurationMs = transitionDurationMs
+                                    transitionDurationMs = transitionDurationMs,
+                                    transitionConfigs = transitionConfigs
                                 )
                             }
                             val moviesFolder = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir
