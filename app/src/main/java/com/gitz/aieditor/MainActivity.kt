@@ -199,6 +199,7 @@ private fun GitzHome() {
     var trimStartDraftMs by remember { mutableStateOf(0L) }
     var trimEndDraftMs by remember { mutableStateOf(1L) }
     var selectedFootageClipId by remember { mutableStateOf(footageTimeline.clips.firstOrNull()?.id) }
+    var previewPlayheadPositionMs by remember { mutableStateOf(0L) }
     var format by remember { mutableStateOf("9:16") }
     var exportMessage by remember { mutableStateOf<String?>(null) }
     var isExporting by remember { mutableStateOf(false) }
@@ -689,6 +690,7 @@ private fun GitzHome() {
                 VideoPreview(playlist = footageTimeline.clips.ifEmpty { listOf(FootageClip("single", videoUri!!.toString(), 1L, label = "Footage")) }, selectedClipId = selectedFootageClipId, words = captionWords, captionStyle = captionStyle, clips = if (footageTimeline.clips.size <= 1) previewClips else null,
                     previewGeneration = previewGeneration, autoZoomEnabled = autoZoomEnabled, outputFormat = format,
                     editingStyle = "Standard", zoomKeyframes = zoomKeyframes,
+                    onPositionChange = { previewPlayheadPositionMs = it },
                     onCaptionPositionChange = { x, y -> captionStyle = captionStyle.copy(offsetX = x, offsetY = y) },
                     onCaptionFontSizeChange = { size -> captionStyle = captionStyle.copy(fontSizeSp = size.coerceIn(12f, 48f)) },
                     onRenderClick = renderAction, onResetClick = { resetEditDialogOpen = true },
@@ -700,6 +702,7 @@ private fun GitzHome() {
             TimelineEditor(
                 clips = footageTimeline.clips,
                 selectedClipId = selectedFootageClipId,
+                playheadPositionMs = previewPlayheadPositionMs,
                 captionWords = captionWords,
                 enabled = !isExporting && !captionBusy,
                 onAdd = { footagePicker.launch(arrayOf("video/*")) },
@@ -1692,6 +1695,7 @@ private fun VideoPreview(
     outputFormat: String,
     editingStyle: String,
     zoomKeyframes: List<ZoomKeyframe>,
+    onPositionChange: (Long) -> Unit,
     onCaptionPositionChange: (Float, Float) -> Unit,
     onCaptionFontSizeChange: (Float) -> Unit,
     onRenderClick: () -> Unit,
@@ -1796,6 +1800,7 @@ private fun VideoPreview(
                 }
                 activeClipIndex = index
                 positionMs = currentPosition
+                onPositionChange(currentPosition)
                 durationMs = totalPlaylistDuration
                 val manual = interpolatePreviewKeyframe(zoomKeyframes, positionMs)
                 if (manual != null) {
@@ -2034,6 +2039,7 @@ private fun VideoPreview(
 private fun TimelineEditor(
     clips: List<FootageClip>,
     selectedClipId: String?,
+    playheadPositionMs: Long,
     captionWords: List<CaptionWord>,
     enabled: Boolean,
     onAdd: () -> Unit,
@@ -2070,7 +2076,10 @@ private fun TimelineEditor(
                 }
                 Column(Modifier.weight(1f).horizontalScroll(timelineScroll), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     // Timeline starts directly with footage; playhead belongs on the footage track only.
-                    Row(Modifier.width((totalDuration / 1000f * pxPerSecond).coerceAtLeast(42f).dp).height(54.dp), horizontalArrangement = Arrangement.spacedBy(0.dp)) {
+                    Box(
+                        Modifier.width((totalDuration / 1000f * pxPerSecond).coerceAtLeast(42f).dp).height(54.dp)
+                    ) {
+                    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(0.dp)) {
                         clips.forEachIndexed { index, clip ->
                             val sourceWidth = (clip.sourceDurationMs / 1000f * pxPerSecond).coerceAtLeast(30f).dp
                             val leftTrimWidth = (clip.trimStartMs / 1000f * pxPerSecond).coerceAtLeast(0f).dp
@@ -2128,6 +2137,11 @@ private fun TimelineEditor(
                                 }
                             }
                         }
+                    }
+                    // Playhead overlays the footage track only; it does not enter the ruler or caption track.
+                    val playheadX = (playheadPositionMs.coerceIn(0L, totalDuration) / 1000f * pxPerSecond).dp
+                    Box(Modifier.offset(x = (playheadX - 1.dp).coerceAtLeast(0.dp)).width(2.dp).height(54.dp).background(Color(0xFFFF5252)))
+                    Box(Modifier.offset(x = (playheadX - 4.dp).coerceAtLeast(0.dp)).width(8.dp).height(7.dp).clip(RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp)).background(Color(0xFFFF5252)))
                     }
                     if (captionWords.isNotEmpty()) {
                         Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
