@@ -1,11 +1,11 @@
 package com.gitz.aieditor
 
 /**
- * Shared timing math for Premiere-style centered transitions.
+ * Shared timing math for transitions placed directly on a cut.
  *
- * A centered transition of D milliseconds spans D/2 before the edit point and
- * D/2 after it. The source ranges deliberately include handles outside each
- * clip's visible trim range; source media itself is never modified.
+ * The outgoing transition uses the visible tail of the left clip and the
+ * incoming transition uses the visible head of the right clip. The original
+ * source files and trim values remain non-destructive.
  */
 data class CenteredTransitionPlan(
     val durationMs: Int,
@@ -21,11 +21,7 @@ object TransitionEngine {
     const val MAX_TRANSITION_DURATION_MS = 2_000
 
     fun maxCenteredDurationMs(left: FootageClip, right: FootageClip): Int {
-        val leftHandleMs = (left.sourceDurationMs - left.trimEndMs).coerceAtLeast(0L)
-        val rightHandleMs = right.trimStartMs.coerceAtLeast(0L)
         val available = minOf(
-            leftHandleMs * 2L,
-            rightHandleMs * 2L,
             left.durationMs,
             right.durationMs,
             MAX_TRANSITION_DURATION_MS.toLong()
@@ -41,9 +37,7 @@ object TransitionEngine {
     ): CenteredTransitionPlan {
         require(requestedDurationMs > 0) { "Transition duration must be positive." }
         val duration = requestedDurationMs.coerceAtMost(maxCenteredDurationMs(left, right))
-        require(duration > 0) {
-            "Not enough source handles for a centered transition. Trim the end of the left clip and the start of the right clip to create handles."
-        }
+        require(duration > 0) { "Both clips must contain visible frames for a transition." }
         val before = duration / 2L
         val after = duration - before
         return CenteredTransitionPlan(
@@ -51,8 +45,8 @@ object TransitionEngine {
             timelineStartMs = editPointMs - before,
             timelineEndMs = editPointMs + after,
             leftSourceStartMs = left.trimEndMs - before,
-            leftSourceEndMs = left.trimEndMs + after,
-            rightSourceStartMs = right.trimStartMs - before,
+            leftSourceEndMs = left.trimEndMs,
+            rightSourceStartMs = right.trimStartMs,
             rightSourceEndMs = right.trimStartMs + after
         )
     }
