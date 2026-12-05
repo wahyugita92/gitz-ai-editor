@@ -2499,9 +2499,28 @@ private fun TimelineEditor(
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Text("Pilih efek untuk sambungan ini.", color = Muted, fontSize = 12.sp)
+                    fun alignedOffsetForDuration(newDuration: Int): Int {
+                        val raw = when {
+                            current.durationMs <= 0 -> -(newDuration / 2)
+                            current.startOffsetMs == 0 -> 0
+                            current.startOffsetMs == -current.durationMs -> -newDuration
+                            else -> -(newDuration / 2)
+                        }
+                        val leftLimit = -(leftBoundaryClip?.durationMs?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: 0)
+                        val rightLimit = rightBoundaryClip?.durationMs?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: 0
+                        return raw.coerceIn(leftLimit, rightLimit - newDuration)
+                    }
                     effects.forEach { effect ->
                         TextButton(onClick = {
-                            onTransitionChange(editingBoundary, if (effect == "Cut") ClipTransitionConfig() else current.copy(style = effect, durationMs = current.durationMs.coerceAtLeast(500).coerceAtMost(maxCenteredDurationMs.coerceAtLeast(100))) )
+                            if (effect == "Cut") {
+                                onTransitionChange(editingBoundary, ClipTransitionConfig())
+                            } else {
+                                val newDuration = current.durationMs.coerceAtLeast(500).coerceAtMost(maxCenteredDurationMs.coerceAtLeast(100))
+                                onTransitionChange(
+                                    editingBoundary,
+                                    current.copy(style = effect, durationMs = newDuration, startOffsetMs = alignedOffsetForDuration(newDuration))
+                                )
+                            }
                         }) {
                             Text((if (current.style == effect) "✓ " else "") + effect, color = if (current.style == effect) Color(0xFF7DD3FC) else Color.White)
                         }
@@ -2513,7 +2532,10 @@ private fun TimelineEditor(
                                 "Start at Cut" to 0,
                                 "Center at Cut" to -(current.durationMs / 2),
                                 "End at Cut" to -current.durationMs
-                            ).forEach { (label, offset) ->
+                            ).forEach { (label, rawOffset) ->
+                                val leftLimit = -(leftBoundaryClip?.durationMs?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: 0)
+                                val rightLimit = rightBoundaryClip?.durationMs?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: 0
+                                val offset = rawOffset.coerceIn(leftLimit, rightLimit - current.durationMs)
                                 TextButton(
                                     onClick = {
                                         onTransitionChange(editingBoundary, current.copy(startOffsetMs = offset))
@@ -2528,9 +2550,14 @@ private fun TimelineEditor(
                             }
                         }
                         Text("Durasi transisi", color = Muted, fontSize = 12.sp)
-                        listOf(250, 500, 750, 1000, 1500, 2000).filter { it <= maxCenteredDurationMs }.forEach { duration ->
+                        val alignmentMaxDuration = when {
+                            current.startOffsetMs == 0 -> rightBoundaryClip?.durationMs?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: 0
+                            current.startOffsetMs == -current.durationMs -> leftBoundaryClip?.durationMs?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: 0
+                            else -> maxCenteredDurationMs
+                        }
+                        listOf(250, 500, 750, 1000, 1500, 2000).filter { it <= minOf(maxCenteredDurationMs, alignmentMaxDuration) }.forEach { duration ->
                             TextButton(onClick = {
-                                onTransitionChange(editingBoundary, current.copy(durationMs = duration))
+                                onTransitionChange(editingBoundary, current.copy(durationMs = duration, startOffsetMs = alignedOffsetForDuration(duration)))
                             }) {
                                 Text((if (current.durationMs == duration) "✓ " else "") + "${duration} ms", color = Color.White)
                             }
