@@ -1995,7 +1995,7 @@ private fun VideoPreview(
                 factory = { viewContext ->
                     (android.view.LayoutInflater.from(viewContext)
                         .inflate(R.layout.player_preview, null, false) as PlayerView).apply {
-                        player = crossfadePlayer
+                        this.player = crossfadePlayer
                         useController = false
                         resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
                     }
