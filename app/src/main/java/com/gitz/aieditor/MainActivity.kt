@@ -2064,21 +2064,12 @@ private fun TimelineEditor(
             }
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top) {
-                Column(Modifier.width(38.dp).padding(top = 19.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Column(Modifier.width(38.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text("VIDEO", color = Color(0xFFB8C7DD), fontSize = 8.sp, fontWeight = FontWeight.Bold)
                     if (captionWords.isNotEmpty()) Text("TEKS", color = Color(0xFFD4BFFF), fontSize = 8.sp, fontWeight = FontWeight.Bold)
                 }
                 Column(Modifier.weight(1f).horizontalScroll(timelineScroll), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    // Time ruler and clips share one horizontal coordinate system and scroll together.
-                    val timelineWidth = (totalDuration / 1000f * pxPerSecond).coerceAtLeast(42f).dp
-                    Box(Modifier.width(timelineWidth).height(16.dp)) {
-                        val tickCount = (totalDuration / 5000L).toInt().coerceAtMost(200)
-                        for (tick in 0..tickCount) {
-                            val x = (tick * 5f * pxPerSecond).dp
-                            Text("%02d:%02d".format((tick * 5) / 60, (tick * 5) % 60), color = Muted, fontSize = 8.sp, modifier = Modifier.offset(x = x))
-                            Box(Modifier.offset(x = x, y = 12.dp).width(1.dp).height(4.dp).background(Color(0xFF687386)))
-                        }
-                    }
+                    // Timeline starts directly with footage; playhead belongs on the footage track only.
                     Row(Modifier.width((totalDuration / 1000f * pxPerSecond).coerceAtLeast(42f).dp).height(54.dp), horizontalArrangement = Arrangement.spacedBy(0.dp)) {
                         clips.forEachIndexed { index, clip ->
                             val sourceWidth = (clip.sourceDurationMs / 1000f * pxPerSecond).coerceAtLeast(30f).dp
