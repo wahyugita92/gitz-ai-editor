@@ -2510,6 +2510,27 @@ private fun TimelineEditor(
                         }
                     }
                     if (current.style != "Cut") {
+                        Text("Alignment transisi", color = Muted, fontSize = 12.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            listOf(
+                                "Start at Cut" to 0,
+                                "Center at Cut" to -(current.durationMs / 2),
+                                "End at Cut" to -current.durationMs
+                            ).forEach { (label, offset) ->
+                                TextButton(
+                                    onClick = {
+                                        onTransitionChange(editingBoundary, current.copy(startOffsetMs = offset))
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 5.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        (if (current.startOffsetMs == offset) "✓ " else "") + label,
+                                        color = if (current.startOffsetMs == offset) Color(0xFF7DD3FC) else Color.White,
+                                        fontSize = 10.sp
+                                    )
+                                }
+                            }
+                        }
                         Text("Durasi transisi", color = Muted, fontSize = 12.sp)
                         listOf(250, 500, 750, 1000, 1500, 2000).filter { it <= maxCenteredDurationMs }.forEach { duration ->
                             TextButton(onClick = {
@@ -2522,7 +2543,7 @@ private fun TimelineEditor(
                             "Transisi mengambil bagian akhir footage kiri dan bagian awal footage kanan. Maksimum durasi: ${maxCenteredDurationMs} ms.",
                             color = Color(0xFF93C5FD), fontSize = 10.sp
                         )
-                        Text("Blok transisi berada tepat di sambungan dan durasinya bisa ditarik ke kiri atau kanan.", color = Muted, fontSize = 10.sp)
+                        Text("Tarik tepi kiri/kanan untuk mengubah durasi. Tarik bagian tengah untuk menggeser posisi transisi.", color = Muted, fontSize = 10.sp)
                     }
                 }
             },
