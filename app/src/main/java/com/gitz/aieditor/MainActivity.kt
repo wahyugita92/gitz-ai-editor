@@ -686,7 +686,7 @@ private fun GitzHome() {
                     }
                 }
             } else {
-                VideoPreview(playlist = footageTimeline.clips.ifEmpty { listOf(FootageClip("single", videoUri!!.toString(), 1L, label = "Footage")) }, words = captionWords, captionStyle = captionStyle, clips = if (footageTimeline.clips.size <= 1) previewClips else null,
+                VideoPreview(playlist = footageTimeline.clips.ifEmpty { listOf(FootageClip("single", videoUri!!.toString(), 1L, label = "Footage")) }, selectedClipId = selectedFootageClipId, words = captionWords, captionStyle = captionStyle, clips = if (footageTimeline.clips.size <= 1) previewClips else null,
                     previewGeneration = previewGeneration, autoZoomEnabled = autoZoomEnabled, outputFormat = format,
                     editingStyle = "Standard", zoomKeyframes = zoomKeyframes,
                     onCaptionPositionChange = { x, y -> captionStyle = captionStyle.copy(offsetX = x, offsetY = y) },
@@ -716,7 +716,11 @@ private fun GitzHome() {
                     replaceFootagePicker.launch(arrayOf("video/*"))
                 },
                 onTrimRange = { clip, startMs, endMs ->
-                    runCatching { persistFootageTimeline(footageTimeline.trim(clip.id, startMs, endMs)) }
+                    runCatching {
+                        persistFootageTimeline(footageTimeline.trim(clip.id, startMs, endMs))
+                        // Refresh the main preview on every drag update so it follows the trim handles.
+                        previewGeneration += 1L
+                    }
                 },
                 onMove = { clip, index -> persistFootageTimeline(footageTimeline.move(clip.id, index)) },
                 onDelete = { clip ->
@@ -1679,6 +1683,7 @@ private fun subtractClipRanges(clips: List<Pair<Long, Long>>, removalRanges: Lis
 @Composable
 private fun VideoPreview(
     playlist: List<FootageClip>,
+    selectedClipId: String?,
     words: List<CaptionWord>,
     captionStyle: CaptionStyleConfig,
     clips: List<Pair<Long, Long>>?,
@@ -1738,7 +1743,7 @@ private fun VideoPreview(
     DisposableEffect(player) {
         onDispose { player.release() }
     }
-    DisposableEffect(player, previewClips, outputFormat, previewGeneration) {
+    DisposableEffect(player, playlistItems, previewClips, outputFormat, previewGeneration, selectedClipId) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
             override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
@@ -1752,11 +1757,13 @@ private fun VideoPreview(
         // footage automatically, preserving the order selected in the footage list.
         player.stop()
         player.clearMediaItems()
-        player.setMediaItems(playlistItems)
-        activeClipIndex = 0
-        positionMs = previewClips?.firstOrNull()?.first ?: 0L
+        val targetClipIndex = playlist.indexOfFirst { it.id == selectedClipId }.takeIf { it >= 0 } ?: 0
+        player.setMediaItems(playlistItems, targetClipIndex, 0L)
+        activeClipIndex = targetClipIndex
+        positionMs = playlistDurations.take(targetClipIndex).sum()
         player.prepare()
-        if (previewClips?.firstOrNull() != null) player.seekTo(previewClips.first().first)
+        if (!previewClips.isNullOrEmpty() && playlist.size <= 1) player.seekTo(previewClips.first().first)
+        else player.seekTo(targetClipIndex, 0L)
         player.playWhenReady = true
         isPlaying = true
         onDispose { player.removeListener(listener) }
