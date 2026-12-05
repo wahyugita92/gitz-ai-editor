@@ -14,6 +14,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -2314,41 +2315,58 @@ private fun TimelineEditor(
                             if (index < clips.lastIndex) {
                                 val boundaryId = "${clip.id}|${clips[index + 1].id}"
                                 val transition = transitionConfigs[boundaryId] ?: ClipTransitionConfig()
-                                // Zero-width anchor keeps clips touching; transition control overlays the join.
+                                // Adobe-style transition block overlays both clip ends; the clips themselves stay touching.
+                                val transitionWidth = if (transition.durationMs > 0) {
+                                    (transition.durationMs / 1000f * pxPerSecond).coerceAtLeast(18f).dp
+                                } else 18.dp
                                 Box(Modifier.width(0.dp).height(54.dp)) {
-                                Box(
-                                    Modifier.offset(x = (-14).dp).width(28.dp).height(54.dp)
-                                        .clip(RoundedCornerShape(5.dp))
-                                        .background(if (transition.durationMs > 0) Color(0xFF263B50) else Color(0xFF171D29))
-                                        .border(1.dp, if (transition.durationMs > 0) Color(0xFF38BDF8) else Color(0xFF465267), RoundedCornerShape(5.dp))
-                                        .clickable(enabled = enabled) { editingTransitionAfterClipId = boundaryId }
-                                        .pointerInput(boundaryId, enabled, transition.style) {
-                                            if (enabled && transition.durationMs > 0) {
-                                                var currentDurationMs = transition.durationMs
-                                                var fractionalMs = 0f
-                                                detectDragGestures { change, dragAmount ->
-                                                    change.consume()
-                                                    // 28dp horizontal drag changes the transition by one second.
-                                                    val exactDeltaMs = (dragAmount.x / density / 28f * 1000f) + fractionalMs
-                                                    val deltaMs = exactDeltaMs.toInt()
-                                                    fractionalMs = exactDeltaMs - deltaMs
-                                                    val maxDuration = TransitionEngine.maxCenteredDurationMs(clip, clips[index + 1]).coerceAtLeast(100)
-                                                    val updatedDuration = (currentDurationMs + deltaMs).coerceIn(100, maxDuration)
-                                                    if (updatedDuration != currentDurationMs) {
-                                                        currentDurationMs = updatedDuration
-                                                        onTransitionChange(boundaryId, transition.copy(durationMs = updatedDuration))
+                                    Box(
+                                        Modifier.align(Alignment.Center)
+                                            .offset(x = -(transitionWidth / 2))
+                                            .width(transitionWidth)
+                                            .height(28.dp)
+                                            .clip(RoundedCornerShape(2.dp))
+                                            .background(if (transition.durationMs > 0) Color(0xFFB8BEC8) else Color(0xFF303846))
+                                            .border(1.dp, if (transition.durationMs > 0) Color(0xFFE5E7EB) else Color(0xFF64748B), RoundedCornerShape(2.dp))
+                                            .clickable(enabled = enabled) { editingTransitionAfterClipId = boundaryId }
+                                            .pointerInput(boundaryId, enabled, transition.style, transition.durationMs) {
+                                                if (enabled && transition.durationMs > 0) {
+                                                    var currentDurationMs = transition.durationMs
+                                                    var fractionalMs = 0f
+                                                    detectDragGestures { change, dragAmount ->
+                                                        change.consume()
+                                                        val exactDeltaMs = (dragAmount.x / density / 28f * 1000f) + fractionalMs
+                                                        val deltaMs = exactDeltaMs.toInt()
+                                                        fractionalMs = exactDeltaMs - deltaMs
+                                                        val maxDuration = TransitionEngine.maxCenteredDurationMs(clip, clips[index + 1]).coerceAtLeast(100)
+                                                        val updatedDuration = (currentDurationMs + deltaMs).coerceIn(100, maxDuration)
+                                                        if (updatedDuration != currentDurationMs) {
+                                                            currentDurationMs = updatedDuration
+                                                            onTransitionChange(boundaryId, transition.copy(durationMs = updatedDuration))
+                                                        }
                                                     }
                                                 }
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (transition.durationMs > 0) {
+                                            Canvas(Modifier.fillMaxSize()) {
+                                                val step = 10.dp.toPx()
+                                                var x = -size.height
+                                                while (x < size.width) {
+                                                    drawLine(
+                                                        color = Color(0xFF596273),
+                                                        start = androidx.compose.ui.geometry.Offset(x, 0f),
+                                                        end = androidx.compose.ui.geometry.Offset(x + size.height, size.height),
+                                                        strokeWidth = 2.dp.toPx()
+                                                    )
+                                                    x += step
+                                                }
                                             }
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                                        Text(if (transition.durationMs > 0) "✦" else "+", color = if (transition.durationMs > 0) Color(0xFF7DD3FC) else Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                        Text(if (transition.durationMs > 0) "${transition.durationMs}ms" else "FX", color = Color(0xFFCBD5E1), fontSize = 6.sp, maxLines = 1)
-                                        if (transition.durationMs > 0) Text("↔ drag", color = Color(0xFF93C5FD), fontSize = 5.sp, maxLines = 1)
+                                        } else {
+                                            Text("+", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                        }
                                     }
-                                }
                                 }
                             }
                         }
