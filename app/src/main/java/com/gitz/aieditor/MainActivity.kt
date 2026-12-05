@@ -2339,10 +2339,9 @@ private fun TimelineEditor(
                                         .clip(RoundedCornerShape(3.dp))
                                         .background(if (transition.durationMs > 0) Color(0xFFFFA726) else Color(0xFF303846))
                                         .border(1.dp, if (transition.durationMs > 0) Color(0xFFFFCC80) else Color(0xFF8290A5), RoundedCornerShape(3.dp))
-                                        .clickable(enabled = enabled) { editingTransitionAfterClipId = boundaryId }
-                                        .pointerInput(boundaryId, enabled, pxPerSecond) {
+                                        // Put the long-press drag recognizer before clickable so it can claim the gesture.
+                                        .pointerInput(boundaryId, enabled, pxPerSecond, transition.durationMs) {
                                             if (enabled && transition.durationMs > 0) {
-                                                // Hold anywhere on the orange block, then drag left/right to resize its duration.
                                                 var currentDurationMs = transition.durationMs
                                                 var fractionalMs = 0f
                                                 detectDragGesturesAfterLongPress(
@@ -2363,7 +2362,8 @@ private fun TimelineEditor(
                                                     }
                                                 }
                                             }
-                                        },
+                                        }
+                                        .clickable(enabled = enabled) { editingTransitionAfterClipId = boundaryId },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     if (transition.durationMs > 0) {
