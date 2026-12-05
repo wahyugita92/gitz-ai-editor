@@ -180,6 +180,12 @@ object SilenceAutoEditor {
         transitionConfigs: Map<String, ClipTransitionConfig> = emptyMap()
     ): List<EditedMediaItem> {
         require(footage.isNotEmpty()) { "Tambahkan minimal satu footage." }
+        val unsupportedTransitions = transitionConfigs.values
+            .filter { it.durationMs > 0 && it.style !in setOf("Dip to Black", "Dip to White") }
+            .map { it.style }.distinct()
+        require(unsupportedTransitions.isEmpty()) {
+            "Efek ${unsupportedTransitions.joinToString(", ")} belum tersedia untuk render. Pilih Dip to Black, Dip to White, atau Cut dulu."
+        }
         var timelineOffsetMs = 0L
         return footage.mapIndexed { index, clip ->
             val clipStartOnTimeline = timelineOffsetMs
@@ -209,8 +215,8 @@ object SilenceAutoEditor {
                 "Dip to White" -> android.graphics.Color.WHITE
                 else -> null
             }
-            val edgeFadeDurationMs = ((previousTransition?.durationMs ?: nextTransition?.durationMs ?: 0) / 2)
-                .coerceIn(1, 1000)
+            val edgeFadeInDurationMs = previousTransition?.durationMs?.div(2)?.coerceIn(1, 1000) ?: 0
+            val edgeFadeOutDurationMs = nextTransition?.durationMs?.div(2)?.coerceIn(1, 1000) ?: 0
             val items = createEditedItems(
                 context = context,
                 uri = Uri.parse(clip.sourceUri),
@@ -229,7 +235,8 @@ object SilenceAutoEditor {
                 transitionDurationMs = transitionDurationMs,
                 edgeFadeInColor = previousDipColor,
                 edgeFadeOutColor = nextDipColor,
-                edgeFadeDurationMs = edgeFadeDurationMs
+                edgeFadeInDurationMs = edgeFadeInDurationMs,
+                edgeFadeOutDurationMs = edgeFadeOutDurationMs
             )
             timelineOffsetMs = clipEndOnTimeline
             items
@@ -254,7 +261,8 @@ object SilenceAutoEditor {
         transitionDurationMs: Int = 350,
         edgeFadeInColor: Int? = null,
         edgeFadeOutColor: Int? = null,
-        edgeFadeDurationMs: Int = 0
+        edgeFadeInDurationMs: Int = 0,
+        edgeFadeOutDurationMs: Int = 0
     ): List<EditedMediaItem> {
         var sequenceStartMs = 0L
         return clips.mapIndexed { index, (startMs, endMs) ->
@@ -325,19 +333,19 @@ object SilenceAutoEditor {
             val overlays = mutableListOf<androidx.media3.effect.TextureOverlay>()
             if (index == 0 && visualUri != null) overlays.add(ImageCutawayOverlay(context, visualUri, visualDurationSeconds * 1_000_000L))
             if (editingStyle == "Cinematic") overlays.add(CinematicBarsOverlay())
-            if (edgeFadeInColor != null && edgeFadeDurationMs > 0) {
+            if (edgeFadeInColor != null && edgeFadeInDurationMs > 0) {
                 overlays.add(ClipFadeOverlay(
                     clipDurationUs = (endMs - startMs).coerceAtLeast(0L) * 1_000L,
-                    fadeDurationUs = edgeFadeDurationMs.toLong() * 1_000L,
+                    fadeDurationUs = edgeFadeInDurationMs.toLong() * 1_000L,
                     fadeColor = edgeFadeInColor,
                     fadeInEnabled = true,
                     fadeOutEnabled = false
                 ))
             }
-            if (edgeFadeOutColor != null && edgeFadeDurationMs > 0) {
+            if (edgeFadeOutColor != null && edgeFadeOutDurationMs > 0) {
                 overlays.add(ClipFadeOverlay(
                     clipDurationUs = (endMs - startMs).coerceAtLeast(0L) * 1_000L,
-                    fadeDurationUs = edgeFadeDurationMs.toLong() * 1_000L,
+                    fadeDurationUs = edgeFadeOutDurationMs.toLong() * 1_000L,
                     fadeColor = edgeFadeOutColor,
                     fadeInEnabled = false,
                     fadeOutEnabled = true
