@@ -2350,11 +2350,7 @@ private fun TimelineEditor(
                                         .clip(RoundedCornerShape(3.dp))
                                         .background(if (transition.durationMs > 0) Color(0xFFFFA726) else Color(0xFF303846))
                                         .border(1.dp, if (transition.durationMs > 0) Color(0xFFFFCC80) else Color(0xFF8290A5), RoundedCornerShape(3.dp))
-                                        .combinedClickable(
-                                            enabled = enabled,
-                                            onClick = { editingTransitionAfterClipId = boundaryId },
-                                            onLongClick = { }
-                                        )
+.clickable(enabled = enabled) { editingTransitionAfterClipId = boundaryId }
                                         .pointerInput(boundaryId, enabled, pxPerSecond) {
                                             if (enabled && transition.durationMs > 0) {
                                                 var startOffset = transition.startOffsetMs
@@ -2363,7 +2359,7 @@ private fun TimelineEditor(
                                                 var dragMode = 0 // move body, trim left edge, trim right edge
                                                 detectDragGestures(
                                                     onDragStart = { down ->
-                                                        val edgePx = 16.dp.toPx()
+                                                        val edgePx = 7.dp.toPx()
                                                         dragMode = when {
                                                             down.x <= edgePx -> 1
                                                             down.x >= size.width - edgePx -> 2
@@ -2385,8 +2381,9 @@ private fun TimelineEditor(
                                                             when (dragMode) {
                                                                 1 -> {
                                                                     val fixedEnd = startOffset + duration
-                                                                    nextStart = (startOffset + deltaMs).coerceIn(leftLimit, fixedEnd - minDuration)
-                                                                    nextDuration = (fixedEnd - nextStart).coerceAtMost(maxDuration)
+                                                                    val earliestStart = maxOf(leftLimit, fixedEnd - maxDuration)
+                                                                    nextStart = (startOffset + deltaMs).coerceIn(earliestStart, fixedEnd - minDuration)
+                                                                    nextDuration = fixedEnd - nextStart
                                                                 }
                                                                 2 -> {
                                                                     nextStart = startOffset
