@@ -1856,7 +1856,7 @@ private fun VideoPreview(
         if (strongestAlpha > 0f && overlayColor != null) overlayColor to strongestAlpha else null
     }
 
-    DisposableEffect(player, previewClips, zoomKeyframes, autoZoomEnabled) {
+    DisposableEffect(player, previewClips, zoomKeyframes, autoZoomEnabled, transitionConfigs, crossfadePlayer) {
         val handler = Handler(Looper.getMainLooper())
         val ticker = object : Runnable {
             override fun run() {
