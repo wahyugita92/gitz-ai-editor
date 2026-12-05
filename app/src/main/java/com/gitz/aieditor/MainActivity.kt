@@ -2313,60 +2313,68 @@ private fun TimelineEditor(
                                     }
                                 }
                             }
+                        }
+                    }
+                    // Draw transitions in a separate overlay AFTER the footage row so later clips cannot cover them.
+                    Box(Modifier.fillMaxSize()) {
+                        clips.forEachIndexed { index, clip ->
                             if (index < clips.lastIndex) {
-                                val boundaryId = "${clip.id}|${clips[index + 1].id}"
+                                val nextClip = clips[index + 1]
+                                val boundaryId = "${clip.id}|${nextClip.id}"
                                 val transition = transitionConfigs[boundaryId] ?: ClipTransitionConfig()
-                                // Adobe-style transition block overlays both clip ends; the clips themselves stay touching.
                                 val transitionWidth = if (transition.durationMs > 0) {
                                     (transition.durationMs / 1000f * pxPerSecond).coerceAtLeast(18f).dp
-                                } else 18.dp
-                                Box(Modifier.width(0.dp).height(54.dp).zIndex(10f)) {
-                                    Box(
-                                        Modifier.align(Alignment.Center)
-                                            .offset(x = -(transitionWidth / 2))
-                                            .width(transitionWidth)
-                                            .height(28.dp)
-                                            .clip(RoundedCornerShape(2.dp))
-                                            .background(if (transition.durationMs > 0) Color(0xFFB8BEC8) else Color(0xFF303846))
-                                            .border(1.dp, if (transition.durationMs > 0) Color(0xFFE5E7EB) else Color(0xFF64748B), RoundedCornerShape(2.dp))
-                                            .clickable(enabled = enabled) { editingTransitionAfterClipId = boundaryId }
-                                            .pointerInput(boundaryId, enabled, transition.style, transition.durationMs) {
-                                                if (enabled && transition.durationMs > 0) {
-                                                    var currentDurationMs = transition.durationMs
-                                                    var fractionalMs = 0f
-                                                    detectDragGestures { change, dragAmount ->
-                                                        change.consume()
-                                                        val exactDeltaMs = (dragAmount.x / density / 28f * 1000f) + fractionalMs
-                                                        val deltaMs = exactDeltaMs.toInt()
-                                                        fractionalMs = exactDeltaMs - deltaMs
-                                                        val maxDuration = TransitionEngine.maxCenteredDurationMs(clip, clips[index + 1]).coerceAtLeast(100)
-                                                        val updatedDuration = (currentDurationMs + deltaMs).coerceIn(100, maxDuration)
-                                                        if (updatedDuration != currentDurationMs) {
-                                                            currentDurationMs = updatedDuration
-                                                            onTransitionChange(boundaryId, transition.copy(durationMs = updatedDuration))
-                                                        }
+                                } else 24.dp
+                                val joinX = clips.take(index + 1).sumOf { item ->
+                                    val sourceWidth = (item.sourceDurationMs / 1000f * pxPerSecond).coerceAtLeast(30f)
+                                    val activeWidth = (item.durationMs / 1000f * pxPerSecond).coerceAtLeast(20f)
+                                    if (item.id == trimModeClipId) sourceWidth else activeWidth
+                                }.dp
+                                Box(
+                                    Modifier.align(Alignment.CenterStart)
+                                        .offset(x = joinX - transitionWidth / 2)
+                                        .width(transitionWidth)
+                                        .height(30.dp)
+                                        .clip(RoundedCornerShape(3.dp))
+                                        .background(if (transition.durationMs > 0) Color(0xFFB8BEC8) else Color(0xFF303846))
+                                        .border(1.dp, if (transition.durationMs > 0) Color(0xFFE5E7EB) else Color(0xFF8290A5), RoundedCornerShape(3.dp))
+                                        .clickable(enabled = enabled) { editingTransitionAfterClipId = boundaryId }
+                                        .pointerInput(boundaryId, enabled, transition.style, transition.durationMs) {
+                                            if (enabled && transition.durationMs > 0) {
+                                                var currentDurationMs = transition.durationMs
+                                                var fractionalMs = 0f
+                                                detectDragGestures { change, dragAmount ->
+                                                    change.consume()
+                                                    val exactDeltaMs = (dragAmount.x / density / 28f * 1000f) + fractionalMs
+                                                    val deltaMs = exactDeltaMs.toInt()
+                                                    fractionalMs = exactDeltaMs - deltaMs
+                                                    val maxDuration = TransitionEngine.maxCenteredDurationMs(clip, nextClip).coerceAtLeast(100)
+                                                    val updatedDuration = (currentDurationMs + deltaMs).coerceIn(100, maxDuration)
+                                                    if (updatedDuration != currentDurationMs) {
+                                                        currentDurationMs = updatedDuration
+                                                        onTransitionChange(boundaryId, transition.copy(durationMs = updatedDuration))
                                                     }
                                                 }
-                                            },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        if (transition.durationMs > 0) {
-                                            Canvas(Modifier.fillMaxSize()) {
-                                                val step = 10.dp.toPx()
-                                                var x = -size.height
-                                                while (x < size.width) {
-                                                    drawLine(
-                                                        color = Color(0xFF596273),
-                                                        start = androidx.compose.ui.geometry.Offset(x, 0f),
-                                                        end = androidx.compose.ui.geometry.Offset(x + size.height, size.height),
-                                                        strokeWidth = 2.dp.toPx()
-                                                    )
-                                                    x += step
-                                                }
                                             }
-                                        } else {
-                                            Text("+", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (transition.durationMs > 0) {
+                                        Canvas(Modifier.fillMaxSize()) {
+                                            val step = 10.dp.toPx()
+                                            var x = -size.height
+                                            while (x < size.width) {
+                                                drawLine(
+                                                    color = Color(0xFF596273),
+                                                    start = androidx.compose.ui.geometry.Offset(x, 0f),
+                                                    end = androidx.compose.ui.geometry.Offset(x + size.height, size.height),
+                                                    strokeWidth = 2.dp.toPx()
+                                                )
+                                                x += step
+                                            }
                                         }
+                                    } else {
+                                        Text("+", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
