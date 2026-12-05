@@ -1854,9 +1854,13 @@ private fun VideoPreview(
             }
             val duration = config?.durationMs?.coerceIn(0, 2000) ?: 0
             if (color != null && duration > 0) {
+                val transitionStart = elapsedBeforeClip + (config?.startOffsetMs ?: -(duration / 2))
+                val transitionEnd = transitionStart + duration
                 val half = duration / 2f
-                val distance = kotlin.math.abs(positionMs - elapsedBeforeClip.toFloat())
-                val alpha = (1f - distance / half.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                val progress = ((positionMs - transitionStart).toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+                val alpha = if (positionMs in transitionStart..transitionEnd) {
+                    (if (progress <= 0.5f) progress * 2f else (1f - progress) * 2f).coerceIn(0f, 1f)
+                } else 0f
                 if (alpha > strongestAlpha) {
                     strongestAlpha = alpha
                     overlayColor = color
@@ -1881,9 +1885,8 @@ private fun VideoPreview(
                     boundaryStart += playlist[boundaryIndex].durationMs
                     val transition = transitionConfigs["${playlist[boundaryIndex].id}|${playlist[boundaryIndex + 1].id}"]
                     if (transition?.style == "Cross Dissolve" && transition.durationMs > 0) {
-                        val halfWindow = transition.durationMs / 2L
-                        val windowStart = boundaryStart - halfWindow
-                        val windowEnd = boundaryStart + halfWindow
+                        val windowStart = boundaryStart + transition.startOffsetMs
+                        val windowEnd = windowStart + transition.durationMs
                         if (currentPosition in (windowStart - 1500L)..windowEnd) {
                             nextCrossfadeIndex = boundaryIndex + 1
                         }
@@ -2352,7 +2355,7 @@ private fun TimelineEditor(
                                             onClick = { editingTransitionAfterClipId = boundaryId },
                                             onLongClick = { }
                                         )
-                                        .pointerInput(boundaryId, enabled, pxPerSecond, transition.durationMs, transition.startOffsetMs) {
+                                        .pointerInput(boundaryId, enabled, pxPerSecond) {
                                             if (enabled && transition.durationMs > 0) {
                                                 var startOffset = transition.startOffsetMs
                                                 var duration = transition.durationMs
