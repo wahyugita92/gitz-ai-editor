@@ -2223,7 +2223,7 @@ private fun TimelineEditor(
                 Column(Modifier.weight(1f).horizontalScroll(timelineScroll), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     // Timeline starts directly with footage; playhead belongs on the footage track only.
                     Box(
-                        Modifier.width(((displayedTimelineDuration / 1000f * pxPerSecond).coerceAtLeast(42f) + (clips.size - 1).coerceAtLeast(0) * 28f + 38f).dp).height(54.dp)
+                        Modifier.width(((displayedTimelineDuration / 1000f * pxPerSecond).coerceAtLeast(42f) + 38f).dp).height(54.dp)
                     ) {
                     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(0.dp)) {
                         clips.forEachIndexed { index, clip ->
@@ -2236,7 +2236,7 @@ private fun TimelineEditor(
                             val rightTrimWidth = (sourceWidth - leftTrimWidth - activeWidth).coerceAtLeast(0.dp)
                             val isTrimming = clip.id == trimModeClipId
                             val displayWidth = if (isTrimming) sourceWidth else activeWidth
-                            Box(Modifier.width(displayWidth).fillMaxHeight().padding(end = 1.dp).clip(RoundedCornerShape(4.dp))
+                            Box(Modifier.width(displayWidth).fillMaxHeight().clip(RoundedCornerShape(4.dp))
                                 .background(if (clip.id == selectedClipId) Color(0xFF35285A) else Color(0xFF202938))
                                 .border(if (clip.id == selectedClipId) 2.dp else 1.dp, if (clip.id == selectedClipId) Accent else Color(0xFF3A4659), RoundedCornerShape(4.dp))
                                 .combinedClickable(
@@ -2314,8 +2314,10 @@ private fun TimelineEditor(
                             if (index < clips.lastIndex) {
                                 val boundaryId = "${clip.id}|${clips[index + 1].id}"
                                 val transition = transitionConfigs[boundaryId] ?: ClipTransitionConfig()
+                                // Zero-width anchor keeps clips touching; transition control overlays the join.
+                                Box(Modifier.width(0.dp).height(54.dp)) {
                                 Box(
-                                    Modifier.width(28.dp).height(54.dp)
+                                    Modifier.offset(x = (-14).dp).width(28.dp).height(54.dp)
                                         .clip(RoundedCornerShape(5.dp))
                                         .background(if (transition.durationMs > 0) Color(0xFF263B50) else Color(0xFF171D29))
                                         .border(1.dp, if (transition.durationMs > 0) Color(0xFF38BDF8) else Color(0xFF465267), RoundedCornerShape(5.dp))
@@ -2347,11 +2349,12 @@ private fun TimelineEditor(
                                         if (transition.durationMs > 0) Text("↔ drag", color = Color(0xFF93C5FD), fontSize = 5.sp, maxLines = 1)
                                     }
                                 }
+                                }
                             }
                         }
                     }
                     // The add control occupies only the trailing gutter; footage positions and durations stay unchanged.
-                    val addX = ((displayedTimelineDuration / 1000f * pxPerSecond).coerceAtLeast(42f) + (clips.size - 1).coerceAtLeast(0) * 28f).dp
+                    val addX = ((displayedTimelineDuration / 1000f * pxPerSecond).coerceAtLeast(42f)).dp
                     Box(
                         Modifier.offset(x = addX + 3.dp, y = 12.dp).size(28.dp)
                             .clip(CircleShape).background(if (enabled) Color(0xFF238B57) else Color(0xFF46515F))
