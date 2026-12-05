@@ -2056,6 +2056,12 @@ private fun TimelineEditor(
     val pxPerSecond = 9f
     val timelineScroll = rememberScrollState()
     var trimModeClipId by remember { mutableStateOf<String?>(null) }
+    // Freeze the playhead's timeline coordinate when trim mode starts.
+    // Dragging IN/OUT changes clip duration, but must not move the indicator.
+    var trimModePlayheadMs by remember { mutableStateOf<Long?>(null) }
+    val displayedTimelineDuration = clips.sumOf { clip ->
+        if (clip.id == trimModeClipId) clip.sourceDurationMs else clip.durationMs
+    }.coerceAtLeast(1L)
     Column(Modifier.fillMaxWidth().padding(top = 5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -2077,7 +2083,7 @@ private fun TimelineEditor(
                 Column(Modifier.weight(1f).horizontalScroll(timelineScroll), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     // Timeline starts directly with footage; playhead belongs on the footage track only.
                     Box(
-                        Modifier.width((totalDuration / 1000f * pxPerSecond).coerceAtLeast(42f).dp).height(54.dp)
+                        Modifier.width((displayedTimelineDuration / 1000f * pxPerSecond).coerceAtLeast(42f).dp).height(54.dp)
                     ) {
                     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(0.dp)) {
                         clips.forEachIndexed { index, clip ->
@@ -2095,7 +2101,13 @@ private fun TimelineEditor(
                                 .border(if (clip.id == selectedClipId) 2.dp else 1.dp, if (clip.id == selectedClipId) Accent else Color(0xFF3A4659), RoundedCornerShape(4.dp))
                                 .combinedClickable(
                                     onClick = { onSelect(clip) },
-                                    onLongClick = { onSelect(clip); if (enabled) trimModeClipId = clip.id }
+                                    onLongClick = {
+                                        onSelect(clip)
+                                        if (enabled) {
+                                            trimModeClipId = clip.id
+                                            trimModePlayheadMs = playheadPositionMs
+                                        }
+                                    }
                                 )) {
                                 if (isTrimming) {
                                     // Retained IN–OUT range stays normal; excluded source ranges are explicitly positioned red.
@@ -2162,7 +2174,8 @@ private fun TimelineEditor(
                         }
                     }
                     // Playhead overlays the footage track only; it does not enter the ruler or caption track.
-                    val playheadX = (playheadPositionMs.coerceIn(0L, totalDuration) / 1000f * pxPerSecond).dp
+                    val indicatorPositionMs = trimModePlayheadMs ?: playheadPositionMs
+                    val playheadX = (indicatorPositionMs.coerceIn(0L, displayedTimelineDuration) / 1000f * pxPerSecond).dp
                     Box(Modifier.offset(x = (playheadX - 1.dp).coerceAtLeast(0.dp)).width(2.dp).height(54.dp).background(Color(0xFFFF5252)))
                     Box(Modifier.offset(x = (playheadX - 4.dp).coerceAtLeast(0.dp)).width(8.dp).height(7.dp).clip(RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp)).background(Color(0xFFFF5252)))
                     }
