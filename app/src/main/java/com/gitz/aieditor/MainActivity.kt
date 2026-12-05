@@ -205,7 +205,7 @@ private fun GitzHome() {
         mutableStateOf(
             savedPreferences.getString("clip_transitions_v1", "").orEmpty()
                 .lines().filter { it.isNotBlank() }.mapNotNull { line ->
-                    val parts = line.split("\\t")
+                    val parts = line.split("\t")
                     if (parts.size < 3) null else runCatching {
                         parts[0] to ClipTransitionConfig(parts[1], parts[2].toInt().coerceIn(0, 2000))
                     }.getOrNull()
@@ -215,8 +215,8 @@ private fun GitzHome() {
     LaunchedEffect(transitionConfigs) {
         savedPreferences.edit().putString(
             "clip_transitions_v1",
-            transitionConfigs.entries.joinToString("\\n") { (clipId, config) ->
-                listOf(clipId, config.style, config.durationMs.toString()).joinToString("\\t")
+            transitionConfigs.entries.joinToString("\n") { (clipId, config) ->
+                listOf(clipId, config.style, config.durationMs.toString()).joinToString("\t")
             }
         ).apply()
     }
@@ -616,7 +616,7 @@ private fun GitzHome() {
                                         .addListener(object : Transformer.Listener {
                                             override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                                                 val removedSeconds = removedDurationMs / 1000.0
-                                                val message = "RENDER MP4 selesai!\\n\\nDurasi timeline: ${totalDurationMs / 1000.0} detik\\nBagian yang dipotong: ${"%.1f".format(java.util.Locale.US, removedSeconds)} detik\\nJumlah klip: ${outputClipCount}\\n\\nFile MP4 tersimpan di:\\n${output.absolutePath}\\n\\n${if (enhanceVoice) "Podcast Voice Enhance: aktif (noise reduction ringan, EQ, compression, limiter)." else "Voice enhancement selalu aktif."}"
+                                                val message = "RENDER MP4 selesai!\n\nDurasi timeline: ${totalDurationMs / 1000.0} detik\nBagian yang dipotong: ${"%.1f".format(java.util.Locale.US, removedSeconds)} detik\nJumlah klip: ${outputClipCount}\n\nFile MP4 tersimpan di:\n${output.absolutePath}\n\n${if (enhanceVoice) "Podcast Voice Enhance: aktif (noise reduction ringan, EQ, compression, limiter)." else "Voice enhancement selalu aktif."}"
                                                 mainHandler.post {
                                                     isExporting = false
                                                     lastExportFile = output
@@ -2216,13 +2216,14 @@ private fun TimelineEditor(
                                 }
                             }
                             if (index < clips.lastIndex) {
-                                val transition = transitionConfigs[clip.id] ?: ClipTransitionConfig()
+                                val boundaryId = "${clip.id}|${clips[index + 1].id}"
+                                val transition = transitionConfigs[boundaryId] ?: ClipTransitionConfig()
                                 Box(
                                     Modifier.width(28.dp).height(54.dp)
                                         .clip(RoundedCornerShape(5.dp))
                                         .background(if (transition.durationMs > 0) Color(0xFF263B50) else Color(0xFF171D29))
                                         .border(1.dp, if (transition.durationMs > 0) Color(0xFF38BDF8) else Color(0xFF465267), RoundedCornerShape(5.dp))
-                                        .clickable(enabled = enabled) { editingTransitionAfterClipId = clip.id },
+                                        .clickable(enabled = enabled) { editingTransitionAfterClipId = boundaryId },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
