@@ -42,6 +42,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.FolderOpen
@@ -59,6 +60,7 @@ import androidx.compose.material.icons.outlined.Undo
 import androidx.compose.material.icons.outlined.Redo
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -2060,6 +2062,14 @@ private fun TimelineEditor(
     // Dragging IN/OUT changes clip duration, but must not move the indicator.
     var trimModePlayheadMs by remember { mutableStateOf<Long?>(null) }
     var pendingDeleteClip by remember { mutableStateOf<FootageClip?>(null) }
+    val appContext = LocalContext.current
+    var dontShowDeleteConfirmation by remember {
+        mutableStateOf(
+            appContext.getSharedPreferences("gitz_editor_preferences", android.content.Context.MODE_PRIVATE)
+                .getBoolean("skip_delete_confirmation", false)
+        )
+    }
+    var rememberDeleteChoice by remember { mutableStateOf(false) }
     val displayedTimelineDuration = clips.sumOf { clip ->
         if (clip.id == trimModeClipId) clip.sourceDurationMs else clip.durationMs
     }.coerceAtLeast(1L)
@@ -2203,7 +2213,12 @@ private fun TimelineEditor(
             if (selectedClip != null) {
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(7.dp)).background(Color(0xFF171B27)).padding(horizontal = 5.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("Klip ${selectedIndex + 1}", color = Color(0xFFC4B5FD), fontSize = 9.sp, modifier = Modifier.weight(1f), maxLines = 1)
-                    TextAction("Delete footage", enabled = enabled, onClick = { pendingDeleteClip = selectedClip })
+                    TextAction("Delete footage", enabled = enabled, onClick = {
+                        if (dontShowDeleteConfirmation) onDelete(selectedClip) else {
+                            rememberDeleteChoice = false
+                            pendingDeleteClip = selectedClip
+                        }
+                    })
                     TextAction("←", enabled = enabled && selectedIndex > 0, onClick = { onMove(selectedClip, selectedIndex - 1) })
                     TextAction("→", enabled = enabled && selectedIndex < clips.lastIndex, onClick = { onMove(selectedClip, selectedIndex + 1) })
                 }
@@ -2214,27 +2229,38 @@ private fun TimelineEditor(
     if (deletingClip != null) {
         AlertDialog(
             onDismissRequest = { pendingDeleteClip = null },
-            title = { Text("Hapus footage?", color = Color(0xFF111827)) },
+            title = { Text("Hapus footage?", color = Color.White) },
             text = {
-                Text(
-                    "Yakin ingin menghapus " + deletingClip.label + " dari timeline? File asli di perangkat tidak akan dihapus.",
-                    color = Color(0xFF4B5563)
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Yakin ingin menghapus " + deletingClip.label + " dari timeline? File asli di perangkat tidak akan dihapus.",
+                        color = Color(0xFFD1D5DB)
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = rememberDeleteChoice, onCheckedChange = { rememberDeleteChoice = it })
+                        Text("Jangan tampilkan konfirmasi ini lagi", color = Color(0xFFE5E7EB), fontSize = 12.sp)
+                    }
+                }
             },
             confirmButton = {
                 TextButton(onClick = {
+                    if (rememberDeleteChoice) {
+                        dontShowDeleteConfirmation = true
+                        appContext.getSharedPreferences("gitz_editor_preferences", android.content.Context.MODE_PRIVATE)
+                            .edit().putBoolean("skip_delete_confirmation", true).apply()
+                    }
                     onDelete(deletingClip)
                     pendingDeleteClip = null
-                }) { Text("Delete", color = Color(0xFFDC2626)) }
+                }) { Text("Delete", color = Color(0xFFF87171)) }
             },
             dismissButton = {
                 TextButton(onClick = { pendingDeleteClip = null }) {
-                    Text("Cancel", color = Color(0xFF6B7280))
+                    Text("Cancel", color = Color(0xFFE5E7EB))
                 }
             },
-            containerColor = Color.White,
-            titleContentColor = Color(0xFF111827),
-            textContentColor = Color(0xFF4B5563)
+            containerColor = Panel,
+            titleContentColor = Color.White,
+            textContentColor = Color(0xFFD1D5DB)
         )
     }
 
