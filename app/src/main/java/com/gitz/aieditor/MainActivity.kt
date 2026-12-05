@@ -140,26 +140,6 @@ class MainActivity : ComponentActivity() {
             ) { GitzHome() }
         }
     }
-    val deletingClip = pendingDeleteClip
-    if (deletingClip != null) {
-        AlertDialog(
-            onDismissRequest = { pendingDeleteClip = null },
-            title = { Text("Hapus footage?") },
-            text = { Text("Yakin ingin menghapus " + deletingClip.label + " dari timeline? File asli di perangkat tidak akan dihapus.", color = Muted) },
-            confirmButton = {
-                TextButton(onClick = {
-                    onDelete(deletingClip)
-                    pendingDeleteClip = null
-                }) { Text("Delete", color = Color(0xFFF87171)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingDeleteClip = null }) { Text("Cancel") }
-            },
-            containerColor = Panel,
-            titleContentColor = Color.White,
-            textContentColor = Muted
-        )
-    }
 }
 
 @OptIn(UnstableApi::class, ExperimentalFoundationApi::class)
@@ -2238,4 +2218,25 @@ private fun TimelineEditor(
             }
         }
     }
+    val deletingClip = pendingDeleteClip
+    if (deletingClip != null) {
+        AlertDialog(
+            onDismissRequest = { pendingDeleteClip = null },
+            title = { Text("Hapus footage?") },
+            text = { Text("Yakin ingin menghapus " + deletingClip.label + " dari timeline? File asli di perangkat tidak akan dihapus.", color = Muted) },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDelete(deletingClip)
+                    pendingDeleteClip = null
+                }) { Text("Delete", color = Color(0xFFF87171)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteClip = null }) { Text("Cancel") }
+            },
+            containerColor = Panel,
+            titleContentColor = Color.White,
+            textContentColor = Muted
+        )
+    }
+
 }
