@@ -2107,7 +2107,15 @@ private fun TimelineEditor(
                                         Text("${index + 1} · ${clip.label}", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                         Text("${clip.durationMs / 1000L}s", color = Color(0xFFC6D2E2), fontSize = 8.sp)
                                     }
-                                    Box(Modifier.align(Alignment.CenterStart).offset(x = leftTrimWidth - 5.dp).width(10.dp).fillMaxHeight().background(Color(0xFFFF6B72))
+                                    // Trim boundaries mark the exact retained IN and OUT edges.
+                                    Box(Modifier.align(Alignment.CenterStart).offset(x = leftTrimWidth - 1.dp).width(2.dp).fillMaxHeight().background(Color(0xFFFFD166)))
+                                    Box(Modifier.align(Alignment.CenterStart).offset(x = leftTrimWidth + activeWidth - 1.dp).width(2.dp).fillMaxHeight().background(Color(0xFFFFD166)))
+                                    Text("IN", Modifier.align(Alignment.TopStart).offset(x = leftTrimWidth + 2.dp, y = 2.dp), color = Color(0xFFFFE3A1), fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                                    Text("OUT", Modifier.align(Alignment.TopStart).offset(x = leftTrimWidth + activeWidth - 22.dp, y = 2.dp), color = Color(0xFFFFE3A1), fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                                    Box(Modifier.align(Alignment.CenterStart).offset(x = leftTrimWidth - 6.dp).width(12.dp).fillMaxHeight().background(Color(0xFFFFD166), RoundedCornerShape(3.dp)),
+                                        contentAlignment = Alignment.Center) {
+                                        Box(Modifier.width(2.dp).height(20.dp).background(Color(0xFF382B18), RoundedCornerShape(2.dp)))
+                                    }
                                         .pointerInput(clip.id, "left", enabled) {
                                             var drag = 0f
                                             detectDragGestures(onDragStart = { drag = 0f }, onDrag = { change, amount ->
@@ -2118,7 +2126,10 @@ private fun TimelineEditor(
                                                 if (enabled && newStart != clip.trimStartMs) onTrimRange(clip, newStart, clip.trimEndMs)
                                             }, onDragEnd = { trimModeClipId = null })
                                         })
-                                    Box(Modifier.align(Alignment.CenterStart).offset(x = leftTrimWidth + activeWidth - 5.dp).width(10.dp).fillMaxHeight().background(Color(0xFFFF6B72))
+                                    Box(Modifier.align(Alignment.CenterStart).offset(x = leftTrimWidth + activeWidth - 6.dp).width(12.dp).fillMaxHeight().background(Color(0xFFFFD166), RoundedCornerShape(3.dp)),
+                                        contentAlignment = Alignment.Center) {
+                                        Box(Modifier.width(2.dp).height(20.dp).background(Color(0xFF382B18), RoundedCornerShape(2.dp)))
+                                    }
                                         .pointerInput(clip.id, "right", enabled) {
                                             var drag = 0f
                                             detectDragGestures(onDragStart = { drag = 0f }, onDrag = { change, amount ->
