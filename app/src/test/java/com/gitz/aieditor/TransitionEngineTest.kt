@@ -29,10 +29,10 @@ class TransitionEngineTest {
     @Test
     fun durationIsLimitedByTheShorterVisibleClip() {
         val left = clip("left", duration = 700L, end = 700L)
-        val right = clip("right", duration = 1_200L, start = 400L, end = 1_600L)
+        val right = clip("right", duration = 2_000L, start = 400L, end = 1_600L)
 
-        assertEquals(700, TransitionEngine.maxCenteredDurationMs(left, right))
-        assertEquals(700, TransitionEngine.createCenteredPlan(left, right, 5_000L, 1_500).durationMs)
+        assertEquals(1_400, TransitionEngine.maxCenteredDurationMs(left, right))
+        assertEquals(1_400, TransitionEngine.createCenteredPlan(left, right, 5_000L, 1_500).durationMs)
     }
 
     @Test
