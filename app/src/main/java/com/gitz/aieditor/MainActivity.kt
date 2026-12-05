@@ -39,6 +39,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.FolderOpen
@@ -712,10 +715,8 @@ private fun GitzHome() {
                     pendingReplacementClipId = clip.id
                     replaceFootagePicker.launch(arrayOf("video/*"))
                 },
-                onTrim = { clip ->
-                    trimDialogClipId = clip.id
-                    trimStartDraftMs = clip.trimStartMs
-                    trimEndDraftMs = clip.trimEndMs
+                onTrimRange = { clip, startMs, endMs ->
+                    runCatching { persistFootageTimeline(footageTimeline.trim(clip.id, startMs, endMs)) }
                 },
                 onMove = { clip, index -> persistFootageTimeline(footageTimeline.move(clip.id, index)) },
                 onDelete = { clip ->
@@ -2030,119 +2031,83 @@ private fun TimelineEditor(
     onAdd: () -> Unit,
     onSelect: (FootageClip) -> Unit,
     onReplace: (FootageClip) -> Unit,
-    onTrim: (FootageClip) -> Unit,
+    onTrimRange: (FootageClip, Long, Long) -> Unit,
     onMove: (FootageClip, Int) -> Unit,
     onDelete: (FootageClip) -> Unit
 ) {
     val selectedIndex = clips.indexOfFirst { it.id == selectedClipId }
     val selectedClip = clips.getOrNull(selectedIndex)
     val totalDuration = clips.sumOf { it.durationMs }.coerceAtLeast(1L)
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(top = 5.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
+    val density = LocalDensity.current.density
+    val pxPerSecond = 9f
+    val timelineScroll = rememberScrollState()
+    Column(Modifier.fillMaxWidth().padding(top = 5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text("TIMELINE", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Text("${clips.size} klip · ${(totalDuration / 1000L)} detik", color = Muted, fontSize = 9.sp)
+                Text("${clips.size} klip · ${totalDuration / 1000L} detik", color = Muted, fontSize = 9.sp)
             }
             TextAction("+ Tambah", enabled = enabled, onClick = onAdd)
         }
         if (clips.isEmpty()) {
-            Box(
-                Modifier.fillMaxWidth().height(76.dp).clip(RoundedCornerShape(9.dp))
-                    .background(Panel).border(1.dp, Color(0xFF303849), RoundedCornerShape(9.dp)),
-                contentAlignment = Alignment.Center
-            ) { Text("Tekan + Tambah untuk memasukkan footage", color = Muted, fontSize = 10.sp) }
+            Box(Modifier.fillMaxWidth().height(76.dp).clip(RoundedCornerShape(9.dp)).background(Panel).border(1.dp, Color(0xFF303849), RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {
+                Text("Tekan + Tambah untuk memasukkan footage", color = Muted, fontSize = 10.sp)
+            }
         } else {
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val tickCount = (totalDuration / 5000L).toInt().coerceIn(1, 20)
-                Row(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
-                    (0..tickCount).forEach { tick ->
-                        Box(Modifier.width(72.dp).height(16.dp)) {
-                            Text(
-                                "%02d:%02d".format((tick * 5) / 60, (tick * 5) % 60),
-                                color = Muted, fontSize = 8.sp
-                            )
-                            Box(Modifier.align(Alignment.BottomStart).width(1.dp).height(4.dp).background(Color(0xFF687386)))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top) {
+                Column(Modifier.width(38.dp).padding(top = 19.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("VIDEO", color = Color(0xFFB8C7DD), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    if (captionWords.isNotEmpty()) Text("TEKS", color = Color(0xFFD4BFFF), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                }
+                Column(Modifier.weight(1f).horizontalScroll(timelineScroll), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    // Time ruler and clips share one horizontal coordinate system and scroll together.
+                    val timelineWidth = (totalDuration / 1000f * pxPerSecond).coerceAtLeast(42f).dp
+                    Box(Modifier.width(timelineWidth).height(16.dp)) {
+                        val tickCount = (totalDuration / 5000L).toInt().coerceAtMost(200)
+                        for (tick in 0..tickCount) {
+                            val x = (tick * 5f * pxPerSecond).dp
+                            Text("%02d:%02d".format((tick * 5) / 60, (tick * 5) % 60), color = Muted, fontSize = 8.sp, modifier = Modifier.offset(x = x))
+                            Box(Modifier.offset(x = x, y = 12.dp).width(1.dp).height(4.dp).background(Color(0xFF687386)))
                         }
                     }
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text("VIDEO", color = Color(0xFFB8C7DD), fontSize = 8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(38.dp))
-                Row(
-                    modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    clips.forEachIndexed { index, clip ->
-                        val width = (clip.durationMs / 1000f * 13f).coerceIn(76f, 176f).dp
-                        Column(
-                            modifier = Modifier.width(width).height(62.dp)
-                                .clip(RoundedCornerShape(6.dp))
+                    Row(Modifier.width((totalDuration / 1000f * pxPerSecond).coerceAtLeast(42f).dp).height(54.dp), horizontalArrangement = Arrangement.spacedBy(0.dp)) {
+                        clips.forEachIndexed { index, clip ->
+                            val clipWidth = (clip.durationMs / 1000f * pxPerSecond).coerceAtLeast(30f).dp
+                            Box(Modifier.width(clipWidth).fillMaxHeight().padding(end = 1.dp).clip(RoundedCornerShape(4.dp))
                                 .background(if (clip.id == selectedClipId) Color(0xFF35285A) else Color(0xFF202938))
-                                .border(
-                                    if (clip.id == selectedClipId) 2.dp else 1.dp,
-                                    if (clip.id == selectedClipId) Accent else Color(0xFF3A4659),
-                                    RoundedCornerShape(6.dp)
-                                )
-                                .clickable { onSelect(clip) }
-                                .padding(horizontal = 5.dp, vertical = 4.dp),
-                            verticalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("▶", color = Color(0xFFD6C7FF), fontSize = 9.sp)
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    "${index + 1} · ${clip.label}",
-                                    color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1, modifier = Modifier.weight(1f)
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("${clip.durationMs / 1000L}s", color = Color(0xFFC6D2E2), fontSize = 8.sp)
-                                Text(if (clip.id == selectedClipId) "DIPILIH" else "VIDEO", color = Color(0xFFB9A8F2), fontSize = 7.sp)
+                                .border(if (clip.id == selectedClipId) 2.dp else 1.dp, if (clip.id == selectedClipId) Accent else Color(0xFF3A4659), RoundedCornerShape(4.dp))
+                                .clickable { onSelect(clip) }) {
+                                Column(Modifier.fillMaxSize().padding(horizontal = 5.dp, vertical = 4.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                                    Text("${index + 1} · ${clip.label}", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                    Text("${clip.durationMs / 1000L}s", color = Color(0xFFC6D2E2), fontSize = 8.sp)
+                                }
+                                if (clip.id == selectedClipId) {
+                                    Box(Modifier.align(Alignment.CenterStart).width(10.dp).fillMaxHeight().background(Color(0xFFB99CFF))
+                                        .pointerInput(clip.id, clip.trimStartMs, clip.trimEndMs, enabled) {
+                                            var drag = 0f
+                                            detectDragGestures(onDragStart = { drag = 0f }, onDrag = { change, amount -> drag += amount.x; change.consume() }, onDragEnd = {
+                                                val delta = (drag / (density * pxPerSecond) * 1000f).toLong()
+                                                val startMs = (clip.trimStartMs + delta).coerceIn(0L, clip.trimEndMs - 500L)
+                                                if (enabled && startMs != clip.trimStartMs) onTrimRange(clip, startMs, clip.trimEndMs)
+                                            })
+                                        })
+                                    Box(Modifier.align(Alignment.CenterEnd).width(10.dp).fillMaxHeight().background(Color(0xFFB99CFF))
+                                        .pointerInput(clip.id, clip.trimStartMs, clip.trimEndMs, enabled) {
+                                            var drag = 0f
+                                            detectDragGestures(onDragStart = { drag = 0f }, onDrag = { change, amount -> drag += amount.x; change.consume() }, onDragEnd = {
+                                                val delta = (drag / (density * pxPerSecond) * 1000f).toLong()
+                                                val endMs = (clip.trimEndMs + delta).coerceIn(clip.trimStartMs + 500L, clip.sourceDurationMs)
+                                                if (enabled && endMs != clip.trimEndMs) onTrimRange(clip, clip.trimStartMs, endMs)
+                                            })
+                                        })
+                                }
                             }
                         }
                     }
-                }
-            }
-            if (captionWords.isNotEmpty()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text("TEKS", color = Color(0xFFD4BFFF), fontSize = 8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(38.dp))
-                    Box(
-                        Modifier.weight(1f).height(22.dp).clip(RoundedCornerShape(4.dp)).background(Panel)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxSize().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                    if (captionWords.isNotEmpty()) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
                             captionWords.take(100).forEach { word ->
-                                Box(
-                                    Modifier.width((word.text.length * 5f + 14f).coerceIn(25f, 90f).dp)
-                                        .height(15.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xFF7153B5)),
-                                    contentAlignment = Alignment.Center
-                                ) {
+                                Box(Modifier.width((word.text.length * 5f + 14f).coerceIn(25f, 90f).dp).height(16.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xFF7153B5)), contentAlignment = Alignment.Center) {
                                     Text(word.text, color = Color.White, fontSize = 7.sp, maxLines = 1)
                                 }
                             }
@@ -2151,14 +2116,8 @@ private fun TimelineEditor(
                 }
             }
             if (selectedClip != null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(7.dp))
-                        .background(Color(0xFF171B27)).padding(horizontal = 5.dp, vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(7.dp)).background(Color(0xFF171B27)).padding(horizontal = 5.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("Klip ${selectedIndex + 1}", color = Color(0xFFC4B5FD), fontSize = 9.sp, modifier = Modifier.weight(1f), maxLines = 1)
-                    TextAction("Trim", enabled = enabled, onClick = { onTrim(selectedClip) })
                     TextAction("Ganti", enabled = enabled, onClick = { onReplace(selectedClip) })
                     TextAction("←", enabled = enabled && selectedIndex > 0, onClick = { onMove(selectedClip, selectedIndex - 1) })
                     TextAction("→", enabled = enabled && selectedIndex < clips.lastIndex, onClick = { onMove(selectedClip, selectedIndex + 1) })
