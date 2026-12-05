@@ -22,8 +22,8 @@ object TransitionEngine {
 
     fun maxCenteredDurationMs(left: FootageClip, right: FootageClip): Int {
         val available = minOf(
-            left.durationMs,
-            right.durationMs,
+            left.durationMs * 2L,
+            right.durationMs * 2L,
             MAX_TRANSITION_DURATION_MS.toLong()
         )
         return available.coerceAtLeast(0L).toInt()
