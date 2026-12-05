@@ -2095,14 +2095,14 @@ private fun TimelineEditor(
                                     onLongClick = { onSelect(clip); if (enabled) trimModeClipId = clip.id }
                                 )) {
                                 if (isTrimming) {
-                                    // Red zones are the portions excluded by the current trim range.
+                                    // Draw the retained source range first, then red overlays for excluded ranges.
+                                    Box(Modifier.offset(x = leftTrimWidth).width(activeWidth).fillMaxHeight().background(Color(0xFF35285A)))
                                     if (clip.trimStartMs > 0L) {
-                                        Box(Modifier.align(Alignment.CenterStart).width(leftTrimWidth).fillMaxHeight().background(Color(0xFFB8323C)))
+                                        Box(Modifier.align(Alignment.CenterStart).width(leftTrimWidth).fillMaxHeight().background(Color(0xFFE53945)))
                                     }
                                     if (clip.trimEndMs < clip.sourceDurationMs) {
-                                        Box(Modifier.align(Alignment.CenterEnd).width(rightTrimWidth).fillMaxHeight().background(Color(0xFFB8323C)))
+                                        Box(Modifier.align(Alignment.CenterEnd).width(rightTrimWidth).fillMaxHeight().background(Color(0xFFE53945)))
                                     }
-                                    Box(Modifier.offset(x = leftTrimWidth).width(activeWidth).fillMaxHeight().background(Color(0xFF35285A)))
                                     Column(Modifier.offset(x = leftTrimWidth).width(activeWidth).fillMaxHeight().padding(horizontal = 5.dp, vertical = 4.dp), verticalArrangement = Arrangement.SpaceBetween) {
                                         Text("${index + 1} · ${clip.label}", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                         Text("${clip.durationMs / 1000L}s", color = Color(0xFFC6D2E2), fontSize = 8.sp)
