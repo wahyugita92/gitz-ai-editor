@@ -41,10 +41,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material.icons.Icons
@@ -2196,9 +2192,6 @@ private fun TimelineEditor(
     var trimModePlayheadMs by remember { mutableStateOf<Long?>(null) }
     var pendingDeleteClip by remember { mutableStateOf<FootageClip?>(null) }
     var editingTransitionAfterClipId by remember { mutableStateOf<String?>(null) }
-    var draggedTransitionStyle by remember { mutableStateOf<String?>(null) }
-    var dragPositionInRoot by remember { mutableStateOf(Offset.Zero) }
-    var transitionDropTargets by remember { mutableStateOf<Map<String, Rect>>(emptyMap()) }
     val appContext = LocalContext.current
     var dontShowDeleteConfirmation by remember {
         mutableStateOf(
@@ -2215,55 +2208,6 @@ private fun TimelineEditor(
             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text("TIMELINE", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Text("${clips.size} klip · ${totalDuration / 1000L} detik", color = Muted, fontSize = 9.sp)
-            }
-        }
-        if (clips.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("VIDEO TRANSITIONS  ·  DRAG KE SAMBUNGAN", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    listOf("Cross Dissolve", "Dip to Black", "Dip to White", "Film Dissolve", "Push", "Slide", "Wipe").forEach { effect ->
-                        var sourceOrigin by remember { mutableStateOf(Offset.Zero) }
-                        var sourceSize by remember { mutableStateOf(Offset.Zero) }
-                        Box(
-                            Modifier
-                                .onGloballyPositioned { coordinates ->
-                                    sourceOrigin = coordinates.boundsInRoot().topLeft
-                                    sourceSize = Offset(coordinates.size.width.toFloat(), coordinates.size.height.toFloat())
-                                }
-                                .pointerInput(effect, enabled, transitionDropTargets) {
-                                    if (enabled) {
-                                        detectDragGestures(
-                                            onDragStart = {
-                                                draggedTransitionStyle = effect
-                                                dragPositionInRoot = sourceOrigin + Offset(sourceSize.x / 2f, sourceSize.y / 2f)
-                                            },
-                                            onDrag = { change, amount ->
-                                                change.consume()
-                                                dragPositionInRoot += amount
-                                            },
-                                            onDragEnd = {
-                                                val target = transitionDropTargets.entries.firstOrNull { it.value.contains(dragPositionInRoot) }
-                                                if (target != null) {
-                                                    onTransitionChange(target.key, ClipTransitionConfig(effect, 500))
-                                                }
-                                                draggedTransitionStyle = null
-                                            },
-                                            onDragCancel = { draggedTransitionStyle = null }
-                                        )
-                                    }
-                                }
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(if (draggedTransitionStyle == effect) Color(0xFF344B68) else Color(0xFF202938))
-                                .border(1.dp, Color(0xFF52647C), RoundedCornerShape(6.dp))
-                                .padding(horizontal = 9.dp, vertical = 7.dp)
-                        ) {
-                            Text(effect, color = Color.White, fontSize = 9.sp, maxLines = 1)
-                        }
-                    }
-                }
-                if (draggedTransitionStyle != null) {
-                    Text("Lepaskan di kotak sambungan antara dua footage.", color = Color(0xFF7DD3FC), fontSize = 9.sp)
-                }
             }
         }
         if (clips.isEmpty()) {
@@ -2372,11 +2316,6 @@ private fun TimelineEditor(
                                 val transition = transitionConfigs[boundaryId] ?: ClipTransitionConfig()
                                 Box(
                                     Modifier.width(28.dp).height(54.dp)
-                                        .onGloballyPositioned { coordinates ->
-                                            val updated = transitionDropTargets.toMutableMap()
-                                            updated[boundaryId] = coordinates.boundsInRoot()
-                                            transitionDropTargets = updated
-                                        }
                                         .clip(RoundedCornerShape(5.dp))
                                         .background(if (transition.durationMs > 0) Color(0xFF263B50) else Color(0xFF171D29))
                                         .border(1.dp, if (transition.durationMs > 0) Color(0xFF38BDF8) else Color(0xFF465267), RoundedCornerShape(5.dp))
@@ -2391,7 +2330,8 @@ private fun TimelineEditor(
                                                     val exactDeltaMs = (dragAmount.x / density / 28f * 1000f) + fractionalMs
                                                     val deltaMs = exactDeltaMs.toInt()
                                                     fractionalMs = exactDeltaMs - deltaMs
-                                                    val updatedDuration = (currentDurationMs + deltaMs).coerceIn(100, 2000)
+                                                    val maxDuration = TransitionEngine.maxCenteredDurationMs(clip, clips[index + 1]).coerceAtLeast(100)
+                                                    val updatedDuration = (currentDurationMs + deltaMs).coerceIn(100, maxDuration)
                                                     if (updatedDuration != currentDurationMs) {
                                                         currentDurationMs = updatedDuration
                                                         onTransitionChange(boundaryId, transition.copy(durationMs = updatedDuration))
@@ -2481,32 +2421,25 @@ private fun TimelineEditor(
                     Text("Pilih efek untuk sambungan ini.", color = Muted, fontSize = 12.sp)
                     effects.forEach { effect ->
                         TextButton(onClick = {
-                            onTransitionChange(editingBoundary, if (effect == "Cut") ClipTransitionConfig() else current.copy(style = effect, durationMs = current.durationMs.coerceAtLeast(500)))
+                            onTransitionChange(editingBoundary, if (effect == "Cut") ClipTransitionConfig() else current.copy(style = effect, durationMs = current.durationMs.coerceAtLeast(500).coerceAtMost(maxCenteredDurationMs.coerceAtLeast(100))) )
                         }) {
                             Text((if (current.style == effect) "✓ " else "") + effect, color = if (current.style == effect) Color(0xFF7DD3FC) else Color.White)
                         }
                     }
                     if (current.style != "Cut") {
                         Text("Durasi transisi", color = Muted, fontSize = 12.sp)
-                        listOf(250, 500, 750, 1000, 1500, 2000).forEach { duration ->
+                        listOf(250, 500, 750, 1000, 1500, 2000).filter { it <= maxCenteredDurationMs }.forEach { duration ->
                             TextButton(onClick = {
                                 onTransitionChange(editingBoundary, current.copy(durationMs = duration))
                             }) {
                                 Text((if (current.durationMs == duration) "✓ " else "") + "${duration} ms", color = Color.White)
                             }
                         }
-                        if (maxCenteredDurationMs > 0) {
-                            Text(
-                                "Handle tersedia: kiri ${leftHandleMs} ms · kanan ${rightHandleMs} ms. Maksimum transisi centered: ${maxCenteredDurationMs} ms.",
-                                color = Color(0xFF93C5FD), fontSize = 10.sp
-                            )
-                        } else {
-                            Text(
-                                "Belum ada handle untuk transisi centered. Trim Out klip kiri dan Trim In klip kanan agar tersedia frame cadangan di luar titik sambungan.",
-                                color = Color(0xFFFFC078), fontSize = 10.sp
-                            )
-                        }
-                        Text("Durasi transisi dibagi rata pada kedua sisi titik sambungan.", color = Muted, fontSize = 10.sp)
+                        Text(
+                            "Transisi mengambil bagian akhir footage kiri dan bagian awal footage kanan. Maksimum durasi: ${maxCenteredDurationMs} ms.",
+                            color = Color(0xFF93C5FD), fontSize = 10.sp
+                        )
+                        Text("Blok transisi berada tepat di sambungan dan durasinya bisa ditarik ke kiri atau kanan.", color = Muted, fontSize = 10.sp)
                     }
                 }
             },
