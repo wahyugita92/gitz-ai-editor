@@ -93,3 +93,9 @@ data class FootageTimeline(val clips: List<FootageClip> = emptyList()) {
         return copy(clips = clips.toMutableList().apply { set(index, updated) })
     }
 }
+
+/** Transition selected for the boundary between two adjacent footage clips. */
+data class ClipTransitionConfig(
+    val style: String = "Cut",
+    val durationMs: Int = 0
+)
