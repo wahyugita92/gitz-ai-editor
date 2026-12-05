@@ -43,4 +43,46 @@ class TransitionEngineTest {
         assertEquals(2_000, TransitionEngine.maxCenteredDurationMs(left, right))
         assertEquals(500, TransitionEngine.createCenteredPlan(left, right, 5_000L, 500).durationMs)
     }
+    @Test
+    fun transitionCanStartAtTheCutAndUseOnlyIncomingFrames() {
+        val left = clip("left")
+        val right = clip("right", start = 1_000L)
+        val plan = TransitionEngine.createPlan(left, right, 5_000L, 800, 0)
+
+        assertEquals(5_000L, plan.timelineStartMs)
+        assertEquals(5_800L, plan.timelineEndMs)
+        assertEquals(10_000L, plan.leftSourceStartMs)
+        assertEquals(10_000L, plan.leftSourceEndMs)
+        assertEquals(1_000L, plan.rightSourceStartMs)
+        assertEquals(1_800L, plan.rightSourceEndMs)
+    }
+
+    @Test
+    fun transitionCanEndAtTheCutAndUseOnlyOutgoingFrames() {
+        val left = clip("left")
+        val right = clip("right")
+        val plan = TransitionEngine.createPlan(left, right, 5_000L, 800, -800)
+
+        assertEquals(4_200L, plan.timelineStartMs)
+        assertEquals(5_000L, plan.timelineEndMs)
+        assertEquals(9_200L, plan.leftSourceStartMs)
+        assertEquals(10_000L, plan.leftSourceEndMs)
+        assertEquals(0L, plan.rightSourceStartMs)
+        assertEquals(0L, plan.rightSourceEndMs)
+    }
+
+    @Test
+    fun shiftedTransitionUsesTheCorrectOutgoingAndIncomingHandles() {
+        val left = clip("left")
+        val right = clip("right", start = 500L)
+        val plan = TransitionEngine.createPlan(left, right, 5_000L, 1_000, -300)
+
+        assertEquals(4_700L, plan.timelineStartMs)
+        assertEquals(5_700L, plan.timelineEndMs)
+        assertEquals(9_700L, plan.leftSourceStartMs)
+        assertEquals(10_000L, plan.leftSourceEndMs)
+        assertEquals(500L, plan.rightSourceStartMs)
+        assertEquals(1_200L, plan.rightSourceEndMs)
+    }
+
 }
