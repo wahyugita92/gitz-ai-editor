@@ -2350,59 +2350,73 @@ private fun TimelineEditor(
                                         .clip(RoundedCornerShape(3.dp))
                                         .background(if (transition.durationMs > 0) Color(0xFFFFA726) else Color(0xFF303846))
                                         .border(1.dp, if (transition.durationMs > 0) Color(0xFFFFCC80) else Color(0xFF8290A5), RoundedCornerShape(3.dp))
-.clickable(enabled = enabled) { editingTransitionAfterClipId = boundaryId }
                                         .pointerInput(boundaryId, enabled, pxPerSecond) {
-                                            if (enabled && transition.durationMs > 0) {
-                                                var startOffset = transition.startOffsetMs
-                                                var duration = transition.durationMs
-                                                var fractionalMs = 0f
-                                                var dragMode = 0 // move body, trim left edge, trim right edge
-                                                detectDragGestures(
-                                                    onDragStart = { down ->
-                                                        val edgePx = 7.dp.toPx()
-                                                        dragMode = when {
-                                                            down.x <= edgePx -> 1
-                                                            down.x >= size.width - edgePx -> 2
-                                                            else -> 0
-                                                        }
-                                                        fractionalMs = 0f
-                                                    },
-                                                    onDrag = { change, dragAmount ->
-                                                        val exactDelta = (dragAmount.x / density / pxPerSecond * 1000f) + fractionalMs
-                                                        val deltaMs = exactDelta.toInt()
-                                                        fractionalMs = exactDelta - deltaMs
-                                                        if (deltaMs != 0) {
-                                                            val minDuration = 100
-                                                            val maxDuration = TransitionEngine.MAX_TRANSITION_DURATION_MS
-                                                            val leftLimit = -clip.durationMs.toInt().coerceAtLeast(0)
-                                                            val rightLimit = nextClip.durationMs.toInt().coerceAtLeast(0)
-                                                            val nextStart: Int
-                                                            val nextDuration: Int
-                                                            when (dragMode) {
-                                                                1 -> {
-                                                                    val fixedEnd = startOffset + duration
-                                                                    val earliestStart = maxOf(leftLimit, fixedEnd - maxDuration)
-                                                                    nextStart = (startOffset + deltaMs).coerceIn(earliestStart, fixedEnd - minDuration)
-                                                                    nextDuration = fixedEnd - nextStart
-                                                                }
-                                                                2 -> {
-                                                                    nextStart = startOffset
-                                                                    nextDuration = (duration + deltaMs).coerceIn(minDuration, minOf(maxDuration, rightLimit - startOffset))
-                                                                }
-                                                                else -> {
-                                                                    nextDuration = duration
-                                                                    nextStart = (startOffset + deltaMs).coerceIn(leftLimit, rightLimit - duration)
-                                                                }
-                                                            }
-                                                            if (nextDuration >= minDuration && (nextStart != startOffset || nextDuration != duration)) {
-                                                                startOffset = nextStart
-                                                                duration = nextDuration
-                                                                onTransitionChange(boundaryId, transition.copy(durationMs = duration, startOffsetMs = startOffset))
+                                            if (enabled) {
+                                                awaitEachGesture {
+                                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                                    val pointerId = down.id
+                                                    var previousX = down.position.x
+                                                    var dragMode = 0
+                                                    var dragging = false
+                                                    var startOffset = transition.startOffsetMs
+                                                    var duration = transition.durationMs
+                                                    var fractionalMs = 0f
+                                                    val touchSlop = viewConfiguration.touchSlop
+                                                    while (true) {
+                                                        val event = awaitPointerEvent()
+                                                        val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                                                        val dxFromDown = change.position.x - down.position.x
+                                                        val dyFromDown = change.position.y - down.position.y
+                                                        if (!dragging && kotlin.math.abs(dxFromDown) > touchSlop && kotlin.math.abs(dxFromDown) > kotlin.math.abs(dyFromDown)) {
+                                                            dragging = true
+                                                            val edgePx = 12.dp.toPx()
+                                                            dragMode = when {
+                                                                down.position.x <= edgePx -> 1
+                                                                down.position.x >= size.width - edgePx -> 2
+                                                                else -> 0
                                                             }
                                                         }
-                                                        change.consume()
+                                                        if (dragging && duration > 0) {
+                                                            val deltaX = change.position.x - previousX
+                                                            val exactDelta = (deltaX / density / pxPerSecond * 1000f) + fractionalMs
+                                                            val deltaMs = exactDelta.toInt()
+                                                            fractionalMs = exactDelta - deltaMs
+                                                            if (deltaMs != 0) {
+                                                                val minDuration = 100
+                                                                val maxDuration = TransitionEngine.MAX_TRANSITION_DURATION_MS
+                                                                val leftLimit = -clip.durationMs.toInt().coerceAtLeast(0)
+                                                                val rightLimit = nextClip.durationMs.toInt().coerceAtLeast(0)
+                                                                val nextStart: Int
+                                                                val nextDuration: Int
+                                                                when (dragMode) {
+                                                                    1 -> {
+                                                                        val fixedEnd = startOffset + duration
+                                                                        val earliestStart = maxOf(leftLimit, fixedEnd - maxDuration)
+                                                                        nextStart = (startOffset + deltaMs).coerceIn(earliestStart, fixedEnd - minDuration)
+                                                                        nextDuration = fixedEnd - nextStart
+                                                                    }
+                                                                    2 -> {
+                                                                        nextStart = startOffset
+                                                                        nextDuration = (duration + deltaMs).coerceIn(minDuration, minOf(maxDuration, rightLimit - startOffset))
+                                                                    }
+                                                                    else -> {
+                                                                        nextDuration = duration
+                                                                        nextStart = (startOffset + deltaMs).coerceIn(leftLimit, rightLimit - duration)
+                                                                    }
+                                                                }
+                                                                if (nextDuration >= minDuration && (nextStart != startOffset || nextDuration != duration)) {
+                                                                    startOffset = nextStart
+                                                                    duration = nextDuration
+                                                                    onTransitionChange(boundaryId, transition.copy(durationMs = duration, startOffsetMs = startOffset))
+                                                                }
+                                                            }
+                                                            change.consume()
+                                                        }
+                                                        previousX = change.position.x
+                                                        if (!change.pressed) break
                                                     }
-                                                )
+                                                    if (!dragging) editingTransitionAfterClipId = boundaryId
+                                                }
                                             }
                                         },
                                     contentAlignment = Alignment.Center
