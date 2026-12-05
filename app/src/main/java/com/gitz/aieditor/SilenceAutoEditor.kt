@@ -176,7 +176,8 @@ object SilenceAutoEditor {
         visualDurationSeconds: Int,
         voiceEnhancementStrength: Float,
         transitionStyle: String,
-        transitionDurationMs: Int
+        transitionDurationMs: Int,
+        transitionConfigs: Map<String, ClipTransitionConfig> = emptyMap()
     ): List<EditedMediaItem> {
         require(footage.isNotEmpty()) { "Tambahkan minimal satu footage." }
         var timelineOffsetMs = 0L
@@ -192,6 +193,24 @@ object SilenceAutoEditor {
                     endMs = clip.trimStartMs + (overlapEnd - clipStartOnTimeline)
                 )
             }
+            val previousTransition = if (index > 0) {
+                transitionConfigs["${footage[index - 1].id}|${clip.id}"]
+            } else null
+            val nextTransition = if (index < footage.lastIndex) {
+                transitionConfigs["${clip.id}|${footage[index + 1].id}"]
+            } else null
+            val previousDipColor = when (previousTransition?.style) {
+                "Dip to Black" -> android.graphics.Color.BLACK
+                "Dip to White" -> android.graphics.Color.WHITE
+                else -> null
+            }
+            val nextDipColor = when (nextTransition?.style) {
+                "Dip to Black" -> android.graphics.Color.BLACK
+                "Dip to White" -> android.graphics.Color.WHITE
+                else -> null
+            }
+            val edgeFadeDurationMs = ((previousTransition?.durationMs ?: nextTransition?.durationMs ?: 0) / 2)
+                .coerceIn(1, 1000)
             val items = createEditedItems(
                 context = context,
                 uri = Uri.parse(clip.sourceUri),
@@ -207,7 +226,10 @@ object SilenceAutoEditor {
                 voiceEnhancementStrength = voiceEnhancementStrength,
                 zoomKeyframes = emptyList(),
                 transitionStyle = "Cut",
-                transitionDurationMs = transitionDurationMs
+                transitionDurationMs = transitionDurationMs,
+                edgeFadeInColor = previousDipColor,
+                edgeFadeOutColor = nextDipColor,
+                edgeFadeDurationMs = edgeFadeDurationMs
             )
             timelineOffsetMs = clipEndOnTimeline
             items
@@ -229,7 +251,10 @@ object SilenceAutoEditor {
         voiceEnhancementStrength: Float = 0.8f,
         zoomKeyframes: List<ZoomKeyframe> = emptyList(),
         transitionStyle: String = "Cut",
-        transitionDurationMs: Int = 350
+        transitionDurationMs: Int = 350,
+        edgeFadeInColor: Int? = null,
+        edgeFadeOutColor: Int? = null,
+        edgeFadeDurationMs: Int = 0
     ): List<EditedMediaItem> {
         var sequenceStartMs = 0L
         return clips.mapIndexed { index, (startMs, endMs) ->
@@ -300,6 +325,24 @@ object SilenceAutoEditor {
             val overlays = mutableListOf<androidx.media3.effect.TextureOverlay>()
             if (index == 0 && visualUri != null) overlays.add(ImageCutawayOverlay(context, visualUri, visualDurationSeconds * 1_000_000L))
             if (editingStyle == "Cinematic") overlays.add(CinematicBarsOverlay())
+            if (edgeFadeInColor != null && edgeFadeDurationMs > 0) {
+                overlays.add(ClipFadeOverlay(
+                    clipDurationUs = (endMs - startMs).coerceAtLeast(0L) * 1_000L,
+                    fadeDurationUs = edgeFadeDurationMs.toLong() * 1_000L,
+                    fadeColor = edgeFadeInColor,
+                    fadeInEnabled = true,
+                    fadeOutEnabled = false
+                ))
+            }
+            if (edgeFadeOutColor != null && edgeFadeDurationMs > 0) {
+                overlays.add(ClipFadeOverlay(
+                    clipDurationUs = (endMs - startMs).coerceAtLeast(0L) * 1_000L,
+                    fadeDurationUs = edgeFadeDurationMs.toLong() * 1_000L,
+                    fadeColor = edgeFadeOutColor,
+                    fadeInEnabled = false,
+                    fadeOutEnabled = true
+                ))
+            }
             if ((transitionStyle == "Fade through black" || transitionStyle == "Fade through white") && clips.size > 1) {
                 overlays.add(ClipFadeOverlay(
                     clipDurationUs = (endMs - startMs).coerceAtLeast(0L) * 1_000L,
