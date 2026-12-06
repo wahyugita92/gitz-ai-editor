@@ -2492,7 +2492,7 @@ private fun TimelineEditor(
                                         },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    if (transition.durationMs > 0) {
+                                    if (normalizedTransitionDuration > 0) {
                                         Canvas(Modifier.fillMaxSize()) {
                                             val step = 10.dp.toPx()
                                             var x = -size.height
