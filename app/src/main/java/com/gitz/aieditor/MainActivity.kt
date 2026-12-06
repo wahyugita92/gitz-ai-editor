@@ -2500,8 +2500,19 @@ private fun TimelineEditor(
                                                 x += step
                                             }
                                         }
-                                        Box(Modifier.align(Alignment.CenterStart).width(7.dp).fillMaxHeight().background(Color(0xFFFFE0B2)))
-                                        Box(Modifier.align(Alignment.CenterEnd).width(7.dp).fillMaxHeight().background(Color(0xFFFFE0B2)))
+                                        // Visible trim handles: each edge is independently draggable.
+                                        Canvas(Modifier.align(Alignment.CenterStart).width(12.dp).fillMaxHeight()) {
+                                            val x = size.width / 2f
+                                            val gripColor = Color(0xFF6D3B0B)
+                                            drawLine(gripColor, androidx.compose.ui.geometry.Offset(x - 2.dp.toPx(), size.height * 0.34f), androidx.compose.ui.geometry.Offset(x - 2.dp.toPx(), size.height * 0.66f), 1.5.dp.toPx())
+                                            drawLine(gripColor, androidx.compose.ui.geometry.Offset(x + 2.dp.toPx(), size.height * 0.34f), androidx.compose.ui.geometry.Offset(x + 2.dp.toPx(), size.height * 0.66f), 1.5.dp.toPx())
+                                        }
+                                        Canvas(Modifier.align(Alignment.CenterEnd).width(12.dp).fillMaxHeight()) {
+                                            val x = size.width / 2f
+                                            val gripColor = Color(0xFF6D3B0B)
+                                            drawLine(gripColor, androidx.compose.ui.geometry.Offset(x - 2.dp.toPx(), size.height * 0.34f), androidx.compose.ui.geometry.Offset(x - 2.dp.toPx(), size.height * 0.66f), 1.5.dp.toPx())
+                                            drawLine(gripColor, androidx.compose.ui.geometry.Offset(x + 2.dp.toPx(), size.height * 0.34f), androidx.compose.ui.geometry.Offset(x + 2.dp.toPx(), size.height * 0.66f), 1.5.dp.toPx())
+                                        }
                                     } else {
                                         Text("+", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                                     }
