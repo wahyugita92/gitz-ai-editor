@@ -737,6 +737,7 @@ private fun GitzHome() {
                 selectedClipId = selectedFootageClipId,
                 playheadPositionMs = previewPlayheadPositionMs,
                 captionWords = captionWords,
+                onCaptionSelect = { word -> editingCaptionLineIndex = captionWords.indexOf(word); editingCaptionLineText = word.text },
                 transitionConfigs = transitionConfigs,
                 onTransitionChange = { boundaryClipId, config ->
                     transitionConfigs = transitionConfigs.toMutableMap().apply {
@@ -2183,6 +2184,7 @@ private fun TimelineEditor(
     selectedClipId: String?,
     playheadPositionMs: Long,
     captionWords: List<CaptionWord>,
+    onCaptionSelect: (CaptionWord) -> Unit,
     transitionConfigs: Map<String, ClipTransitionConfig>,
     onTransitionChange: (String, ClipTransitionConfig) -> Unit,
     enabled: Boolean,
@@ -2230,11 +2232,31 @@ private fun TimelineEditor(
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top) {
                 Column(Modifier.width(38.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text("VIDEO", color = Color(0xFFB8C7DD), fontSize = 8.sp, fontWeight = FontWeight.Bold)
                     if (captionWords.isNotEmpty()) Text("TEKS", color = Color(0xFFD4BFFF), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    Text("VIDEO", color = Color(0xFFB8C7DD), fontSize = 8.sp, fontWeight = FontWeight.Bold)
                 }
                 Column(Modifier.weight(1f).horizontalScroll(timelineScroll), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    // Timeline starts directly with footage; playhead belongs on the footage track only.
+                    // Caption clips live on their own editing track directly above the footage track.
+                    if (captionWords.isNotEmpty()) {
+                        val captionTrackWidth = ((displayedTimelineDuration / 1000f * pxPerSecond).coerceAtLeast(42f) + 38f).dp
+                        Box(Modifier.width(captionTrackWidth).height(24.dp)) {
+                            captionWords.forEach { word ->
+                                val wordX = (word.startMs / 1000f * pxPerSecond).dp
+                                val wordWidth = ((word.endMs - word.startMs) / 1000f * pxPerSecond).coerceAtLeast(16f).dp
+                                Box(
+                                    Modifier.offset(x = wordX).width(wordWidth).height(21.dp)
+                                        .clip(RoundedCornerShape(3.dp))
+                                        .background(Color(0xFF7153B5))
+                                        .border(1.dp, Color(0xFF9B83DC), RoundedCornerShape(3.dp))
+                                        .clickable(enabled = enabled) { onCaptionSelect(word) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(word.text, color = Color.White, fontSize = 7.sp, maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                    // The single editing timeline starts with footage; the preview above is not a second editor timeline.
                     Box(
                         Modifier.width(((displayedTimelineDuration / 1000f * pxPerSecond).coerceAtLeast(42f) + 38f).dp).height(54.dp)
                     ) {
@@ -2464,15 +2486,6 @@ private fun TimelineEditor(
                     val playheadX = (boundedPlayhead / 1000f * pxPerSecond + completedBoundaries * 28f).dp
                     Box(Modifier.offset(x = (playheadX - 1.dp).coerceAtLeast(0.dp)).width(2.dp).height(54.dp).background(Color(0xFFFF5252)))
                     Box(Modifier.offset(x = (playheadX - 4.dp).coerceAtLeast(0.dp)).width(8.dp).height(7.dp).clip(RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp)).background(Color(0xFFFF5252)))
-                    }
-                    if (captionWords.isNotEmpty()) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-                            captionWords.take(100).forEach { word ->
-                                Box(Modifier.width((word.text.length * 5f + 14f).coerceIn(25f, 90f).dp).height(16.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xFF7153B5)), contentAlignment = Alignment.Center) {
-                                    Text(word.text, color = Color.White, fontSize = 7.sp, maxLines = 1)
-                                }
-                            }
-                        }
                     }
                 }
             }
