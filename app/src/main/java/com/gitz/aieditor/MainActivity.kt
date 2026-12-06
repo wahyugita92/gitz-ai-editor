@@ -2339,7 +2339,7 @@ private fun TimelineEditor(
                     // Gesture coordinates live on this fixed, full-row overlay, never on the
                     // transition block whose left edge and width change while it is resized.
                     Box(
-                        Modifier.fillMaxSize().pointerInput(clips, enabled, pxPerSecond, trimModeClipId) {
+                        Modifier.fillMaxSize().pointerInput(clips, enabled, pxPerSecond, trimModeClipId, pendingTransitionStyle) {
                             if (enabled) {
                                 awaitEachGesture {
                                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -2349,7 +2349,6 @@ private fun TimelineEditor(
                                     var chosenIndex = -1
                                     var chosenMode = 0
                                     var chosenDistance = Float.MAX_VALUE
-                                    var seamAtDown = 0f
                                     var initialLeft = 0
                                     var initialRight = 0
                                     for (i in 0 until clips.lastIndex) {
@@ -2371,7 +2370,7 @@ private fun TimelineEditor(
                                         val dr = kotlin.math.abs(startX - rx)
                                         if (dl < chosenDistance && dl <= hitSlop) {
                                             chosenDistance = dl; chosenIndex = i; chosenMode = 1
-                                            seamAtDown = seamPx; initialLeft = l; initialRight = r
+                                            initialLeft = l; initialRight = r
                                         }
                                         if (dr < chosenDistance && dr <= hitSlop) {
                                             chosenDistance = dr; chosenIndex = i; chosenMode = 2
