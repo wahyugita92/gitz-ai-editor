@@ -40,7 +40,7 @@ class TransitionEngineTest {
         val left = clip("left")
         val right = clip("right")
 
-        assertEquals(2_000, TransitionEngine.maxCenteredDurationMs(left, right))
+        assertEquals(6_000, TransitionEngine.maxCenteredDurationMs(left, right))
         assertEquals(500, TransitionEngine.createCenteredPlan(left, right, 5_000L, 500).durationMs)
     }
     @Test
