@@ -760,7 +760,7 @@ private fun GitzHome() {
                 captionWords = captionWords,
                 transitionConfigs = transitionConfigs,
                 pendingTransitionStyle = pendingTimelineTransition,
-                onTransitionDropComplete = { pendingTimelineTransition = null },
+                onTransitionDropComplete = { pendingTimelineTransition = null; toolDialog = null },
                 onTransitionChange = { boundaryClipId, config ->
                     transitionConfigs = transitionConfigs.toMutableMap().apply {
                         if (config.style == "Cut" || config.durationMs == 0) remove(boundaryClipId)
@@ -1305,7 +1305,7 @@ private fun GitzHome() {
             )
             "transition" -> AlertDialog(
                 onDismissRequest = { toolDialog = null },
-                title = { Text("Transisi", color = Color.White, fontSize = 16.sp) },
+                title = { Text("Transisi", color = Color.White, fontSize = 15.sp) },
                 text = {
                     val transitionFolders = listOf("Dasar", "Film Burn", "Light Leak")
                     val transitionLibrary = mapOf(
@@ -1314,34 +1314,33 @@ private fun GitzHome() {
                         "Light Leak" to listOf("Orange Light Leak" to "☀", "Red Light Leak" to "🔴", "Yellow Light Leak" to "✦", "Blue Light Leak" to "🔵", "Purple Light Leak" to "🟣", "Rainbow Leak" to "🌈", "Edge Leak" to "▧", "Lens Leak" to "◉", "Moving Leak" to "↗", "Soft Leak" to "☼")
                     )
                     Column(
-                        modifier = Modifier.width(248.dp),
-                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                        modifier = Modifier.width(224.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text("Folder", color = Muted, fontSize = 10.sp)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            transitionFolders.forEach { folder ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            transitionFolders.forEachIndexed { index, folder ->
+                                val folderIcon = listOf("▤", "▧", "☼")[index]
                                 Surface(
-                                    modifier = Modifier.weight(1f).height(34.dp).clip(RoundedCornerShape(7.dp))
+                                    modifier = Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(7.dp))
                                         .clickable { selectedTransitionFolder = folder },
                                     color = if (selectedTransitionFolder == folder) Color(0xFF393052) else Color(0xFF202737),
                                     border = androidx.compose.foundation.BorderStroke(1.dp, if (selectedTransitionFolder == folder) Accent else Color(0xFF394357))
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        Text("📁 $folder", color = Color.White, fontSize = 9.sp, maxLines = 1)
+                                        Text("$folderIcon " + when (folder) { "Film Burn" -> "Burn"; "Light Leak" -> "Leak"; else -> "Dasar" }, color = Color.White, fontSize = 9.sp, maxLines = 1)
                                     }
                                 }
                             }
                         }
-                        Text("Isi: $selectedTransitionFolder", color = Color(0xFFC4B5FD), fontWeight = FontWeight.SemiBold, fontSize = 10.sp)
                         Column(
-                            modifier = Modifier.fillMaxWidth().heightIn(max = 176.dp).verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 148.dp).verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            transitionLibrary[selectedTransitionFolder].orEmpty().chunked(2).forEach { group ->
+                            transitionLibrary[selectedTransitionFolder].orEmpty().chunked(4).forEach { group ->
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                     group.forEach { (effect, glyph) ->
                                         Surface(
-                                            modifier = Modifier.weight(1f).height(31.dp).clip(RoundedCornerShape(6.dp))
+                                            modifier = Modifier.weight(1f).height(39.dp).clip(RoundedCornerShape(7.dp))
                                                 .clickable { pendingTimelineTransition = effect; toolDialog = null }
                                                 .dragAndDropSource {
                                                     startTransfer(
@@ -1354,17 +1353,16 @@ private fun GitzHome() {
                                             color = Color(0xFF202737),
                                             border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF394357))
                                         ) {
-                                            Row(Modifier.padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                Text(glyph, color = Color(0xFFB9A1FF), fontSize = 13.sp)
-                                                Text(effect, color = Color.White, fontSize = 8.sp, maxLines = 1)
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text(glyph, color = Color(0xFFB9A1FF), fontSize = 20.sp)
                                             }
                                         }
                                     }
-                                    if (group.size == 1) Spacer(Modifier.weight(1f))
+                                    repeat(4 - group.size) { Spacer(Modifier.weight(1f)) }
                                 }
                             }
                         }
-                        Text("Tahan efek untuk drag ke sambungan footage.", color = Muted, fontSize = 9.sp)
+                        Text("Tahan ikon untuk drag ke sambungan footage.", color = Muted, fontSize = 9.sp)
                     }
                 },
                 confirmButton = { TextButton(onClick = { toolDialog = null }) { Text("Tutup") } },
