@@ -2504,6 +2504,37 @@ private fun TimelineEditor(
                                         Text("+", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
+                                // Dedicated drop target centered exactly on the footage seam.
+                                // It lights cyan while a transition effect is dragged over it.
+                                Box(
+                                    Modifier.align(Alignment.CenterStart)
+                                        .offset(x = joinX - 22.dp)
+                                        .width(44.dp)
+                                        .height(34.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(if (isDropHovered) Color(0x6642D9FF) else Color.Transparent)
+                                        .then(
+                                            if (isDropHovered) Modifier.border(2.dp, Color(0xFF42D9FF), RoundedCornerShape(6.dp))
+                                            else Modifier
+                                        )
+                                        .dragAndDropTarget(
+                                            shouldStartDragAndDrop = { event ->
+                                                runCatching {
+                                                    event.toAndroidDragEvent().clipDescription?.hasMimeType("text/plain") == true
+                                                }.getOrDefault(false)
+                                            },
+                                            target = transitionDropTarget
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (isDropHovered) {
+                                        Box(
+                                            Modifier.width(4.dp).fillMaxHeight(0.85f)
+                                                .clip(RoundedCornerShape(3.dp))
+                                                .background(Color(0xFF8CEBFF))
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
