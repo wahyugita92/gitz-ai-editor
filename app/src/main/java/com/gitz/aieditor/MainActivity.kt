@@ -2167,11 +2167,10 @@ private fun TimelineEditor(
                     Modifier.weight(1f)
                         .pointerInput(Unit) {
                             awaitEachGesture {
-                                awaitFirstDown(requireUnconsumed = false)
+                                awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
                                 var previousSpan = 0f
-                                var previousCentroidX = 0f
                                 do {
-                                    val event = awaitPointerEvent()
+                                    val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
                                     val pressed = event.changes.filter { it.pressed }
                                     if (pressed.size >= 2) {
                                         val first = pressed[0].position
@@ -2195,7 +2194,6 @@ private fun TimelineEditor(
                                             }
                                         }
                                         previousSpan = span
-                                        previousCentroidX = centroidX
                                     } else {
                                         previousSpan = 0f
                                     }
