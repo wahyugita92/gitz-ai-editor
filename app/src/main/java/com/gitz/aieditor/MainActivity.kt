@@ -231,6 +231,8 @@ private fun GitzHome() {
     var trimEndDraftMs by remember { mutableStateOf(1L) }
     var selectedFootageClipId by remember { mutableStateOf(footageTimeline.clips.firstOrNull()?.id) }
     var previewPlayheadPositionMs by remember { mutableStateOf(0L) }
+    var previewSeekRequestMs by remember { mutableStateOf(0L) }
+    var previewSeekRequestToken by remember { mutableStateOf(0L) }
     var format by remember { mutableStateOf("9:16") }
     var exportMessage by remember { mutableStateOf<String?>(null) }
     var isExporting by remember { mutableStateOf(false) }
@@ -723,6 +725,8 @@ private fun GitzHome() {
                     previewGeneration = previewGeneration, autoZoomEnabled = autoZoomEnabled, outputFormat = format,
                     editingStyle = "Standard", zoomKeyframes = zoomKeyframes,
                     transitionConfigs = transitionConfigs,
+                    seekRequestMs = previewSeekRequestMs,
+                    seekRequestToken = previewSeekRequestToken,
                     onPositionChange = { previewPlayheadPositionMs = it },
                     onCaptionPositionChange = { x, y -> captionStyle = captionStyle.copy(offsetX = x, offsetY = y) },
                     onCaptionFontSizeChange = { size -> captionStyle = captionStyle.copy(fontSizeSp = size.coerceIn(12f, 48f)) },
@@ -736,6 +740,11 @@ private fun GitzHome() {
                 clips = footageTimeline.clips,
                 selectedClipId = selectedFootageClipId,
                 playheadPositionMs = previewPlayheadPositionMs,
+                onPlayheadSeek = { target ->
+                    previewPlayheadPositionMs = target
+                    previewSeekRequestMs = target
+                    previewSeekRequestToken += 1L
+                },
                 captionWords = captionWords,
                 transitionConfigs = transitionConfigs,
                 onTransitionChange = { boundaryClipId, config ->
@@ -1736,6 +1745,8 @@ private fun VideoPreview(
     editingStyle: String,
     zoomKeyframes: List<ZoomKeyframe>,
     transitionConfigs: Map<String, ClipTransitionConfig>,
+    seekRequestMs: Long,
+    seekRequestToken: Long,
     onPositionChange: (Long) -> Unit,
     onCaptionPositionChange: (Float, Float) -> Unit,
     onCaptionFontSizeChange: (Float) -> Unit,
@@ -1794,6 +1805,14 @@ private fun VideoPreview(
         onDispose {
             player.release()
             crossfadePlayer.release()
+        }
+    }
+    LaunchedEffect(seekRequestToken) {
+        if (seekRequestToken > 0L) {
+            player.pause()
+            seekGlobalTimeline(seekRequestMs)
+            isPlaying = false
+            onPositionChange(seekRequestMs.coerceIn(0L, totalPlaylistDuration))
         }
     }
     LaunchedEffect(crossfadeTargetIndex, playlistItems) {
@@ -2090,6 +2109,7 @@ private fun TimelineEditor(
     clips: List<FootageClip>,
     selectedClipId: String?,
     playheadPositionMs: Long,
+    onPlayheadSeek: (Long) -> Unit,
     captionWords: List<CaptionWord>,
     transitionConfigs: Map<String, ClipTransitionConfig>,
     onTransitionChange: (String, ClipTransitionConfig) -> Unit,
@@ -2389,6 +2409,19 @@ private fun TimelineEditor(
                         (if (next <= boundedPlayhead) acc.first + 1 else acc.first) to next
                     }.first
                     val playheadX = (boundedPlayhead / 1000f * pxPerSecond + completedBoundaries * 28f).dp
+                    Box(
+                        Modifier.offset(x = (playheadX - 12.dp).coerceAtLeast(0.dp))
+                            .width(24.dp).height(54.dp)
+                            .pointerInput(enabled, playheadPositionMs, displayedTimelineDuration, pxPerSecond) {
+                                if (enabled) {
+                                    detectDragGestures(onDrag = { change, amount ->
+                                        change.consume()
+                                        val deltaMs = (amount.x / density / pxPerSecond * 1000f).toLong()
+                                        onPlayheadSeek((playheadPositionMs + deltaMs).coerceIn(0L, totalDuration))
+                                    })
+                                }
+                            }
+                    )
                     Box(Modifier.offset(x = (playheadX - 1.dp).coerceAtLeast(0.dp)).width(2.dp).height(54.dp).background(Color(0xFFFF5252)))
                     Box(Modifier.offset(x = (playheadX - 4.dp).coerceAtLeast(0.dp)).width(8.dp).height(7.dp).clip(RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp)).background(Color(0xFFFF5252)))
                     }
