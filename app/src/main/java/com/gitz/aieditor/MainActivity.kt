@@ -1,4 +1,4 @@
-package com.gitz.aieditor
+package comwgitz.aieditor
 
 import android.net.Uri
 import android.content.Intent
@@ -1323,8 +1323,8 @@ private fun GitzHome() {
                     )
                     val effects = transitionLibrary[selectedTransitionFolder].orEmpty()
                     Column(
-                        modifier = Modifier.width(320.dp),
-                        verticalArrangement = Arrangement.spacedBy(9.dp)
+                        modifier = Modifier.width(280.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                             transitionFolders.forEachIndexed { index, folder ->
@@ -1342,11 +1342,11 @@ private fun GitzHome() {
                             }
                         }
                         Column(
-                            modifier = Modifier.fillMaxWidth().heightIn(max = 340.dp).verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             effects.chunked(3).forEachIndexed { rowIndex, group ->
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                     group.forEachIndexed { columnIndex, item ->
                                         val effect = item.first
                                         val glyph = item.second
@@ -1376,10 +1376,10 @@ private fun GitzHome() {
                                         Column(
                                             modifier = Modifier.weight(1f),
                                             horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                            verticalArrangement = Arrangement.spacedBy(3.dp)
                                         ) {
                                             Surface(
-                                                modifier = Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(7.dp))
+                                                modifier = Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(6.dp))
                                                     .clickable { pendingTimelineTransition = effect; toolDialog = null }
                                                     .dragAndDropSource {
                                                         startTransfer(
@@ -1396,17 +1396,17 @@ private fun GitzHome() {
                                                     modifier = Modifier.fillMaxSize().background(thumbnailBrush),
                                                     contentAlignment = Alignment.Center
                                                 ) {
-                                                    Text(glyph, color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                                                    Text(glyph, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                                                 }
                                             }
                                             Text(
                                                 effect,
                                                 color = Color(0xFFE5E7EB),
-                                                fontSize = 9.sp,
-                                                lineHeight = 11.sp,
+                                                fontSize = 8.sp,
+                                                lineHeight = 10.sp,
                                                 maxLines = 2,
                                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                                modifier = Modifier.fillMaxWidth().heightIn(min = 22.dp)
+                                                modifier = Modifier.fillMaxWidth().heightIn(min = 18.dp)
                                             )
                                         }
                                     }
@@ -1414,7 +1414,7 @@ private fun GitzHome() {
                                 }
                             }
                         }
-                        Text("Tahan thumbnail untuk drag ke sambungan footage.", color = Muted, fontSize = 9.sp)
+                        Text("Tahan thumbnail untuk drag ke sambungan footage.", color = Muted, fontSize = 8.sp)
                     }
                 },
                 confirmButton = {},
