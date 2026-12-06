@@ -1,4 +1,4 @@
-package comwgitz.aieditor
+package com.gitz.aieditor
 
 import android.net.Uri
 import android.content.Intent
