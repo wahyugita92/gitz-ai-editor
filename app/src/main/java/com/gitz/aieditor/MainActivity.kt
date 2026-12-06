@@ -53,6 +53,7 @@ import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.dragAndDropTarget
 import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draganddrop.DragAndDropTransferData
 import androidx.compose.ui.draganddrop.toAndroidDragEvent
@@ -1312,10 +1313,12 @@ private fun GitzHome() {
                                 group.forEach { (effect, glyph) ->
                                     Surface(modifier = Modifier.weight(1f).height(66.dp).clip(RoundedCornerShape(9.dp))
                                         .clickable { pendingTimelineTransition = effect; toolDialog = null }
-                                        .dragAndDropSource { _ ->
-                                            DragAndDropTransferData(
-                                                clipData = ClipData.newPlainText("gitz-transition", effect),
-                                                flags = View.DRAG_FLAG_GLOBAL
+                                        .dragAndDropSource {
+                                            startTransfer(
+                                                DragAndDropTransferData(
+                                                    clipData = ClipData.newPlainText("gitz-transition", effect),
+                                                    flags = View.DRAG_FLAG_GLOBAL
+                                                )
                                             )
                                         }, color = Color(0xFF202737), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF394357))) {
                                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
