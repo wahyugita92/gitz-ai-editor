@@ -2475,7 +2475,7 @@ private fun TimelineEditor(
                                                                 onTransitionChange(boundaryId, ClipTransitionConfig(style = pending, durationMs = defaultDuration, startOffsetMs = -(defaultDuration / 2)))
                                                             }
                                                             onTransitionDropComplete()
-                                                        } else editingTransitionAfterClipId = boundaryId
+                                                        } 
                                                     }
                                                 }
                                             }
