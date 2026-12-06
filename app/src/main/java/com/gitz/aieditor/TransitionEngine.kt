@@ -16,7 +16,7 @@ data class CenteredTransitionPlan(
 )
 
 object TransitionEngine {
-    const val MAX_TRANSITION_DURATION_MS = 2_000
+    const val MAX_TRANSITION_DURATION_MS = 6_000
     const val MIN_TRANSITION_DURATION_MS = 100
 
     fun maxCenteredDurationMs(left: FootageClip, right: FootageClip): Int {
