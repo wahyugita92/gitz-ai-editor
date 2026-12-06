@@ -44,6 +44,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import kotlin.math.sqrt
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -2125,7 +2126,8 @@ private fun TimelineEditor(
     val selectedClip = clips.getOrNull(selectedIndex)
     val totalDuration = clips.sumOf { it.durationMs }.coerceAtLeast(1L)
     val density = LocalDensity.current.density
-    val pxPerSecond = 9f
+    var timelineZoom by remember { mutableStateOf(9f) }
+    val pxPerSecond = timelineZoom
     val timelineScroll = rememberScrollState()
     var trimModeClipId by remember { mutableStateOf<String?>(null) }
     // Freeze the playhead's timeline coordinate when trim mode starts.
@@ -2148,7 +2150,7 @@ private fun TimelineEditor(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text("TIMELINE", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Text("${clips.size} klip · ${totalDuration / 1000L} detik", color = Muted, fontSize = 9.sp)
+                Text("${clips.size} klip · ${totalDuration / 1000L} detik · pinch 2 jari untuk zoom", color = Muted, fontSize = 9.sp)
             }
         }
         if (clips.isEmpty()) {
@@ -2161,7 +2163,48 @@ private fun TimelineEditor(
                     if (captionWords.isNotEmpty()) Text("TEKS", color = Color(0xFFD4BFFF), fontSize = 8.sp, fontWeight = FontWeight.Bold)
                     Text("VIDEO", color = Color(0xFFB8C7DD), fontSize = 8.sp, fontWeight = FontWeight.Bold)
                 }
-                Column(Modifier.weight(1f).horizontalScroll(timelineScroll), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Column(
+                    Modifier.weight(1f)
+                        .pointerInput(Unit) {
+                            awaitEachGesture {
+                                awaitFirstDown(requireUnconsumed = false)
+                                var previousSpan = 0f
+                                var previousCentroidX = 0f
+                                do {
+                                    val event = awaitPointerEvent()
+                                    val pressed = event.changes.filter { it.pressed }
+                                    if (pressed.size >= 2) {
+                                        val first = pressed[0].position
+                                        val second = pressed[1].position
+                                        val dx = first.x - second.x
+                                        val dy = first.y - second.y
+                                        val span = sqrt(dx * dx + dy * dy)
+                                        val centroidX = (first.x + second.x) / 2f
+                                        if (previousSpan > 0f && span > 0f) {
+                                            val factor = span / previousSpan
+                                            if (kotlin.math.abs(factor - 1f) > 0.002f) {
+                                                val oldZoom = timelineZoom
+                                                val newZoom = (oldZoom * factor).coerceIn(3f, 36f)
+                                                if (newZoom != oldZoom) {
+                                                    val ratio = newZoom / oldZoom
+                                                    val newScroll = (timelineScroll.value + centroidX) * ratio - centroidX
+                                                    timelineScroll.dispatchRawDelta(newScroll - timelineScroll.value)
+                                                    timelineZoom = newZoom
+                                                }
+                                                event.changes.forEach { it.consume() }
+                                            }
+                                        }
+                                        previousSpan = span
+                                        previousCentroidX = centroidX
+                                    } else {
+                                        previousSpan = 0f
+                                    }
+                                } while (event.changes.any { it.pressed })
+                            }
+                        }
+                        .horizontalScroll(timelineScroll),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
                     // Caption clips live on their own editing track directly above the footage track.
                     if (captionWords.isNotEmpty()) {
                         val captionTrackWidth = ((displayedTimelineDuration / 1000f * pxPerSecond).coerceAtLeast(42f) + 38f).dp
