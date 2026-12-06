@@ -219,7 +219,7 @@ private fun GitzHome() {
                 .lines().filter { it.isNotBlank() }.mapNotNull { line ->
                     val parts = line.split("\t")
                     if (parts.size < 3) null else runCatching {
-                        val duration = parts[2].toInt().coerceIn(0, 2000)
+                        val duration = parts[2].toInt().coerceIn(0, 6000)
                         val startOffset = parts.getOrNull(3)?.toIntOrNull() ?: -(duration / 2)
                         parts[0] to ClipTransitionConfig(parts[1], duration, startOffset)
                     }.getOrNull()
@@ -1889,7 +1889,7 @@ private fun VideoPreview(
                 "Dip to White" -> Color.White
                 else -> null
             }
-            val duration = config?.durationMs?.coerceIn(0, 2000) ?: 0
+            val duration = config?.durationMs?.coerceIn(0, 6000) ?: 0
             if (color != null && duration > 0) {
                 val transitionStart = elapsedBeforeClip + (config?.startOffsetMs ?: -(duration / 2))
                 val transitionEnd = transitionStart + duration
