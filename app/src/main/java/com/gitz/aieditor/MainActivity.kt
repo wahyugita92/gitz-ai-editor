@@ -2421,10 +2421,16 @@ private fun TimelineEditor(
                                                         val dyFromDown = change.position.y - down.position.y
                                                         if (!dragging && kotlin.math.abs(dxFromDown) > touchSlop && kotlin.math.abs(dxFromDown) > kotlin.math.abs(dyFromDown)) {
                                                             dragging = true
-                                                            // Split the hit area at the exact midpoint so a narrow
-                                                            // transition always selects the edge the user touched.
-                                                            val midpoint = size.width / 2f
-                                                            dragMode = if (down.position.x < midpoint) 1 else 2
+                                                            // Resize only the nearest edge. The transition body is
+                                                            // never a move handle, so the block cannot slide as a whole.
+                                                            val distanceToLeft = down.position.x
+                                                            val distanceToRight = size.width - down.position.x
+                                                            val edgeHitSlop = 28.dp.toPx()
+                                                            dragMode = when {
+                                                                distanceToLeft <= edgeHitSlop && distanceToLeft <= distanceToRight -> 1
+                                                                distanceToRight <= edgeHitSlop -> 2
+                                                                else -> 0
+                                                            }
                                                         }
                                                         if (dragging && duration > 0) {
                                                             val totalDeltaX = change.position.x - down.position.x
@@ -2449,8 +2455,9 @@ private fun TimelineEditor(
                                                                     nextDuration = (initialDuration + totalDeltaMs).coerceIn(minDuration, minOf(maxDuration, rightLimit - initialStartOffset))
                                                                 }
                                                                 else -> {
+                                                                    // Touching the middle of the block does not move or resize it.
                                                                     nextDuration = initialDuration
-                                                                    nextStart = (initialStartOffset + totalDeltaMs).coerceIn(leftLimit, rightLimit - initialDuration)
+                                                                    nextStart = initialStartOffset
                                                                 }
                                                             }
                                                             if (nextDuration >= minDuration && (nextStart != startOffset || nextDuration != duration)) {
