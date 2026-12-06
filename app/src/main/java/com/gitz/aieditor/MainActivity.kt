@@ -245,6 +245,7 @@ private fun GitzHome() {
     var captionProgress by remember { mutableStateOf(0) }
     var settingsDialogOpen by remember { mutableStateOf(false) }
     var toolDialog by remember { mutableStateOf<String?>(null) }
+    var pendingTimelineTransition by remember { mutableStateOf<String?>(null) }
     var groqApiKey by remember { mutableStateOf(GroqApiKeyStore.load(context).orEmpty()) }
     var captionStyle by remember { mutableStateOf(CaptionStyleConfig()) }
     var customCaptionColorHex by remember { mutableStateOf("FFD54F") }
@@ -748,6 +749,8 @@ private fun GitzHome() {
                 },
                 captionWords = captionWords,
                 transitionConfigs = transitionConfigs,
+                pendingTransitionStyle = pendingTimelineTransition,
+                onTransitionDropComplete = { pendingTimelineTransition = null },
                 onTransitionChange = { boundaryClipId, config ->
                     transitionConfigs = transitionConfigs.toMutableMap().apply {
                         if (config.style == "Cut" || config.durationMs == 0) remove(boundaryClipId)
@@ -1292,30 +1295,27 @@ private fun GitzHome() {
             )
             "transition" -> AlertDialog(
                 onDismissRequest = { toolDialog = null },
-                title = { Text("Transisi antar-klip") },
+                title = { Text("Pilih Transisi", color = Color.White) },
                 text = {
-                    Column {
-                        Text("Pilih transisi yang benar-benar diterapkan saat render.", color = Muted, fontSize = 12.sp)
-                        Spacer(Modifier.height(8.dp))
-                        listOf("Cut", "Fade through black", "Fade through white", "Zoom In", "Zoom Out", "Slide Left", "Slide Right", "Whip Pan Left", "Whip Pan Right", "Flash", "Spin").forEach { option ->
-                            TextButton(onClick = { transitionStyle = option }) {
-                                Text((if (transitionStyle == option) "✓ " else "") + option)
-                            }
-                        }
-                        if (transitionStyle != "Cut") {
-                            Text("Durasi fade", color = Muted, fontSize = 12.sp)
-                            Row {
-                                listOf(250, 350, 500, 700).forEach { duration ->
-                                    TextButton(onClick = { transitionDurationMs = duration }) {
-                                        Text((if (transitionDurationMs == duration) "✓ " else "") + "${duration}ms")
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Pilih efek, lalu sentuh sambungan dua footage di timeline.", color = Muted, fontSize = 11.sp)
+                        val transitionTiles = listOf("Cross Dissolve" to "◐", "Dip to Black" to "◒", "Dip to White" to "◓", "Film Dissolve" to "▧", "Push" to "⇥", "Slide" to "⇆", "Wipe" to "◧", "Cut" to "✂")
+                        transitionTiles.chunked(4).forEach { group ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                group.forEach { (effect, glyph) ->
+                                    Surface(modifier = Modifier.weight(1f).height(66.dp).clip(RoundedCornerShape(9.dp)).combinedClickable(onClick = { pendingTimelineTransition = effect; toolDialog = null }, onLongClick = { pendingTimelineTransition = effect; toolDialog = null }), color = Color(0xFF202737), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF394357))) {
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                            Text(glyph, color = Color(0xFFB9A1FF), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                                            Text(effect, color = Color.White, fontSize = 8.sp, maxLines = 1)
+                                        }
                                     }
                                 }
                             }
-                            Text(when (transitionStyle) { "Fade through white" -> "Setiap klip memudar ke putih di awal dan akhir."; "Zoom In" -> "Klip masuk dari 1.12x lalu kembali ke 1.0x."; "Zoom Out" -> "Klip membesar dari 1.0x ke 1.12x di akhir."; "Slide Left" -> "Klip bergerak masuk dari kanan dan keluar ke kiri."; "Slide Right" -> "Klip bergerak masuk dari kiri dan keluar ke kanan."; "Whip Pan Left" -> "Gerakan geser cepat ke kiri di awal dan akhir klip."; "Whip Pan Right" -> "Gerakan geser cepat ke kanan di awal dan akhir klip."; "Flash" -> "Kilatan putih singkat di awal dan akhir klip."; "Spin" -> "Klip berputar masuk dan keluar."; else -> "Setiap klip memudar ke hitam di awal dan akhir. Ini bukan cross-dissolve dua gambar." }, color = Muted, fontSize = 11.sp)
                         }
+                        Text("Durasi awal 0,5 detik. Tarik tepi blok setelah terpasang untuk mengubah durasinya.", color = Color(0xFF9CA3AF), fontSize = 10.sp)
                     }
                 },
-                confirmButton = { TextButton(onClick = { toolDialog = null }) { Text("Selesai") } },
+                confirmButton = { TextButton(onClick = { toolDialog = null }) { Text("Tutup") } },
                 containerColor = Panel
             )
             "manualcut" -> AlertDialog(
@@ -2113,6 +2113,8 @@ private fun TimelineEditor(
     onPlayheadSeek: (Long) -> Unit,
     captionWords: List<CaptionWord>,
     transitionConfigs: Map<String, ClipTransitionConfig>,
+    pendingTransitionStyle: String?,
+    onTransitionDropComplete: () -> Unit,
     onTransitionChange: (String, ClipTransitionConfig) -> Unit,
     enabled: Boolean,
     onAdd: () -> Unit,
@@ -2403,7 +2405,17 @@ private fun TimelineEditor(
                                                         previousX = change.position.x
                                                         if (!change.pressed) break
                                                     }
-                                                    if (!dragging) editingTransitionAfterClipId = boundaryId
+                                                    if (!dragging) {
+                                                        val pending = pendingTransitionStyle
+                                                        if (pending != null) {
+                                                            if (pending == "Cut") onTransitionChange(boundaryId, ClipTransitionConfig())
+                                                            else {
+                                                                val defaultDuration = 500.coerceAtMost(TransitionEngine.maxCenteredDurationMs(clip, nextClip).coerceAtLeast(100))
+                                                                onTransitionChange(boundaryId, ClipTransitionConfig(style = pending, durationMs = defaultDuration, startOffsetMs = -(defaultDuration / 2)))
+                                                            }
+                                                            onTransitionDropComplete()
+                                                        } else editingTransitionAfterClipId = boundaryId
+                                                    }
                                                 }
                                             }
                                         },
