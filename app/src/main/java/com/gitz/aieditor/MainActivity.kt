@@ -243,6 +243,7 @@ private fun GitzHome() {
     var previewPlayheadPositionMs by remember { mutableStateOf(0L) }
     var previewSeekRequestMs by remember { mutableStateOf(0L) }
     var previewSeekRequestToken by remember { mutableStateOf(0L) }
+    var previewAutoPlaySeekToken by remember { mutableStateOf(0L) }
     var format by remember { mutableStateOf("9:16") }
     var exportMessage by remember { mutableStateOf<String?>(null) }
     var isExporting by remember { mutableStateOf(false) }
@@ -739,6 +740,7 @@ private fun GitzHome() {
                     transitionConfigs = transitionConfigs,
                     seekRequestMs = previewSeekRequestMs,
                     seekRequestToken = previewSeekRequestToken,
+                    autoPlaySeekRequestToken = previewAutoPlaySeekToken,
                     onPositionChange = { previewPlayheadPositionMs = it },
                     onCaptionPositionChange = { x, y -> captionStyle = captionStyle.copy(offsetX = x, offsetY = y) },
                     onCaptionFontSizeChange = { size -> captionStyle = captionStyle.copy(fontSizeSp = size.coerceIn(12f, 48f)) },
@@ -756,6 +758,11 @@ private fun GitzHome() {
                     previewPlayheadPositionMs = target
                     previewSeekRequestMs = target
                     previewSeekRequestToken += 1L
+                },
+                onTimelineTap = { target ->
+                    previewPlayheadPositionMs = target
+                    previewSeekRequestMs = target
+                    previewAutoPlaySeekToken += 1L
                 },
                 captionWords = captionWords,
                 transitionConfigs = transitionConfigs,
@@ -1843,6 +1850,7 @@ private fun VideoPreview(
     transitionConfigs: Map<String, ClipTransitionConfig>,
     seekRequestMs: Long,
     seekRequestToken: Long,
+    autoPlaySeekRequestToken: Long,
     onPositionChange: (Long) -> Unit,
     onCaptionPositionChange: (Float, Float) -> Unit,
     onCaptionFontSizeChange: (Float) -> Unit,
@@ -1908,6 +1916,15 @@ private fun VideoPreview(
             player.pause()
             seekGlobalTimeline(seekRequestMs)
             isPlaying = false
+            onPositionChange(seekRequestMs.coerceIn(0L, totalPlaylistDuration))
+        }
+    }
+    LaunchedEffect(autoPlaySeekRequestToken) {
+        if (autoPlaySeekRequestToken > 0L) {
+            seekGlobalTimeline(seekRequestMs)
+            player.playWhenReady = true
+            player.play()
+            isPlaying = true
             onPositionChange(seekRequestMs.coerceIn(0L, totalPlaylistDuration))
         }
     }
@@ -2206,6 +2223,7 @@ private fun TimelineEditor(
     selectedClipId: String?,
     playheadPositionMs: Long,
     onPlayheadSeek: (Long) -> Unit,
+    onTimelineTap: (Long) -> Unit,
     captionWords: List<CaptionWord>,
     transitionConfigs: Map<String, ClipTransitionConfig>,
     pendingTransitionStyle: String?,
@@ -2336,16 +2354,26 @@ private fun TimelineEditor(
                             Box(Modifier.width(displayWidth).fillMaxHeight().clip(RoundedCornerShape(4.dp))
                                 .background(if (clip.id == selectedClipId) Color(0xFF35285A) else Color(0xFF202938))
                                 .border(if (clip.id == selectedClipId) 2.dp else 1.dp, if (clip.id == selectedClipId) Accent else Color(0xFF3A4659), RoundedCornerShape(4.dp))
-                                .combinedClickable(
-                                    onClick = { onSelect(clip) },
-                                    onLongClick = {
-                                        onSelect(clip)
-                                        if (enabled) {
-                                            trimModeClipId = clip.id
-                                            trimModePlayheadMs = playheadPositionMs
+                                .pointerInput(clip.id, enabled, trimModeClipId, pxPerSecond, clips) {
+                                    androidx.compose.foundation.gestures.detectTapGestures(
+                                        onTap = { tapOffset ->
+                                            onSelect(clip)
+                                            val localMs = (tapOffset.x / density / pxPerSecond * 1000f).toLong()
+                                            val clipOffsetMs = if (clip.id == trimModeClipId) {
+                                                (localMs - clip.trimStartMs).coerceIn(0L, clip.durationMs)
+                                            } else localMs.coerceIn(0L, clip.durationMs)
+                                            val timelineStartMs = clips.take(index).sumOf { it.durationMs }
+                                            onTimelineTap((timelineStartMs + clipOffsetMs).coerceIn(0L, totalDuration))
+                                        },
+                                        onLongPress = {
+                                            onSelect(clip)
+                                            if (enabled) {
+                                                trimModeClipId = clip.id
+                                                trimModePlayheadMs = playheadPositionMs
+                                            }
                                         }
-                                    }
-                                )) {
+                                    )
+                                }) {
                                 if (isTrimming) {
                                     // Retained IN–OUT range stays normal; excluded source ranges are explicitly positioned red.
                                     val rightTrimStart = leftTrimWidth + activeWidth
