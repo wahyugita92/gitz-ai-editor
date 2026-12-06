@@ -2376,23 +2376,29 @@ private fun TimelineEditor(
                                         }
                                     }
                                 }
-                                val transitionWidth = if (transition.durationMs > 0) {
-                                    (transition.durationMs / 1000f * pxPerSecond).coerceAtLeast(18f).dp
+                                // The footage seam is always time 0. Left and right handles
+                                // are independent signed coordinates around that fixed anchor.
+                                val transitionLeftMs = transition.startOffsetMs.coerceIn(-3000, 0)
+                                val transitionRightMs = (transition.startOffsetMs + transition.durationMs).coerceIn(0, 3000)
+                                val normalizedTransitionDuration = (transitionRightMs - transitionLeftMs).coerceAtLeast(0)
+                                val transitionWidth = if (normalizedTransitionDuration > 0) {
+                                    (normalizedTransitionDuration / 1000f * pxPerSecond).coerceAtLeast(18f).dp
                                 } else 24.dp
                                 val joinX = clips.take(index + 1).fold(0f) { total, item ->
                                     val sourceWidth = (item.sourceDurationMs / 1000f * pxPerSecond).coerceAtLeast(30f)
                                     val activeWidth = (item.durationMs / 1000f * pxPerSecond).coerceAtLeast(20f)
                                     total + if (item.id == trimModeClipId) sourceWidth else activeWidth
                                 }.dp
-                                val transitionCenterX = joinX + ((transition.startOffsetMs + transition.durationMs / 2f) / 1000f * pxPerSecond).dp
+                                // Place the left edge from its negative offset; x=0 remains
+                                // exactly on the footage seam regardless of either handle.
                                 Box(
                                     Modifier.align(Alignment.CenterStart)
-                                        .offset(x = if (transition.durationMs > 0) transitionCenterX - transitionWidth / 2 else joinX - 12.dp)
+                                         .offset(x = if (normalizedTransitionDuration > 0) joinX + (transitionLeftMs / 1000f * pxPerSecond).dp else joinX - 12.dp)
                                         .width(transitionWidth)
                                         .height(30.dp)
                                         .clip(RoundedCornerShape(3.dp))
-                                        .background(if (transition.durationMs > 0) Color(0xFFFFA726) else Color(0xFF303846))
-                                        .border(2.dp, if (isDropHovered) Color(0xFF66E3FF) else if (transition.durationMs > 0) Color(0xFFFFCC80) else Color(0xFF8290A5), RoundedCornerShape(3.dp))
+                                         .background(if (normalizedTransitionDuration > 0) Color(0xFFFFA726) else Color(0xFF303846))
+                                        .border(2.dp, if (isDropHovered) Color(0xFF66E3FF) else if (normalizedTransitionDuration > 0) Color(0xFFFFCC80) else Color(0xFF8290A5), RoundedCornerShape(3.dp))
                                         .dragAndDropTarget(
                                             shouldStartDragAndDrop = { event ->
                                                 runCatching {
@@ -2409,10 +2415,10 @@ private fun TimelineEditor(
                                                     var previousX = down.position.x
                                                     var dragMode = 0
                                                     var dragging = false
-                                                    val initialStartOffset = transition.startOffsetMs
-                                                    val initialDuration = transition.durationMs
-                                                    var startOffset = initialStartOffset
-                                                    var duration = initialDuration
+                                                    val initialLeftMs = transitionLeftMs
+                                                    val initialRightMs = transitionRightMs
+                                                    var startOffset = initialLeftMs
+                                                    var duration = normalizedTransitionDuration
                                                     val touchSlop = viewConfiguration.touchSlop
                                                     while (true) {
                                                         val event = awaitPointerEvent()
@@ -2432,32 +2438,32 @@ private fun TimelineEditor(
                                                                 else -> 0
                                                             }
                                                         }
-                                                        if (dragging && duration > 0) {
+                                                        if (dragging && normalizedTransitionDuration > 0) {
                                                             val totalDeltaX = change.position.x - down.position.x
                                                             val totalDeltaMs = (totalDeltaX / density / pxPerSecond * 1000f).toInt()
-                                                            val minDuration = 100
-                                                            val maxDuration = TransitionEngine.MAX_TRANSITION_DURATION_MS
-                                                            val leftLimit = -clip.durationMs.toInt().coerceAtLeast(0)
-                                                            val rightLimit = nextClip.durationMs.toInt().coerceAtLeast(0)
+                                                            val minDuration = 1
+                                                            val leftLimit = maxOf(-3000, -clip.durationMs.toInt().coerceAtLeast(0))
+                                                            val rightLimit = minOf(3000, nextClip.durationMs.toInt().coerceAtLeast(0))
                                                             val nextStart: Int
                                                             val nextDuration: Int
                                                             when (dragMode) {
                                                                 1 -> {
-                                                                    // Left edge moves; the original right edge is locked.
-                                                                    val fixedEnd = initialStartOffset + initialDuration
-                                                                    val earliestStart = maxOf(leftLimit, fixedEnd - maxDuration)
-                                                                    nextStart = (initialStartOffset + totalDeltaMs).coerceIn(earliestStart, fixedEnd - minDuration)
-                                                                    nextDuration = fixedEnd - nextStart
+                                                                    // Left handle stays on the negative side. Right handle is locked.
+                                                                    val fixedRight = initialRightMs
+                                                                    nextStart = (initialLeftMs + totalDeltaMs).coerceIn(leftLimit, minOf(0, fixedRight - minDuration))
+                                                                    nextDuration = fixedRight - nextStart
                                                                 }
                                                                 2 -> {
-                                                                    // Right edge moves; the original left edge is locked.
-                                                                    nextStart = initialStartOffset
-                                                                    nextDuration = (initialDuration + totalDeltaMs).coerceIn(minDuration, minOf(maxDuration, rightLimit - initialStartOffset))
+                                                                    // Right handle stays on the positive side. Left handle is locked.
+                                                                    val fixedLeft = initialLeftMs
+                                                                    val nextRight = (initialRightMs + totalDeltaMs).coerceIn(maxOf(0, fixedLeft + minDuration), rightLimit)
+                                                                    nextStart = fixedLeft
+                                                                    nextDuration = nextRight - fixedLeft
                                                                 }
                                                                 else -> {
-                                                                    // Touching the middle of the block does not move or resize it.
-                                                                    nextDuration = initialDuration
-                                                                    nextStart = initialStartOffset
+                                                                    // Touching the middle does not move either handle.
+                                                                    nextDuration = normalizedTransitionDuration
+                                                                    nextStart = initialLeftMs
                                                                 }
                                                             }
                                                             if (nextDuration >= minDuration && (nextStart != startOffset || nextDuration != duration)) {
