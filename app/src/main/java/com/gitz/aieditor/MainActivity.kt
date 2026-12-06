@@ -2420,9 +2420,9 @@ private fun TimelineEditor(
                                                         val dyFromDown = change.position.y - down.position.y
                                                         if (!dragging && kotlin.math.abs(dxFromDown) > touchSlop && kotlin.math.abs(dxFromDown) > kotlin.math.abs(dyFromDown)) {
                                                             dragging = true
-                                                            // Keep the left and right resize hit-zones separate,
-                                                            // even when the transition block is very narrow.
-                                                            val edgePx = minOf(12.dp.toPx(), size.width / 3f)
+                                                            // Give each resize edge a generous hit area. A narrow
+                                                            // transition block should not accidentally become a move gesture.
+                                                            val edgePx = size.width * 0.4f
                                                             dragMode = when {
                                                                 down.position.x <= edgePx -> 1
                                                                 down.position.x >= size.width - edgePx -> 2
