@@ -2412,13 +2412,18 @@ private fun TimelineEditor(
                     Box(
                         Modifier.offset(x = (playheadX - 12.dp).coerceAtLeast(0.dp))
                             .width(24.dp).height(54.dp)
-                            .pointerInput(enabled, playheadPositionMs, displayedTimelineDuration, pxPerSecond) {
+                            .pointerInput(enabled, displayedTimelineDuration, pxPerSecond) {
                                 if (enabled) {
-                                    detectDragGestures(onDrag = { change, amount ->
-                                        change.consume()
-                                        val deltaMs = (amount.x / density / pxPerSecond * 1000f).toLong()
-                                        onPlayheadSeek((playheadPositionMs + deltaMs).coerceIn(0L, totalDuration))
-                                    })
+                                    var dragTargetMs = playheadPositionMs
+                                    detectDragGestures(
+                                        onDragStart = { dragTargetMs = playheadPositionMs },
+                                        onDrag = { change, amount ->
+                                            change.consume()
+                                            val deltaMs = (amount.x / density / pxPerSecond * 1000f).toLong()
+                                            dragTargetMs = (dragTargetMs + deltaMs).coerceIn(0L, totalDuration)
+                                            onPlayheadSeek(dragTargetMs)
+                                        }
+                                    )
                                 }
                             }
                     )
