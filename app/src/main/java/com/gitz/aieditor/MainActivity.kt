@@ -90,6 +90,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.zIndex
@@ -2332,8 +2333,118 @@ private fun TimelineEditor(
                             }
                         }
                     }
-                    // Draw transitions in a separate overlay AFTER the footage row so later clips cannot cover them.
-                    Box(Modifier.fillMaxSize()) {
+                    // Read the latest configs/callback without restarting the parent gesture detector mid-drag.
+                    val latestTransitionConfigs by rememberUpdatedState(transitionConfigs)
+                    val latestTransitionChange by rememberUpdatedState(onTransitionChange)
+                    // Gesture coordinates live on this fixed, full-row overlay, never on the
+                    // transition block whose left edge and width change while it is resized.
+                    Box(
+                        Modifier.fillMaxSize().pointerInput(clips, enabled, pxPerSecond, trimModeClipId) {
+                            if (enabled) {
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    val startX = down.position.x
+                                    val startY = down.position.y
+                                    val hitSlop = 32.dp.toPx()
+                                    var chosenIndex = -1
+                                    var chosenMode = 0
+                                    var chosenDistance = Float.MAX_VALUE
+                                    var seamAtDown = 0f
+                                    var initialLeft = 0
+                                    var initialRight = 0
+                                    for (i in 0 until clips.lastIndex) {
+                                        val leftClip = clips[i]
+                                        val rightClip = clips[i + 1]
+                                        val seamDp = clips.take(i + 1).fold(0f) { total, item ->
+                                            val sourceWidth = (item.sourceDurationMs / 1000f * pxPerSecond).coerceAtLeast(30f)
+                                            val activeWidth = (item.durationMs / 1000f * pxPerSecond).coerceAtLeast(20f)
+                                            total + if (item.id == trimModeClipId) sourceWidth else activeWidth
+                                        }
+                                        val seamPx = seamDp * density
+                                        val boundary = "${leftClip.id}|${rightClip.id}"
+                                        val config = latestTransitionConfigs[boundary] ?: ClipTransitionConfig()
+                                        val l = config.startOffsetMs.coerceIn(-3000, 0)
+                                        val r = (config.startOffsetMs + config.durationMs).coerceIn(0, 3000)
+                                        val lx = seamPx + l / 1000f * pxPerSecond * density
+                                        val rx = seamPx + r / 1000f * pxPerSecond * density
+                                        val dl = kotlin.math.abs(startX - lx)
+                                        val dr = kotlin.math.abs(startX - rx)
+                                        if (dl < chosenDistance && dl <= hitSlop) {
+                                            chosenDistance = dl; chosenIndex = i; chosenMode = 1
+                                            seamAtDown = seamPx; initialLeft = l; initialRight = r
+                                        }
+                                        if (dr < chosenDistance && dr <= hitSlop) {
+                                            chosenDistance = dr; chosenIndex = i; chosenMode = 2
+                                            seamAtDown = seamPx; initialLeft = l; initialRight = r
+                                        }
+                                    }
+                                    var dragging = false
+                                    var lastLeft = initialLeft
+                                    var lastRight = initialRight
+                                    val pointerId = down.id
+                                    val touchSlop = viewConfiguration.touchSlop
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                                        val dx = change.position.x - startX
+                                        val dy = change.position.y - startY
+                                        if (!dragging && chosenIndex >= 0 &&
+                                            kotlin.math.abs(dx) > touchSlop &&
+                                            kotlin.math.abs(dx) > kotlin.math.abs(dy)) dragging = true
+                                        if (dragging && chosenIndex >= 0) {
+                                            val leftClip = clips[chosenIndex]
+                                            val rightClip = clips[chosenIndex + 1]
+                                            val boundary = "${leftClip.id}|${rightClip.id}"
+                                            val deltaMs = (dx / density / pxPerSecond * 1000f).toInt()
+                                            val leftLimit = maxOf(-3000, -leftClip.durationMs.toInt().coerceAtLeast(0))
+                                            val rightLimit = minOf(3000, rightClip.durationMs.toInt().coerceAtLeast(0))
+                                            val nextLeft: Int
+                                            val nextRight: Int
+                                            if (chosenMode == 1) {
+                                                nextLeft = (initialLeft + deltaMs).coerceIn(leftLimit, minOf(0, initialRight - 1))
+                                                nextRight = initialRight
+                                            } else {
+                                                nextLeft = initialLeft
+                                                nextRight = (initialRight + deltaMs).coerceIn(maxOf(0, initialLeft + 1), rightLimit)
+                                            }
+                                            if (nextLeft != lastLeft || nextRight != lastRight) {
+                                                val old = latestTransitionConfigs[boundary] ?: ClipTransitionConfig()
+                                                latestTransitionChange(
+                                                    boundary,
+                                                    old.copy(startOffsetMs = nextLeft, durationMs = nextRight - nextLeft)
+                                                )
+                                                lastLeft = nextLeft
+                                                lastRight = nextRight
+                                            }
+                                            change.consume()
+                                        }
+                                        if (!change.pressed) break
+                                    }
+                                    if (!dragging && pendingTransitionStyle != null) {
+                                        val nearestSeam = clips.indices.dropLast(1).minByOrNull { i ->
+                                            val x = clips.take(i + 1).sumOf { (it.durationMs / 1000f * pxPerSecond * density).toDouble() }.toFloat()
+                                            kotlin.math.abs(startX - x)
+                                        }
+                                        if (nearestSeam != null) {
+                                            val leftClip = clips[nearestSeam]
+                                            val rightClip = clips[nearestSeam + 1]
+                                            val seamX = clips.take(nearestSeam + 1).sumOf { (it.durationMs / 1000f * pxPerSecond * density).toDouble() }.toFloat()
+                                            if (kotlin.math.abs(startX - seamX) <= 24.dp.toPx()) {
+                                                val boundary = "${leftClip.id}|${rightClip.id}"
+                                                val style = pendingTransitionStyle
+                                                if (style == "Cut") latestTransitionChange(boundary, ClipTransitionConfig())
+                                                else {
+                                                    val d = 1000.coerceAtMost(TransitionEngine.maxCenteredDurationMs(leftClip, rightClip).coerceAtLeast(100))
+                                                    latestTransitionChange(boundary, ClipTransitionConfig(style = style, durationMs = d, startOffsetMs = -(d / 2)))
+                                                }
+                                                onTransitionDropComplete()
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    ) {
                         clips.forEachIndexed { index, clip ->
                             if (index < clips.lastIndex) {
                                 val nextClip = clips[index + 1]
@@ -2407,90 +2518,7 @@ private fun TimelineEditor(
                                             },
                                             target = transitionDropTarget
                                         )
-                                        .pointerInput(boundaryId, enabled, pxPerSecond) {
-                                            if (enabled) {
-                                                awaitEachGesture {
-                                                    val down = awaitFirstDown(requireUnconsumed = false)
-                                                    val pointerId = down.id
-                                                    var previousX = down.position.x
-                                                    var dragMode = 0
-                                                    var dragging = false
-                                                    val initialLeftMs = transitionLeftMs
-                                                    val initialRightMs = transitionRightMs
-                                                    var startOffset = initialLeftMs
-                                                    var duration = normalizedTransitionDuration
-                                                    val touchSlop = viewConfiguration.touchSlop
-                                                    while (true) {
-                                                        val event = awaitPointerEvent()
-                                                        val change = event.changes.firstOrNull { it.id == pointerId } ?: break
-                                                        val dxFromDown = change.position.x - down.position.x
-                                                        val dyFromDown = change.position.y - down.position.y
-                                                        if (!dragging && kotlin.math.abs(dxFromDown) > touchSlop && kotlin.math.abs(dxFromDown) > kotlin.math.abs(dyFromDown)) {
-                                                            dragging = true
-                                                            // Resize only the nearest edge. The transition body is
-                                                            // never a move handle, so the block cannot slide as a whole.
-                                                            val distanceToLeft = down.position.x
-                                                            val distanceToRight = size.width - down.position.x
-                                                            val edgeHitSlop = 28.dp.toPx()
-                                                            dragMode = when {
-                                                                distanceToLeft <= edgeHitSlop && distanceToLeft <= distanceToRight -> 1
-                                                                distanceToRight <= edgeHitSlop -> 2
-                                                                else -> 0
-                                                            }
-                                                        }
-                                                        if (dragging && normalizedTransitionDuration > 0) {
-                                                            val totalDeltaX = change.position.x - down.position.x
-                                                            val totalDeltaMs = (totalDeltaX / density / pxPerSecond * 1000f).toInt()
-                                                            val minDuration = 1
-                                                            val leftLimit = maxOf(-3000, -clip.durationMs.toInt().coerceAtLeast(0))
-                                                            val rightLimit = minOf(3000, nextClip.durationMs.toInt().coerceAtLeast(0))
-                                                            val nextStart: Int
-                                                            val nextDuration: Int
-                                                            when (dragMode) {
-                                                                1 -> {
-                                                                    // Left handle stays on the negative side. Right handle is locked.
-                                                                    val fixedRight = initialRightMs
-                                                                    nextStart = (initialLeftMs + totalDeltaMs).coerceIn(leftLimit, minOf(0, fixedRight - minDuration))
-                                                                    nextDuration = fixedRight - nextStart
-                                                                }
-                                                                2 -> {
-                                                                    // Right handle stays on the positive side. Left handle is locked.
-                                                                    val fixedLeft = initialLeftMs
-                                                                    val nextRight = (initialRightMs + totalDeltaMs).coerceIn(maxOf(0, fixedLeft + minDuration), rightLimit)
-                                                                    nextStart = fixedLeft
-                                                                    nextDuration = nextRight - fixedLeft
-                                                                }
-                                                                else -> {
-                                                                    // Touching the middle does not move either handle.
-                                                                    nextDuration = normalizedTransitionDuration
-                                                                    nextStart = initialLeftMs
-                                                                }
-                                                            }
-                                                            if (nextDuration >= minDuration && (nextStart != startOffset || nextDuration != duration)) {
-                                                                startOffset = nextStart
-                                                                duration = nextDuration
-                                                                onTransitionChange(boundaryId, transition.copy(durationMs = duration, startOffsetMs = startOffset))
-                                                            }
-                                                            change.consume()
-                                                        }
-                                                        previousX = change.position.x
-                                                        if (!change.pressed) break
-                                                    }
-                                                    if (!dragging) {
-                                                        val pending = pendingTransitionStyle
-                                                        if (pending != null) {
-                                                            if (pending == "Cut") onTransitionChange(boundaryId, ClipTransitionConfig())
-                                                            else {
-                                                                val defaultDuration = 1000.coerceAtMost(TransitionEngine.maxCenteredDurationMs(clip, nextClip).coerceAtLeast(100))
-                                                                onTransitionChange(boundaryId, ClipTransitionConfig(style = pending, durationMs = defaultDuration, startOffsetMs = -(defaultDuration / 2)))
-                                                            }
-                                                            onTransitionDropComplete()
-                                                        } 
-                                                    }
-                                                }
-                                            }
-                                        },
-                                    contentAlignment = Alignment.Center
+contentAlignment = Alignment.Center
                                 ) {
                                     if (normalizedTransitionDuration > 0) {
                                         Canvas(Modifier.fillMaxSize()) {
