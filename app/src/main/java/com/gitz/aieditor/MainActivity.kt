@@ -1313,56 +1313,100 @@ private fun GitzHome() {
                         "Film Burn" to listOf("Classic Film Burn" to "🔥", "Red Burn" to "🟥", "White Burn" to "☀", "Edge Burn" to "▧", "Center Burn" to "✺", "Vertical Burn" to "↕", "Horizontal Burn" to "↔", "Random Burn" to "✴", "Film Burn Reveal" to "◉"),
                         "Light Leak" to listOf("Orange Light Leak" to "☀", "Red Light Leak" to "🔴", "Yellow Light Leak" to "✦", "Blue Light Leak" to "🔵", "Purple Light Leak" to "🟣", "Rainbow Leak" to "🌈", "Edge Leak" to "▧", "Lens Leak" to "◉", "Moving Leak" to "↗", "Soft Leak" to "☼")
                     )
+                    val effects = transitionLibrary[selectedTransitionFolder].orEmpty()
                     Column(
-                        modifier = Modifier.width(224.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        modifier = Modifier.width(320.dp),
+                        verticalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                             transitionFolders.forEachIndexed { index, folder ->
                                 val folderIcon = listOf("▤", "▧", "☼")[index]
                                 Surface(
-                                    modifier = Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(7.dp))
+                                    modifier = Modifier.weight(1f).height(34.dp).clip(RoundedCornerShape(7.dp))
                                         .clickable { selectedTransitionFolder = folder },
                                     color = if (selectedTransitionFolder == folder) Color(0xFF393052) else Color(0xFF202737),
                                     border = androidx.compose.foundation.BorderStroke(1.dp, if (selectedTransitionFolder == folder) Accent else Color(0xFF394357))
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        Text("$folderIcon " + when (folder) { "Film Burn" -> "Burn"; "Light Leak" -> "Leak"; else -> "Dasar" }, color = Color.White, fontSize = 9.sp, maxLines = 1)
+                                        Text("$folderIcon " + when (folder) { "Film Burn" -> "Burn"; "Light Leak" -> "Leak"; else -> "Dasar" }, color = Color.White, fontSize = 10.sp, maxLines = 1)
                                     }
                                 }
                             }
                         }
                         Column(
-                            modifier = Modifier.fillMaxWidth().heightIn(max = 148.dp).verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 340.dp).verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            transitionLibrary[selectedTransitionFolder].orEmpty().chunked(4).forEach { group ->
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    group.forEach { (effect, glyph) ->
-                                        Surface(
-                                            modifier = Modifier.weight(1f).height(39.dp).clip(RoundedCornerShape(7.dp))
-                                                .clickable { pendingTimelineTransition = effect; toolDialog = null }
-                                                .dragAndDropSource {
-                                                    startTransfer(
-                                                        DragAndDropTransferData(
-                                                            clipData = ClipData.newPlainText("gitz-transition", effect),
-                                                            flags = View.DRAG_FLAG_GLOBAL
-                                                        )
-                                                    )
-                                                },
-                                            color = Color(0xFF202737),
-                                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF394357))
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Text(glyph, color = Color(0xFFB9A1FF), fontSize = 20.sp)
+                            effects.chunked(3).forEachIndexed { rowIndex, group ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    group.forEachIndexed { columnIndex, item ->
+                                        val effect = item.first
+                                        val glyph = item.second
+                                        val effectIndex = rowIndex * 3 + columnIndex
+                                        val thumbnailBrush = when (selectedTransitionFolder) {
+                                            "Film Burn" -> when (effectIndex % 4) {
+                                                0 -> Brush.linearGradient(listOf(Color(0xFFFFD36A), Color(0xFFFF6B21), Color(0xFF24131C)))
+                                                1 -> Brush.linearGradient(listOf(Color(0xFFFF553D), Color(0xFF9D1C25), Color(0xFF17131D)))
+                                                2 -> Brush.linearGradient(listOf(Color(0xFFFFF0C2), Color(0xFFFF8A35), Color(0xFF351A20)))
+                                                else -> Brush.linearGradient(listOf(Color(0xFFFFA34A), Color(0xFF3B171B), Color(0xFF111827)))
+                                            }
+                                            "Light Leak" -> when (effectIndex % 5) {
+                                                0 -> Brush.linearGradient(listOf(Color(0xFFFFD45C), Color(0xFFFF7138), Color(0xFF26152D)))
+                                                1 -> Brush.linearGradient(listOf(Color(0xFFFF7890), Color(0xFFE52F53), Color(0xFF21152D)))
+                                                2 -> Brush.linearGradient(listOf(Color(0xFFFFE36B), Color(0xFF72A66A), Color(0xFF17243B)))
+                                                3 -> Brush.linearGradient(listOf(Color(0xFF5BA8FF), Color(0xFF2854B8), Color(0xFF111827)))
+                                                else -> Brush.linearGradient(listOf(Color(0xFFE879F9), Color(0xFF8B5CF6), Color(0xFF21152D)))
+                                            }
+                                            else -> when (effectIndex % 5) {
+                                                0 -> Brush.linearGradient(listOf(Color(0xFF9BC5FF), Color(0xFF456CB4), Color(0xFF18243A)))
+                                                1 -> Brush.linearGradient(listOf(Color(0xFFCBD5E1), Color(0xFF64748B), Color(0xFF111827)))
+                                                2 -> Brush.linearGradient(listOf(Color(0xFF111827), Color(0xFF475569), Color(0xFFE2E8F0)))
+                                                3 -> Brush.linearGradient(listOf(Color(0xFF60A5FA), Color(0xFF1D4ED8), Color(0xFF172554)))
+                                                else -> Brush.linearGradient(listOf(Color(0xFF818CF8), Color(0xFF4338CA), Color(0xFF172554)))
                                             }
                                         }
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Surface(
+                                                modifier = Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(7.dp))
+                                                    .clickable { pendingTimelineTransition = effect; toolDialog = null }
+                                                    .dragAndDropSource {
+                                                        startTransfer(
+                                                            DragAndDropTransferData(
+                                                                clipData = ClipData.newPlainText("gitz-transition", effect),
+                                                                flags = View.DRAG_FLAG_GLOBAL
+                                                            )
+                                                        )
+                                                    },
+                                                color = Color(0xFF202737),
+                                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF48536A))
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier.fillMaxSize().background(thumbnailBrush),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Text(glyph, color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                                                }
+                                            }
+                                            Text(
+                                                effect,
+                                                color = Color(0xFFE5E7EB),
+                                                fontSize = 9.sp,
+                                                lineHeight = 11.sp,
+                                                maxLines = 2,
+                                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                                modifier = Modifier.fillMaxWidth().heightIn(min = 22.dp)
+                                            )
+                                        }
                                     }
-                                    repeat(4 - group.size) { Spacer(Modifier.weight(1f)) }
+                                    repeat(3 - group.size) { Spacer(Modifier.weight(1f)) }
                                 }
                             }
                         }
-                        Text("Tahan ikon untuk drag ke sambungan footage.", color = Muted, fontSize = 9.sp)
+                        Text("Tahan thumbnail untuk drag ke sambungan footage.", color = Muted, fontSize = 9.sp)
                     }
                 },
                 confirmButton = {},
