@@ -2,6 +2,8 @@ package com.gitz.aieditor
 
 import android.net.Uri
 import android.content.Intent
+import android.content.ClipData
+import android.view.View
 import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
@@ -19,6 +21,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.draganddrop.dragAndDropSource
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,6 +52,10 @@ import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTarget
+import androidx.compose.ui.draganddrop.DragAndDropTransferData
+import androidx.compose.ui.draganddrop.toAndroidDragEvent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material.icons.Icons
@@ -1298,12 +1305,19 @@ private fun GitzHome() {
                 title = { Text("Pilih Transisi", color = Color.White) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Pilih efek, lalu sentuh sambungan dua footage di timeline.", color = Muted, fontSize = 11.sp)
+                        Text("Tekan dan tahan ikon, lalu seret ke sambungan footage. Ketuk ikon juga bisa memilih efek.", color = Muted, fontSize = 11.sp)
                         val transitionTiles = listOf("Cross Dissolve" to "◐", "Dip to Black" to "◒", "Dip to White" to "◓", "Film Dissolve" to "▧", "Push" to "⇥", "Slide" to "⇆", "Wipe" to "◧", "Cut" to "✂")
                         transitionTiles.chunked(4).forEach { group ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                 group.forEach { (effect, glyph) ->
-                                    Surface(modifier = Modifier.weight(1f).height(66.dp).clip(RoundedCornerShape(9.dp)).combinedClickable(onClick = { pendingTimelineTransition = effect; toolDialog = null }, onLongClick = { pendingTimelineTransition = effect; toolDialog = null }), color = Color(0xFF202737), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF394357))) {
+                                    Surface(modifier = Modifier.weight(1f).height(66.dp).clip(RoundedCornerShape(9.dp))
+                                        .clickable { pendingTimelineTransition = effect; toolDialog = null }
+                                        .dragAndDropSource { _ ->
+                                            DragAndDropTransferData(
+                                                clipData = ClipData.newPlainText("gitz-transition", effect),
+                                                flags = View.DRAG_FLAG_GLOBAL
+                                            )
+                                        }, color = Color(0xFF202737), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF394357))) {
                                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                                             Text(glyph, color = Color(0xFFB9A1FF), fontSize = 22.sp, fontWeight = FontWeight.Bold)
                                             Text(effect, color = Color.White, fontSize = 8.sp, maxLines = 1)
@@ -2323,6 +2337,43 @@ private fun TimelineEditor(
                                 val nextClip = clips[index + 1]
                                 val boundaryId = "${clip.id}|${nextClip.id}"
                                 val transition = transitionConfigs[boundaryId] ?: ClipTransitionConfig()
+                                var isDropHovered by remember(boundaryId) { mutableStateOf(false) }
+                                val transitionDropTarget = remember(boundaryId, clip, nextClip) {
+                                    object : DragAndDropTarget {
+                                        override fun onEntered(event: DragAndDropEvent) {
+                                            isDropHovered = true
+                                        }
+                                        override fun onExited(event: DragAndDropEvent) {
+                                            isDropHovered = false
+                                        }
+                                        override fun onEnded(event: DragAndDropEvent) {
+                                            isDropHovered = false
+                                        }
+                                        override fun onDrop(event: DragAndDropEvent): Boolean {
+                                            val effect = runCatching {
+                                                event.toAndroidDragEvent().clipData?.getItemAt(0)?.text?.toString()
+                                            }.getOrNull()
+                                            if (effect.isNullOrBlank()) return false
+                                            if (effect == "Cut") {
+                                                onTransitionChange(boundaryId, ClipTransitionConfig())
+                                            } else {
+                                                val maxDuration = TransitionEngine.maxCenteredDurationMs(clip, nextClip).coerceAtLeast(100)
+                                                val duration = 1000.coerceAtMost(maxDuration)
+                                                onTransitionChange(
+                                                    boundaryId,
+                                                    ClipTransitionConfig(
+                                                        style = effect,
+                                                        durationMs = duration,
+                                                        startOffsetMs = -(duration / 2)
+                                                    )
+                                                )
+                                            }
+                                            isDropHovered = false
+                                            onTransitionDropComplete()
+                                            return true
+                                        }
+                                    }
+                                }
                                 val transitionWidth = if (transition.durationMs > 0) {
                                     (transition.durationMs / 1000f * pxPerSecond).coerceAtLeast(18f).dp
                                 } else 24.dp
@@ -2339,7 +2390,15 @@ private fun TimelineEditor(
                                         .height(30.dp)
                                         .clip(RoundedCornerShape(3.dp))
                                         .background(if (transition.durationMs > 0) Color(0xFFFFA726) else Color(0xFF303846))
-                                        .border(1.dp, if (transition.durationMs > 0) Color(0xFFFFCC80) else Color(0xFF8290A5), RoundedCornerShape(3.dp))
+                                        .border(2.dp, if (isDropHovered) Color(0xFF66E3FF) else if (transition.durationMs > 0) Color(0xFFFFCC80) else Color(0xFF8290A5), RoundedCornerShape(3.dp))
+                                        .dragAndDropTarget(
+                                            shouldStartDragAndDrop = { event ->
+                                                runCatching {
+                                                    event.toAndroidDragEvent().clipDescription?.hasMimeType("text/plain") == true
+                                                }.getOrDefault(false)
+                                            },
+                                            target = transitionDropTarget
+                                        )
                                         .pointerInput(boundaryId, enabled, pxPerSecond) {
                                             if (enabled) {
                                                 awaitEachGesture {
