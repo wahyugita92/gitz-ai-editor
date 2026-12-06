@@ -2374,7 +2374,7 @@ private fun TimelineEditor(
                                         }
                                         if (dr < chosenDistance && dr <= hitSlop) {
                                             chosenDistance = dr; chosenIndex = i; chosenMode = 2
-                                            seamAtDown = seamPx; initialLeft = l; initialRight = r
+                                            initialLeft = l; initialRight = r
                                         }
                                     }
                                     var dragging = false
@@ -2420,7 +2420,7 @@ private fun TimelineEditor(
                                         if (!change.pressed) break
                                     }
                                     if (!dragging && pendingTransitionStyle != null) {
-                                        val nearestSeam = clips.indices.dropLast(1).minByOrNull { i ->
+                                        val nearestSeam = (0 until clips.lastIndex).minByOrNull { i ->
                                             val x = clips.take(i + 1).sumOf { (it.durationMs / 1000f * pxPerSecond * density).toDouble() }.toFloat()
                                             kotlin.math.abs(startX - x)
                                         }
