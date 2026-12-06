@@ -1306,7 +1306,7 @@ private fun GitzHome() {
                 title = { Text("Pilih Transisi", color = Color.White) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Tekan dan tahan ikon, lalu seret ke sambungan footage. Ketuk ikon juga bisa memilih efek.", color = Muted, fontSize = 11.sp)
+                        Text("Pilih efek, lalu ketuk sambungan footage di timeline atau seret ikon ke sambungan.", color = Muted, fontSize = 11.sp)
                         val transitionTiles = listOf("Cross Dissolve" to "◐", "Dip to Black" to "◒", "Dip to White" to "◓", "Film Dissolve" to "▧", "Push" to "⇥", "Slide" to "⇆", "Wipe" to "◧", "Cut" to "✂")
                         transitionTiles.chunked(4).forEach { group ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -2153,7 +2153,6 @@ private fun TimelineEditor(
     // Dragging IN/OUT changes clip duration, but must not move the indicator.
     var trimModePlayheadMs by remember { mutableStateOf<Long?>(null) }
     var pendingDeleteClip by remember { mutableStateOf<FootageClip?>(null) }
-    var editingTransitionAfterClipId by remember { mutableStateOf<String?>(null) }
     val appContext = LocalContext.current
     var dontShowDeleteConfirmation by remember {
         mutableStateOf(
@@ -2561,105 +2560,6 @@ private fun TimelineEditor(
                 }
             }
         }
-    }
-    val editingBoundary = editingTransitionAfterClipId
-    if (editingBoundary != null) {
-        val current = transitionConfigs[editingBoundary] ?: ClipTransitionConfig()
-        val boundaryParts = editingBoundary.split("|")
-        val boundaryIndex = clips.indexOfFirst { it.id == boundaryParts.firstOrNull() }
-        val leftBoundaryClip = clips.getOrNull(boundaryIndex)
-        val rightBoundaryClip = clips.getOrNull(boundaryIndex + 1)
-        val maxCenteredDurationMs = if (leftBoundaryClip != null && rightBoundaryClip != null) {
-            TransitionEngine.maxCenteredDurationMs(leftBoundaryClip, rightBoundaryClip)
-        } else 0
-        val leftHandleMs = leftBoundaryClip?.let { (it.sourceDurationMs - it.trimEndMs).coerceAtLeast(0L) } ?: 0L
-        val rightHandleMs = rightBoundaryClip?.trimStartMs ?: 0L
-        val effects = listOf("Cut", "Cross Dissolve", "Dip to Black", "Dip to White", "Film Dissolve", "Push", "Slide", "Wipe")
-        AlertDialog(
-            onDismissRequest = { editingTransitionAfterClipId = null },
-            title = { Text("Transisi footage", color = Color.White) },
-            text = {
-                Column(
-                    modifier = Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Text("Pilih efek untuk sambungan ini.", color = Muted, fontSize = 12.sp)
-                    fun alignedOffsetForDuration(newDuration: Int): Int {
-                        val raw = when {
-                            current.durationMs <= 0 -> -(newDuration / 2)
-                            current.startOffsetMs == 0 -> 0
-                            current.startOffsetMs == -current.durationMs -> -newDuration
-                            else -> -(newDuration / 2)
-                        }
-                        val leftLimit = -(leftBoundaryClip?.durationMs?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: 0)
-                        val rightLimit = rightBoundaryClip?.durationMs?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: 0
-                        return raw.coerceIn(leftLimit, rightLimit - newDuration)
-                    }
-                    effects.forEach { effect ->
-                        TextButton(onClick = {
-                            if (effect == "Cut") {
-                                onTransitionChange(editingBoundary, ClipTransitionConfig())
-                            } else {
-                                val newDuration = current.durationMs.coerceAtLeast(1000).coerceAtMost(maxCenteredDurationMs.coerceAtLeast(100))
-                                onTransitionChange(
-                                    editingBoundary,
-                                    current.copy(style = effect, durationMs = newDuration, startOffsetMs = alignedOffsetForDuration(newDuration))
-                                )
-                            }
-                        }) {
-                            Text((if (current.style == effect) "✓ " else "") + effect, color = if (current.style == effect) Color(0xFF7DD3FC) else Color.White)
-                        }
-                    }
-                    if (current.style != "Cut") {
-                        Text("Alignment transisi", color = Muted, fontSize = 12.sp)
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            listOf(
-                                "Start at Cut" to 0,
-                                "Center at Cut" to -(current.durationMs / 2),
-                                "End at Cut" to -current.durationMs
-                            ).forEach { (label, rawOffset) ->
-                                val leftLimit = -(leftBoundaryClip?.durationMs?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: 0)
-                                val rightLimit = rightBoundaryClip?.durationMs?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: 0
-                                val offset = rawOffset.coerceIn(leftLimit, rightLimit - current.durationMs)
-                                TextButton(
-                                    onClick = {
-                                        onTransitionChange(editingBoundary, current.copy(startOffsetMs = offset))
-                                    }
-                                ) {
-                                    Text(
-                                        (if (current.startOffsetMs == offset) "✓ " else "") + label,
-                                        color = if (current.startOffsetMs == offset) Color(0xFF7DD3FC) else Color.White,
-                                        fontSize = 10.sp
-                                    )
-                                }
-                            }
-                        }
-                        Text("Durasi transisi", color = Muted, fontSize = 12.sp)
-                        val alignmentMaxDuration = when {
-                            current.startOffsetMs == 0 -> rightBoundaryClip?.durationMs?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: 0
-                            current.startOffsetMs == -current.durationMs -> leftBoundaryClip?.durationMs?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: 0
-                            else -> maxCenteredDurationMs
-                        }
-                        listOf(250, 500, 750, 1000, 1500, 2000).filter { it <= minOf(maxCenteredDurationMs, alignmentMaxDuration) }.forEach { duration ->
-                            TextButton(onClick = {
-                                onTransitionChange(editingBoundary, current.copy(durationMs = duration, startOffsetMs = alignedOffsetForDuration(duration)))
-                            }) {
-                                Text((if (current.durationMs == duration) "✓ " else "") + "${duration} ms", color = Color.White)
-                            }
-                        }
-                        Text(
-                            "Transisi mengambil bagian akhir footage kiri dan bagian awal footage kanan. Maksimum durasi: ${maxCenteredDurationMs} ms.",
-                            color = Color(0xFF93C5FD), fontSize = 10.sp
-                        )
-                        Text("Tarik tepi kiri/kanan untuk mengubah durasi. Tarik bagian tengah untuk menggeser posisi transisi.", color = Muted, fontSize = 10.sp)
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { editingTransitionAfterClipId = null }) { Text("Selesai", color = Color(0xFF7DD3FC)) }
-            },
-            containerColor = Panel
-        )
     }
     val deletingClip = pendingDeleteClip
     if (deletingClip != null) {
