@@ -1365,7 +1365,7 @@ private fun GitzHome() {
                         Text("Tahan ikon untuk drag ke sambungan footage.", color = Muted, fontSize = 9.sp)
                     }
                 },
-                confirmButton = { TextButton(onClick = { toolDialog = null }) { Text("Tutup") } },
+                confirmButton = {},
                 containerColor = Panel,
                 tonalElevation = 4.dp
             )
