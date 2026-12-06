@@ -2356,7 +2356,7 @@ private fun TimelineEditor(
                                 .background(if (clip.id == selectedClipId) Color(0xFF35285A) else Color(0xFF202938))
                                 .border(if (clip.id == selectedClipId) 2.dp else 1.dp, if (clip.id == selectedClipId) Accent else Color(0xFF3A4659), RoundedCornerShape(4.dp))
                                 .pointerInput(clip.id, enabled, trimModeClipId, pxPerSecond, clips) {
-                                    androidx.compose.foundation.gestures.detectTapGestures(
+                                    detectTapGestures(
                                         onTap = { tapOffset ->
                                             onSelect(clip)
                                             val localMs = (tapOffset.x / density / pxPerSecond * 1000f).toLong()
