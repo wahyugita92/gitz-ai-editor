@@ -2517,8 +2517,8 @@ private fun TimelineEditor(
                                                 }.getOrDefault(false)
                                             },
                                             target = transitionDropTarget
-                                        )
-contentAlignment = Alignment.Center
+                                        ),
+                                    contentAlignment = Alignment.Center
                                 ) {
                                     if (normalizedTransitionDuration > 0) {
                                         Canvas(Modifier.fillMaxSize()) {
