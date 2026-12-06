@@ -737,7 +737,6 @@ private fun GitzHome() {
                 selectedClipId = selectedFootageClipId,
                 playheadPositionMs = previewPlayheadPositionMs,
                 captionWords = captionWords,
-                onCaptionSelect = { word -> editingCaptionLineIndex = captionWords.indexOf(word); editingCaptionLineText = word.text },
                 transitionConfigs = transitionConfigs,
                 onTransitionChange = { boundaryClipId, config ->
                     transitionConfigs = transitionConfigs.toMutableMap().apply {
@@ -2184,7 +2183,6 @@ private fun TimelineEditor(
     selectedClipId: String?,
     playheadPositionMs: Long,
     captionWords: List<CaptionWord>,
-    onCaptionSelect: (CaptionWord) -> Unit,
     transitionConfigs: Map<String, ClipTransitionConfig>,
     onTransitionChange: (String, ClipTransitionConfig) -> Unit,
     enabled: Boolean,
@@ -2247,8 +2245,7 @@ private fun TimelineEditor(
                                     Modifier.offset(x = wordX).width(wordWidth).height(21.dp)
                                         .clip(RoundedCornerShape(3.dp))
                                         .background(Color(0xFF7153B5))
-                                        .border(1.dp, Color(0xFF9B83DC), RoundedCornerShape(3.dp))
-                                        .clickable(enabled = enabled) { onCaptionSelect(word) },
+                                        .border(1.dp, Color(0xFF9B83DC), RoundedCornerShape(3.dp)),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(word.text, color = Color.White, fontSize = 7.sp, maxLines = 1)
