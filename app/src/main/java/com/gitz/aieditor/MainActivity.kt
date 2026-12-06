@@ -1312,7 +1312,7 @@ private fun GitzHome() {
                                 }
                             }
                         }
-                        Text("Durasi awal 0,5 detik. Tarik tepi blok setelah terpasang untuk mengubah durasinya.", color = Color(0xFF9CA3AF), fontSize = 10.sp)
+                        Text("Durasi awal 1 detik. Tarik tepi blok setelah terpasang untuk mengubah durasinya.", color = Color(0xFF9CA3AF), fontSize = 10.sp)
                     }
                 },
                 confirmButton = { TextButton(onClick = { toolDialog = null }) { Text("Tutup") } },
@@ -2410,7 +2410,7 @@ private fun TimelineEditor(
                                                         if (pending != null) {
                                                             if (pending == "Cut") onTransitionChange(boundaryId, ClipTransitionConfig())
                                                             else {
-                                                                val defaultDuration = 500.coerceAtMost(TransitionEngine.maxCenteredDurationMs(clip, nextClip).coerceAtLeast(100))
+                                                                val defaultDuration = 1000.coerceAtMost(TransitionEngine.maxCenteredDurationMs(clip, nextClip).coerceAtLeast(100))
                                                                 onTransitionChange(boundaryId, ClipTransitionConfig(style = pending, durationMs = defaultDuration, startOffsetMs = -(defaultDuration / 2)))
                                                             }
                                                             onTransitionDropComplete()
@@ -2538,7 +2538,7 @@ private fun TimelineEditor(
                             if (effect == "Cut") {
                                 onTransitionChange(editingBoundary, ClipTransitionConfig())
                             } else {
-                                val newDuration = current.durationMs.coerceAtLeast(500).coerceAtMost(maxCenteredDurationMs.coerceAtLeast(100))
+                                val newDuration = current.durationMs.coerceAtLeast(1000).coerceAtMost(maxCenteredDurationMs.coerceAtLeast(100))
                                 onTransitionChange(
                                     editingBoundary,
                                     current.copy(style = effect, durationMs = newDuration, startOffsetMs = alignedOffsetForDuration(newDuration))
