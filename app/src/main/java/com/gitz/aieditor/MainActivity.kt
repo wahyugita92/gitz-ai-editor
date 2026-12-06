@@ -1305,7 +1305,7 @@ private fun GitzHome() {
             )
             "transition" -> AlertDialog(
                 onDismissRequest = { toolDialog = null },
-                title = { Text("Transisi", color = Color.White) },
+                title = { Text("Transisi", color = Color.White, fontSize = 16.sp) },
                 text = {
                     val transitionFolders = listOf("Dasar", "Film Burn", "Light Leak")
                     val transitionLibrary = mapOf(
@@ -1313,34 +1313,35 @@ private fun GitzHome() {
                         "Film Burn" to listOf("Classic Film Burn" to "🔥", "Red Burn" to "🟥", "White Burn" to "☀", "Edge Burn" to "▧", "Center Burn" to "✺", "Vertical Burn" to "↕", "Horizontal Burn" to "↔", "Random Burn" to "✴", "Film Burn Reveal" to "◉"),
                         "Light Leak" to listOf("Orange Light Leak" to "☀", "Red Light Leak" to "🔴", "Yellow Light Leak" to "✦", "Blue Light Leak" to "🔵", "Purple Light Leak" to "🟣", "Rainbow Leak" to "🌈", "Edge Leak" to "▧", "Lens Leak" to "◉", "Moving Leak" to "↗", "Soft Leak" to "☼")
                     )
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Pilih folder. Isi folder muncul di samping, jadi folder lain tetap terlihat.", color = Muted, fontSize = 10.sp)
-                        Row(Modifier.fillMaxWidth().heightIn(min = 230.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Column(Modifier.width(104.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                transitionFolders.forEach { folder ->
-                                    Surface(
-                                        modifier = Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(8.dp))
-                                            .clickable { selectedTransitionFolder = folder },
-                                        color = if (selectedTransitionFolder == folder) Color(0xFF393052) else Color(0xFF202737),
-                                        border = androidx.compose.foundation.BorderStroke(1.dp, if (selectedTransitionFolder == folder) Accent else Color(0xFF394357))
-                                    ) {
-                                        Column(Modifier.padding(horizontal = 7.dp), verticalArrangement = Arrangement.Center) {
-                                            Text("📁", fontSize = 15.sp)
-                                            Text(folder, color = Color.White, fontSize = 10.sp, maxLines = 1)
-                                        }
+                    Column(
+                        modifier = Modifier.width(248.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Text("Folder", color = Muted, fontSize = 10.sp)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            transitionFolders.forEach { folder ->
+                                Surface(
+                                    modifier = Modifier.weight(1f).height(34.dp).clip(RoundedCornerShape(7.dp))
+                                        .clickable { selectedTransitionFolder = folder },
+                                    color = if (selectedTransitionFolder == folder) Color(0xFF393052) else Color(0xFF202737),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, if (selectedTransitionFolder == folder) Accent else Color(0xFF394357))
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text("📁 $folder", color = Color.White, fontSize = 9.sp, maxLines = 1)
                                     }
                                 }
                             }
-                            Surface(
-                                modifier = Modifier.weight(1f).heightIn(min = 230.dp).clip(RoundedCornerShape(9.dp)),
-                                color = Color(0xFF111722),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF394357))
-                            ) {
-                                Column(Modifier.verticalScroll(rememberScrollState()).padding(7.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(selectedTransitionFolder, color = Color(0xFFC4B5FD), fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
-                                    transitionLibrary[selectedTransitionFolder].orEmpty().forEach { (effect, glyph) ->
+                        }
+                        Text("Isi: $selectedTransitionFolder", color = Color(0xFFC4B5FD), fontWeight = FontWeight.SemiBold, fontSize = 10.sp)
+                        Column(
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 176.dp).verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            transitionLibrary[selectedTransitionFolder].orEmpty().chunked(2).forEach { group ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    group.forEach { (effect, glyph) ->
                                         Surface(
-                                            modifier = Modifier.fillMaxWidth().height(38.dp).clip(RoundedCornerShape(7.dp))
+                                            modifier = Modifier.weight(1f).height(31.dp).clip(RoundedCornerShape(6.dp))
                                                 .clickable { pendingTimelineTransition = effect; toolDialog = null }
                                                 .dragAndDropSource {
                                                     startTransfer(
@@ -1353,20 +1354,22 @@ private fun GitzHome() {
                                             color = Color(0xFF202737),
                                             border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF394357))
                                         ) {
-                                            Row(Modifier.padding(horizontal = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                                                Text(glyph, color = Color(0xFFB9A1FF), fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                                                Text(effect, color = Color.White, fontSize = 9.sp, maxLines = 1)
+                                            Row(Modifier.padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Text(glyph, color = Color(0xFFB9A1FF), fontSize = 13.sp)
+                                                Text(effect, color = Color.White, fontSize = 8.sp, maxLines = 1)
                                             }
                                         }
                                     }
+                                    if (group.size == 1) Spacer(Modifier.weight(1f))
                                 }
                             }
                         }
-                        Text("Pilih efek atau tahan lalu seret ke sambungan footage. Durasi awal 1 detik.", color = Color(0xFF9CA3AF), fontSize = 10.sp)
+                        Text("Tahan efek untuk drag ke sambungan footage.", color = Muted, fontSize = 9.sp)
                     }
                 },
                 confirmButton = { TextButton(onClick = { toolDialog = null }) { Text("Tutup") } },
-                containerColor = Panel
+                containerColor = Panel,
+                tonalElevation = 4.dp
             )
             "manualcut" -> AlertDialog(
                 onDismissRequest = { toolDialog = null },
