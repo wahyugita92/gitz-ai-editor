@@ -2318,6 +2318,83 @@ private fun TimelineEditor(
                         .horizontalScroll(timelineScroll),
                     verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
+                    // Time ruler shares the same horizontal scroll and zoom scale as every editing track.
+                    val rulerWidth = ((displayedTimelineDuration / 1000f * pxPerSecond).coerceAtLeast(42f) + 38f).dp
+                    val rulerPlayheadMs = (trimModePlayheadMs ?: playheadPositionMs).coerceIn(0L, displayedTimelineDuration)
+                    val rulerPlayheadX = (rulerPlayheadMs / 1000f * pxPerSecond).dp
+                    Box(
+                        Modifier.width(rulerWidth).height(25.dp)
+                            .pointerInput(displayedTimelineDuration, pxPerSecond, enabled) {
+                                detectTapGestures { tap ->
+                                    if (enabled) {
+                                        val target = (tap.x / density / pxPerSecond * 1000f).toLong()
+                                            .coerceIn(0L, displayedTimelineDuration)
+                                        onPlayheadSeek(target)
+                                    }
+                                }
+                            }
+                            .pointerInput(displayedTimelineDuration, pxPerSecond, enabled) {
+                                if (enabled) {
+                                    var dragTarget = rulerPlayheadMs
+                                    detectDragGestures(
+                                        onDragStart = { start ->
+                                            dragTarget = (start.x / density / pxPerSecond * 1000f).toLong()
+                                                .coerceIn(0L, displayedTimelineDuration)
+                                            onPlayheadSeek(dragTarget)
+                                        },
+                                        onDrag = { change, amount ->
+                                            change.consume()
+                                            dragTarget = (dragTarget + (amount.x / density / pxPerSecond * 1000f).toLong())
+                                                .coerceIn(0L, displayedTimelineDuration)
+                                            onPlayheadSeek(dragTarget)
+                                        }
+                                    )
+                                }
+                            }
+                    ) {
+                        Canvas(Modifier.fillMaxSize()) {
+                            val seconds = (displayedTimelineDuration / 1000f).toInt() + 1
+                            for (second in 0..seconds) {
+                                val x = second * pxPerSecond * density
+                                if (x > size.width) break
+                                val major = second % 5 == 0
+                                drawLine(
+                                    color = if (major) Color(0xFFB8C7DD) else Color(0xFF657184),
+                                    start = androidx.compose.ui.geometry.Offset(x, if (major) 7.dp.toPx() else 14.dp.toPx()),
+                                    end = androidx.compose.ui.geometry.Offset(x, size.height),
+                                    strokeWidth = if (major) 1.3.dp.toPx() else 0.8.dp.toPx()
+                                )
+                            }
+                            val playX = rulerPlayheadMs / 1000f * pxPerSecond * density
+                            drawLine(
+                                color = Color(0xFFFF5252),
+                                start = androidx.compose.ui.geometry.Offset(playX, 0f),
+                                end = androidx.compose.ui.geometry.Offset(playX, size.height),
+                                strokeWidth = 2.dp.toPx()
+                            )
+                        }
+                        val labelStep = 5
+                        val labelCount = (displayedTimelineDuration / 1000L / labelStep).toInt() + 1
+                        for (tick in 0..labelCount) {
+                            val second = tick * labelStep
+                            val x = (second * pxPerSecond).dp
+                            if (x <= rulerWidth) {
+                                Text(
+                                    text = "$"+"{second}s",
+                                    modifier = Modifier.offset(x = x + 3.dp, y = 0.dp),
+                                    color = Color(0xFFB8C7DD),
+                                    fontSize = 8.sp,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        Box(
+                            Modifier.offset(x = (rulerPlayheadX - 3.dp).coerceAtLeast(0.dp))
+                                .size(width = 6.dp, height = 5.dp)
+                                .clip(RoundedCornerShape(bottomStart = 2.dp, bottomEnd = 2.dp))
+                                .background(Color(0xFFFF5252))
+                        )
+                    }
                     // Caption clips live on their own editing track directly above the footage track.
                     if (captionWords.isNotEmpty()) {
                         val captionTrackWidth = ((displayedTimelineDuration / 1000f * pxPerSecond).coerceAtLeast(42f) + 38f).dp
