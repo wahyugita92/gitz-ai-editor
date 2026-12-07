@@ -2282,6 +2282,23 @@ private fun TimelineEditor(
     var timelineZoom by remember { mutableStateOf(9f) }
     val pxPerSecond = timelineZoom
     val timelineScroll = rememberScrollState()
+    var trimModeClipId by remember { mutableStateOf<String?>(null) }
+    val trimLongPressScope = rememberCoroutineScope()
+    // Freeze the playhead's timeline coordinate when trim mode starts.
+    // Dragging IN/OUT changes clip duration, but must not move the indicator.
+    var trimModePlayheadMs by remember { mutableStateOf<Long?>(null) }
+    var pendingDeleteClip by remember { mutableStateOf<FootageClip?>(null) }
+    val appContext = LocalContext.current
+    var dontShowDeleteConfirmation by remember {
+        mutableStateOf(
+            appContext.getSharedPreferences("gitz_editor_preferences", android.content.Context.MODE_PRIVATE)
+                .getBoolean("skip_delete_confirmation", false)
+        )
+    }
+    var rememberDeleteChoice by remember { mutableStateOf(false) }
+    val displayedTimelineDuration = clips.sumOf { clip ->
+        if (clip.id == trimModeClipId) clip.sourceDurationMs else clip.durationMs
+    }.coerceAtLeast(1L)
     var clipZoomScales by remember { mutableStateOf<Map<String, Float>>(emptyMap()) }
     fun zoomScale(clipId: String): Float = clipZoomScales[clipId] ?: 1f
     fun shownDurationMs(clip: FootageClip): Long =
@@ -2324,23 +2341,6 @@ private fun TimelineEditor(
         }
         return 1f
     }
-    var trimModeClipId by remember { mutableStateOf<String?>(null) }
-    val trimLongPressScope = rememberCoroutineScope()
-    // Freeze the playhead's timeline coordinate when trim mode starts.
-    // Dragging IN/OUT changes clip duration, but must not move the indicator.
-    var trimModePlayheadMs by remember { mutableStateOf<Long?>(null) }
-    var pendingDeleteClip by remember { mutableStateOf<FootageClip?>(null) }
-    val appContext = LocalContext.current
-    var dontShowDeleteConfirmation by remember {
-        mutableStateOf(
-            appContext.getSharedPreferences("gitz_editor_preferences", android.content.Context.MODE_PRIVATE)
-                .getBoolean("skip_delete_confirmation", false)
-        )
-    }
-    var rememberDeleteChoice by remember { mutableStateOf(false) }
-    val displayedTimelineDuration = clips.sumOf { clip ->
-        if (clip.id == trimModeClipId) clip.sourceDurationMs else clip.durationMs
-    }.coerceAtLeast(1L)
     Column(Modifier.fillMaxWidth().padding(top = 5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
