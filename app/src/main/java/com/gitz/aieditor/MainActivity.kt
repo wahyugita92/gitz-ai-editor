@@ -2322,6 +2322,7 @@ private fun TimelineEditor(
                             awaitEachGesture {
                                 awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
                                 var previousSpan = 0f
+                                var pinchTargetClipId: String? = null
                                 do {
                                     val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
                                     val pressed = event.changes.filter { it.pressed }
@@ -2332,7 +2333,31 @@ private fun TimelineEditor(
                                         val dy = first.y - second.y
                                         val span = sqrt(dx * dx + dy * dy)
                                         val centroidX = (first.x + second.x) / 2f
-                                        if (previousSpan > 0f && span > 0f) {
+                                        if (previousSpan == 0f) {
+                                            // Pinch is allowed only on the footage currently underneath
+                                            // the playhead. The two-finger gesture must begin on that clip.
+                                            val playheadMs = playheadPositionMs.coerceIn(0L, totalDuration)
+                                            var clipStartMs = 0L
+                                            val playheadClip = clips.firstOrNull { clip ->
+                                                val clipEndMs = clipStartMs + clip.durationMs
+                                                val contains = playheadMs >= clipStartMs &&
+                                                    (playheadMs < clipEndMs || (clip === clips.lastOrNull() && playheadMs == clipEndMs))
+                                                if (!contains) clipStartMs = clipEndMs
+                                                contains
+                                            }
+                                            if (playheadClip != null) {
+                                                val targetIndex = clips.indexOfFirst { it.id == playheadClip.id }
+                                                val targetStartMs = clips.take(targetIndex).sumOf { it.durationMs }
+                                                val targetEndMs = targetStartMs + playheadClip.durationMs
+                                                val gestureTimelineMs = ((centroidX + timelineScroll.value) /
+                                                    (density * pxPerSecond) * 1000f).toLong()
+                                                if (gestureTimelineMs in targetStartMs until targetEndMs ||
+                                                    (targetIndex == clips.lastIndex && gestureTimelineMs == targetEndMs)) {
+                                                    pinchTargetClipId = playheadClip.id
+                                                }
+                                            }
+                                        }
+                                        if (pinchTargetClipId != null && previousSpan > 0f && span > 0f) {
                                             val factor = span / previousSpan
                                             if (kotlin.math.abs(factor - 1f) > 0.002f) {
                                                 val oldZoom = timelineZoom
@@ -2349,6 +2374,7 @@ private fun TimelineEditor(
                                         previousSpan = span
                                     } else {
                                         previousSpan = 0f
+                                        pinchTargetClipId = null
                                     }
                                 } while (event.changes.any { it.pressed })
                             }
