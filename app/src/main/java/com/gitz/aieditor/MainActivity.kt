@@ -2307,9 +2307,9 @@ private fun TimelineEditor(
         )
     }
     var rememberDeleteChoice by remember { mutableStateOf(false) }
-    val displayedTimelineDuration = clips.sumOf { clip ->
-        if (clip.id == trimModeClipId) clip.sourceDurationMs else clip.durationMs
-    }.coerceAtLeast(1L)
+    // The ruler always represents the edited timeline duration. Opening trim mode
+    // must not stretch the playback clock to the full source duration.
+    val displayedTimelineDuration = totalDuration
     var clipZoomScales by remember { mutableStateOf<Map<String, Float>>(emptyMap()) }
     fun zoomScale(clipId: String): Float = clipZoomScales[clipId] ?: 1f
     fun shownDurationMs(clip: FootageClip): Long =
@@ -2323,9 +2323,24 @@ private fun TimelineEditor(
         var remaining = timeMs.coerceAtLeast(0L)
         var x = 0f
         clips.forEach { clip ->
-            val duration = shownDurationMs(clip)
-            if (remaining <= duration) return x + (remaining.toFloat() / duration.coerceAtLeast(1L)) * clipWidthPx(clip)
-            x += clipWidthPx(clip)
+            val duration = clip.durationMs.coerceAtLeast(1L)
+            val width = clipWidthPx(clip)
+            if (remaining <= duration) {
+                // During trim mode the clip is drawn at source width, but the ruler
+                // clock still advances only through the retained IN..OUT duration.
+                val sourceTime = if (clip.id == trimModeClipId) {
+                    clip.trimStartMs + remaining
+                } else {
+                    remaining
+                }
+                val sourceDuration = if (clip.id == trimModeClipId) {
+                    clip.sourceDurationMs.coerceAtLeast(1L)
+                } else {
+                    duration
+                }
+                return x + (sourceTime.toFloat() / sourceDuration).coerceIn(0f, 1f) * width
+            }
+            x += width
             remaining -= duration
         }
         return x
@@ -2334,12 +2349,20 @@ private fun TimelineEditor(
         var remainingPx = px.coerceAtLeast(0f)
         var elapsedMs = 0L
         clips.forEach { clip ->
-            val width = clipWidthPx(clip)
+            val width = clipWidthPx(clip).coerceAtLeast(1f)
+            val duration = clip.durationMs.coerceAtLeast(1L)
             if (remainingPx <= width) {
-                return elapsedMs + (remainingPx / width * shownDurationMs(clip)).toLong()
+                val fraction = (remainingPx / width).coerceIn(0f, 1f)
+                val localMs = if (clip.id == trimModeClipId) {
+                    (fraction * clip.sourceDurationMs - clip.trimStartMs)
+                        .toLong().coerceIn(0L, duration)
+                } else {
+                    (fraction * duration).toLong().coerceIn(0L, duration)
+                }
+                return (elapsedMs + localMs).coerceAtMost(displayedTimelineDuration)
             }
             remainingPx -= width
-            elapsedMs += shownDurationMs(clip)
+            elapsedMs += duration
         }
         return elapsedMs.coerceAtMost(displayedTimelineDuration)
     }
