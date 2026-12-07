@@ -532,41 +532,66 @@ private fun GitzHome() {
         }
     }
 
+    // Initial import supports selecting several videos in one picker session.
+    // Keep this separate from footagePicker, which appends clips to an existing timeline.
     val videoPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            // Keep read access after the picker activity ends and across app restarts.
-            // Some document providers do not grant persistable permissions, so retain
-            // the current-session URI even when persistence is unsupported.
-            try {
-                context.contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-            } catch (_: SecurityException) {
-                // The URI remains usable for this session if persistence is unavailable.
-            } catch (_: UnsupportedOperationException) {
-                // Provider does not support persistable document permissions.
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            val importedClips = uris.mapIndexedNotNull { index, uri ->
+                try {
+                    context.contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                } catch (_: SecurityException) {
+                    // The URI can still be used for the current session.
+                } catch (_: UnsupportedOperationException) {
+                    // Some document providers do not support persistable grants.
+                }
+                runCatching {
+                    val duration = readVideoDuration(context, uri)
+                    FootageClip(
+                        id = "clip_" + System.nanoTime().toString() + "_" + index,
+                        sourceUri = uri.toString(),
+                        sourceDurationMs = duration,
+                        label = "Footage " + (index + 1)
+                    )
+                }.getOrNull()
             }
-            videoUri = uri
-            savedPreferences.edit().putString("last_video_uri", uri.toString()).apply()
-            val duration = runCatching { readVideoDuration(context, uri) }.getOrDefault(1L)
-            val initialClip = FootageClip("clip_" + System.nanoTime().toString(), uri.toString(), duration, label = "Footage 1")
-            persistFootageTimeline(FootageTimeline().add(initialClip))
-            selectedFootageClipId = initialClip.id
-            val createdProject = runCatching {
-                projectStore.create("Proyek " + (projectStore.list().size + 1), uri.toString(), format)
-            }.getOrNull()
-            activeProjectId = createdProject?.id
-            projects = projectStore.list()
-            previewClips = null
-            previewGeneration += 1L
-            previewStatus = null
-            captionWords = emptyList()
-            captionStatus = null
-            manualCutRanges = emptyList()
-            previewClips = null
+
+            if (importedClips.isNotEmpty()) {
+                val firstUri = Uri.parse(importedClips.first().sourceUri)
+                var importedTimeline = FootageTimeline()
+                importedClips.forEach { clip ->
+                    importedTimeline = importedTimeline.add(clip)
+                }
+                persistFootageTimeline(importedTimeline)
+                videoUri = firstUri
+                savedPreferences.edit().putString("last_video_uri", firstUri.toString()).apply()
+                selectedFootageClipId = importedClips.first().id
+                val createdProject = runCatching {
+                    projectStore.create(
+                        "Proyek " + (projectStore.list().size + 1),
+                        firstUri.toString(),
+                        format
+                    )
+                }.getOrNull()
+                activeProjectId = createdProject?.id
+                projects = projectStore.list()
+                previewClips = null
+                previewGeneration += 1L
+                previewStatus = null
+                captionWords = emptyList()
+                captionStatus = if (importedClips.size == 1) {
+                    "1 video berhasil ditambahkan ke Timeline."
+                } else {
+                    "${importedClips.size} video berhasil ditambahkan ke Timeline."
+                }
+                manualCutRanges = emptyList()
+            } else {
+                captionStatus = "Video tidak dapat dibaca. Coba pilih file video lain."
+            }
         }
     }
 
