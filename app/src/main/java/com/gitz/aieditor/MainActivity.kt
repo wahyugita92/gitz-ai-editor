@@ -2541,26 +2541,7 @@ private fun TimelineEditor(
                             Box(Modifier.width(displayWidth).fillMaxHeight().clip(RoundedCornerShape(4.dp))
                                 .background(clipColor.copy(alpha = if (clip.id == selectedClipId) 1f else 0.78f))
                                 .border(if (clip.id == selectedClipId) 2.dp else 1.dp, if (clip.id == selectedClipId) Color.White else clipColor, RoundedCornerShape(4.dp))
-                                .pointerInput(clip.id, enabled, trimModeClipId, pxPerSecond, clips) {
-                                    detectTapGestures(
-                                        onTap = { tapOffset ->
-                                            onSelect(clip)
-                                            val localMs = (tapOffset.x / density / clipWidthPx(clip) * shownDurationMs(clip)).toLong()
-                                            val clipOffsetMs = if (clip.id == trimModeClipId) {
-                                                (localMs - clip.trimStartMs).coerceIn(0L, clip.durationMs)
-                                            } else localMs.coerceIn(0L, clip.durationMs)
-                                            val timelineStartMs = clips.take(index).sumOf { it.durationMs }
-                                            onTimelineTap((timelineStartMs + clipOffsetMs).coerceIn(0L, totalDuration))
-                                        },
-                                        onLongPress = {
-                                            onSelect(clip)
-                                            if (enabled) {
-                                                trimModeClipId = clip.id
-                                                trimModePlayheadMs = playheadPositionMs
-                                            }
-                                        }
-                                    )
-                                }) {
+                            ) {
                                 if (isTrimming) {
                                     // Retained IN–OUT range stays normal; excluded source ranges are explicitly positioned red.
                                     val rightTrimStart = leftTrimWidth + activeWidth
@@ -2583,17 +2564,7 @@ private fun TimelineEditor(
                                     Box(
                                         Modifier.align(Alignment.CenterStart).offset(x = leftTrimWidth - 6.dp)
                                             .width(12.dp).fillMaxHeight()
-                                            .background(Color(0xFFFFD166), RoundedCornerShape(3.dp))
-                                            .pointerInput(clip.id, "left", enabled) {
-                                                var drag = 0f
-                                                detectDragGestures(onDragStart = { drag = 0f }, onDrag = { change, amount ->
-                                                    drag += amount.x
-                                                    change.consume()
-                                                    val delta = (drag / (density * clipWidthPx(clip)) * shownDurationMs(clip)).toLong()
-                                                    val newStart = (clip.trimStartMs + delta).coerceIn(0L, clip.trimEndMs - 500L)
-                                                    if (enabled && newStart != clip.trimStartMs) onTrimRange(clip, newStart, clip.trimEndMs)
-                                                }, onDragEnd = { trimModeClipId = null; trimModePlayheadMs = null })
-                                            },
+                                            .background(Color(0xFFFFD166), RoundedCornerShape(3.dp)),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Box(Modifier.width(2.dp).height(20.dp).background(Color(0xFF382B18), RoundedCornerShape(2.dp)))
@@ -2601,17 +2572,7 @@ private fun TimelineEditor(
                                     Box(
                                         Modifier.align(Alignment.CenterStart).offset(x = leftTrimWidth + activeWidth - 6.dp)
                                             .width(12.dp).fillMaxHeight()
-                                            .background(Color(0xFFFFD166), RoundedCornerShape(3.dp))
-                                            .pointerInput(clip.id, "right", enabled) {
-                                                var drag = 0f
-                                                detectDragGestures(onDragStart = { drag = 0f }, onDrag = { change, amount ->
-                                                    drag += amount.x
-                                                    change.consume()
-                                                    val delta = (drag / (density * clipWidthPx(clip)) * clip.sourceDurationMs).toLong()
-                                                    val newEnd = (clip.trimEndMs + delta).coerceIn(clip.trimStartMs + 500L, clip.sourceDurationMs)
-                                                    if (enabled && newEnd != clip.trimEndMs) onTrimRange(clip, clip.trimStartMs, newEnd)
-                                                }, onDragEnd = { trimModeClipId = null; trimModePlayheadMs = null })
-                                            },
+                                            .background(Color(0xFFFFD166), RoundedCornerShape(3.dp)),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Box(Modifier.width(2.dp).height(20.dp).background(Color(0xFF382B18), RoundedCornerShape(2.dp)))
@@ -2633,7 +2594,7 @@ private fun TimelineEditor(
                     // Gesture coordinates live on this fixed, full-row overlay, never on the
                     // transition block whose left edge and width change while it is resized.
                     Box(
-                        Modifier.fillMaxSize().pointerInput(enabled, pxPerSecond, trimModeClipId, pendingTransitionStyle, clips, clipZoomScales) {
+                        Modifier.fillMaxSize().pointerInput(enabled, pxPerSecond, trimModeClipId, pendingTransitionStyle, clipZoomScales) {
                             if (enabled) {
                                 awaitEachGesture {
                                     val gestureClips = latestTimelineClips
