@@ -2525,8 +2525,12 @@ private fun TimelineEditor(
                     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(0.dp)) {
                         clips.forEachIndexed { index, clip ->
                             val sourceWidth = (clip.sourceDurationMs / 1000f * pxPerSecond * zoomScale(clip.id)).coerceAtLeast(30f).dp
-                            val leftTrimWidth = (clip.trimStartMs / 1000f * pxPerSecond * zoomScale(clip.id)).coerceAtLeast(0f).dp
-                            val activeWidth = (clip.durationMs / 1000f * pxPerSecond * zoomScale(clip.id)).coerceAtLeast(20f).dp
+                            val leftTrimWidth = if (isTrimming) {
+                                sourceWidth * (clip.trimStartMs.toFloat() / clip.sourceDurationMs.coerceAtLeast(1L))
+                            } else 0.dp
+                            val activeWidth = if (isTrimming) {
+                                sourceWidth * (clip.durationMs.toFloat() / clip.sourceDurationMs.coerceAtLeast(1L))
+                            } else clipWidthPx(clip).coerceAtLeast(20f).dp
                             // Keep the trim canvas anchored to the original source width.
                             // Calculate the right excluded area as the remainder after IN + retained range,
                             // so dragging OUT left always paints the newly excluded footage red.
@@ -2650,8 +2654,8 @@ private fun TimelineEditor(
                                     var clipStartPxForTrim = 0f
                                     gestureClips.forEach { item ->
                                         if (item.id == trimModeClipId) {
-                                            val inX = clipStartPxForTrim + item.trimStartMs / 1000f * pxPerSecond * zoomScale(item.id) * density
-                                            val outX = clipStartPxForTrim + item.trimEndMs / 1000f * pxPerSecond * zoomScale(item.id) * density
+                                            val inX = clipStartPxForTrim + (item.trimStartMs.toFloat() / item.sourceDurationMs.coerceAtLeast(1L)) * clipWidthPx(item) * density
+                                            val outX = clipStartPxForTrim + (item.trimEndMs.toFloat() / item.sourceDurationMs.coerceAtLeast(1L)) * clipWidthPx(item) * density
                                             val inDistance = kotlin.math.abs(startX - inX)
                                             val outDistance = kotlin.math.abs(startX - outX)
                                             if (inDistance <= hitSlop && inDistance < trimHandleDistance) {
@@ -2765,8 +2769,9 @@ private fun TimelineEditor(
                                             val leftClip = gestureClips[chosenIndex]
                                             val rightClip = gestureClips[chosenIndex + 1]
                                             val boundary = "${leftClip.id}|${rightClip.id}"
-                                            val transitionScale = zoomScale(if (chosenMode == 1) leftClip.id else rightClip.id)
-                                             val deltaMs = (dx / density / pxPerSecond / transitionScale * 1000f).toInt()
+                                            val transitionClip = if (chosenMode == 1) leftClip else rightClip
+                                             val transitionScale = clipWidthPx(transitionClip) / (shownDurationMs(transitionClip).coerceAtLeast(1L) / 1000f)
+                                             val deltaMs = (dx / density / transitionScale * 1000f).toInt()
                                             val leftLimit = maxOf(-3000, -leftClip.durationMs.toInt().coerceAtLeast(0))
                                             val rightLimit = minOf(3000, rightClip.durationMs.toInt().coerceAtLeast(0))
                                             val nextLeft: Int
@@ -2890,7 +2895,7 @@ private fun TimelineEditor(
                                 // exactly on the footage seam regardless of either handle.
                                 Box(
                                     Modifier.align(Alignment.CenterStart)
-                                         .offset(x = if (normalizedTransitionDuration > 0) joinX + (transitionLeftMs / 1000f * pxPerSecond * zoomScale(clip.id)).dp else joinX - 12.dp)
+                                         .offset(x = if (normalizedTransitionDuration > 0) joinX + (transitionLeftMs / 1000f * (clipWidthPx(clip) / (shownDurationMs(clip).coerceAtLeast(1L) / 1000f))).dp else joinX - 12.dp)
                                         .width(transitionWidth)
                                         .height(30.dp)
                                         .clip(RoundedCornerShape(3.dp))
