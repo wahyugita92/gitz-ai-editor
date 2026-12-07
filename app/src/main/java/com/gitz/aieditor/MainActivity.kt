@@ -2339,6 +2339,8 @@ private fun TimelineEditor(
     val pxPerSecond = timelineZoom
     val timelineScroll = rememberScrollState()
     var trimModeClipId by remember { mutableStateOf<String?>(null) }
+    // Excluded source ranges stay visually hidden until the user actually drags a trim handle.
+    var trimRevealClipId by remember { mutableStateOf<String?>(null) }
     val trimLongPressScope = rememberCoroutineScope()
     // Freeze the playhead's timeline coordinate when trim mode starts.
     // Dragging IN/OUT changes clip duration, but must not move the indicator.
@@ -2619,17 +2621,17 @@ private fun TimelineEditor(
                             val clipColor = footageColor(clip.colorIndex)
                             val displayWidth = if (isTrimming) sourceWidth else activeWidth
                             Box(Modifier.width(displayWidth).fillMaxHeight().clip(RoundedCornerShape(4.dp))
-                                .background(clipColor.copy(alpha = if (clip.id == selectedClipId) 1f else 0.78f))
+                                .background(if (isTrimming) Color(0xFF17191E) else clipColor.copy(alpha = if (clip.id == selectedClipId) 1f else 0.78f))
                                 .border(if (clip.id == selectedClipId) 2.dp else 1.dp, if (clip.id == selectedClipId) Color.White else clipColor, RoundedCornerShape(4.dp))
                             ) {
                                 if (isTrimming) {
-                                    // Retained IN–OUT range stays normal; excluded source ranges are explicitly positioned red.
+                                    // Excluded source ranges remain hidden on entry; show red only after a handle drag starts.
                                     val rightTrimStart = leftTrimWidth + activeWidth
                                     Box(Modifier.offset(x = leftTrimWidth).width(activeWidth).fillMaxHeight().background(clipColor.copy(alpha = 0.9f)))
-                                    if (clip.trimStartMs > 0L) {
+                                    if (trimRevealClipId == clip.id && clip.trimStartMs > 0L) {
                                         Box(Modifier.offset(x = 0.dp).width(leftTrimWidth).fillMaxHeight().background(Color(0xFFE53945)))
                                     }
-                                    if (clip.trimEndMs < clip.sourceDurationMs) {
+                                    if (trimRevealClipId == clip.id && clip.trimEndMs < clip.sourceDurationMs) {
                                         Box(Modifier.offset(x = rightTrimStart).width(rightTrimWidth).fillMaxHeight().background(Color(0xFFE53945)))
                                     }
                                     Column(Modifier.offset(x = leftTrimWidth).width(activeWidth).fillMaxHeight().padding(horizontal = 5.dp, vertical = 4.dp), verticalArrangement = Arrangement.SpaceBetween) {
@@ -2774,6 +2776,7 @@ private fun TimelineEditor(
                                             val targetClip = gestureClips[clipIndexAtDown]
                                             onSelect(targetClip)
                                             trimModeClipId = targetClip.id
+                                            trimRevealClipId = null
                                             trimModePlayheadMs = playheadPositionMs
                                             longPressTriggered = true
                                         }
@@ -2797,10 +2800,16 @@ private fun TimelineEditor(
                                             val deltaMs = (dx / density / clipWidthPx(trimClip) * trimClip.sourceDurationMs).toLong()
                                             if (trimHandleMode == 1) {
                                                 val newStart = (initialTrimStartMs + deltaMs).coerceIn(0L, initialTrimEndMs - 500L)
-                                                if (newStart != initialTrimStartMs) latestTrimRangeChange(trimClip, newStart, initialTrimEndMs)
+                                                if (newStart != initialTrimStartMs) {
+                                                    trimRevealClipId = trimClip.id
+                                                    latestTrimRangeChange(trimClip, newStart, initialTrimEndMs)
+                                                }
                                             } else {
                                                 val newEnd = (initialTrimEndMs + deltaMs).coerceIn(initialTrimStartMs + 500L, trimClip.sourceDurationMs)
-                                                if (newEnd != initialTrimEndMs) latestTrimRangeChange(trimClip, initialTrimStartMs, newEnd)
+                                                if (newEnd != initialTrimEndMs) {
+                                                    trimRevealClipId = trimClip.id
+                                                    latestTrimRangeChange(trimClip, initialTrimStartMs, newEnd)
+                                                }
                                             }
                                             change.consume()
                                         }
@@ -2846,12 +2855,14 @@ private fun TimelineEditor(
                                     // long-pressing this clip to reopen its full source trim view.
                                     if (trimHandleDragging && trimModeClipId != null) {
                                         trimModeClipId = null
+                                        trimRevealClipId = null
                                         trimModePlayheadMs = null
                                     }
                                     // Tapping empty timeline space also exits trim mode.
                                     if (!dragging && !longPressTriggered && trimModeClipId != null &&
                                         trimHandleClipIndex < 0 && clipIndexAtDown < 0) {
                                         trimModeClipId = null
+                                        trimRevealClipId = null
                                         trimModePlayheadMs = null
                                     }
                                     if (!dragging && !longPressTriggered && pendingTransitionStyle == null && clipIndexAtDown >= 0) {
