@@ -2964,6 +2964,23 @@ private fun TimelineEditor(
                                             val deltaMs = (amount.x / density / pxPerSecond * 1000f).toLong()
                                             dragTargetMs = (dragTargetMs + deltaMs).coerceIn(0L, totalDuration)
                                             onPlayheadSeek(dragTargetMs)
+
+                                            // Keep the playhead reachable while dragging, even when
+                                            // the ruler has reached the current viewport edge.
+                                            val playheadContentPx = dragTargetMs / 1000f * pxPerSecond * density
+                                            val viewportStartPx = timelineScroll.value.toFloat()
+                                            val viewportWidthPx = timelineScroll.viewportSize.toFloat()
+                                            val edgeMarginPx = 36.dp.toPx()
+                                            val viewportEndPx = viewportStartPx + viewportWidthPx
+                                            val desiredScrollPx = when {
+                                                playheadContentPx > viewportEndPx - edgeMarginPx ->
+                                                    playheadContentPx - viewportWidthPx + edgeMarginPx
+                                                playheadContentPx < viewportStartPx + edgeMarginPx ->
+                                                    playheadContentPx - edgeMarginPx
+                                                else -> viewportStartPx
+                                            }.coerceIn(0f, timelineScroll.maxValue.toFloat())
+                                            val scrollDeltaPx = desiredScrollPx - timelineScroll.value
+                                            if (scrollDeltaPx != 0f) timelineScroll.dispatchRawDelta(scrollDeltaPx)
                                         }
                                     )
                                 }
