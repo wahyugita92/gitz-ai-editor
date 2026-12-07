@@ -2453,46 +2453,115 @@ private fun TimelineEditor(
                         }
                     }
                     // The single editing timeline starts with footage; the preview above is not a second editor timeline.
-                    val latestTransitionConfigs by rememberUpdatedState(transitionConfigs)
-                    val latestTransitionChange by rememberUpdatedState(onTransitionChange)
                     Box(
                         Modifier.width(((displayedTimelineDuration / 1000f * pxPerSecond).coerceAtLeast(42f) + 38f).dp).height(54.dp)
-                            .pointerInput(clips, enabled, trimModeClipId, pxPerSecond) {
-                                detectTapGestures(
-                                    onTap = { tap ->
-                                        var cursorPx = 0f
-                                        var timelineStartMs = 0L
-                                        clips.forEach { clip ->
-                                            val clipWidthPx = ((if (clip.id == trimModeClipId) clip.sourceDurationMs else clip.durationMs) / 1000f * pxPerSecond).coerceAtLeast(30f) * density
-                                            if (tap.x >= cursorPx && tap.x <= cursorPx + clipWidthPx) {
-                                                onSelect(clip)
-                                                val localMs = ((tap.x - cursorPx) / density / pxPerSecond * 1000f).toLong()
-                                                val clipOffsetMs = if (clip.id == trimModeClipId) (localMs - clip.trimStartMs).coerceIn(0L, clip.durationMs) else localMs.coerceIn(0L, clip.durationMs)
-                                                onTimelineTap((timelineStartMs + clipOffsetMs).coerceIn(0L, totalDuration))
-                                                return@detectTapGestures
+                    ) {
+                    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(0.dp)) {
+                        clips.forEachIndexed { index, clip ->
+                            val sourceWidth = (clip.sourceDurationMs / 1000f * pxPerSecond).coerceAtLeast(30f).dp
+                            val leftTrimWidth = (clip.trimStartMs / 1000f * pxPerSecond).coerceAtLeast(0f).dp
+                            val activeWidth = (clip.durationMs / 1000f * pxPerSecond).coerceAtLeast(20f).dp
+                            // Keep the trim canvas anchored to the original source width.
+                            // Calculate the right excluded area as the remainder after IN + retained range,
+                            // so dragging OUT left always paints the newly excluded footage red.
+                            val rightTrimWidth = (sourceWidth - leftTrimWidth - activeWidth).coerceAtLeast(0.dp)
+                            val isTrimming = clip.id == trimModeClipId
+                            val clipColor = footageColor(clip.colorIndex)
+                            val displayWidth = if (isTrimming) sourceWidth else activeWidth
+                            Box(Modifier.width(displayWidth).fillMaxHeight().clip(RoundedCornerShape(4.dp))
+                                .background(clipColor.copy(alpha = if (clip.id == selectedClipId) 1f else 0.78f))
+                                .border(if (clip.id == selectedClipId) 2.dp else 1.dp, if (clip.id == selectedClipId) Color.White else clipColor, RoundedCornerShape(4.dp))
+                                .pointerInput(clip.id, enabled, trimModeClipId, pxPerSecond, clips) {
+                                    detectTapGestures(
+                                        onTap = { tapOffset ->
+                                            onSelect(clip)
+                                            val localMs = (tapOffset.x / density / pxPerSecond * 1000f).toLong()
+                                            val clipOffsetMs = if (clip.id == trimModeClipId) {
+                                                (localMs - clip.trimStartMs).coerceIn(0L, clip.durationMs)
+                                            } else localMs.coerceIn(0L, clip.durationMs)
+                                            val timelineStartMs = clips.take(index).sumOf { it.durationMs }
+                                            onTimelineTap((timelineStartMs + clipOffsetMs).coerceIn(0L, totalDuration))
+                                        },
+                                        onLongPress = {
+                                            onSelect(clip)
+                                            if (enabled) {
+                                                trimModeClipId = clip.id
+                                                trimModePlayheadMs = playheadPositionMs
                                             }
-                                            cursorPx += clipWidthPx
-                                            timelineStartMs += clip.durationMs
                                         }
-                                    },
-                                    onLongPress = { press ->
-                                        if (enabled) {
-                                            var cursorPx = 0f
-                                            clips.forEach { clip ->
-                                                val clipWidthPx = ((if (clip.id == trimModeClipId) clip.sourceDurationMs else clip.durationMs) / 1000f * pxPerSecond).coerceAtLeast(30f) * density
-                                                if (press.x >= cursorPx && press.x <= cursorPx + clipWidthPx) {
-                                                    onSelect(clip)
-                                                    trimModeClipId = clip.id
-                                                    trimModePlayheadMs = playheadPositionMs
-                                                    return@detectTapGestures
-                                                }
-                                                cursorPx += clipWidthPx
-                                            }
-                                        }
+                                    )
+                                }) {
+                                if (isTrimming) {
+                                    // Retained IN–OUT range stays normal; excluded source ranges are explicitly positioned red.
+                                    val rightTrimStart = leftTrimWidth + activeWidth
+                                    Box(Modifier.offset(x = leftTrimWidth).width(activeWidth).fillMaxHeight().background(clipColor.copy(alpha = 0.9f)))
+                                    if (clip.trimStartMs > 0L) {
+                                        Box(Modifier.offset(x = 0.dp).width(leftTrimWidth).fillMaxHeight().background(Color(0xFFE53945)))
                                     }
-                                )
+                                    if (clip.trimEndMs < clip.sourceDurationMs) {
+                                        Box(Modifier.offset(x = rightTrimStart).width(rightTrimWidth).fillMaxHeight().background(Color(0xFFE53945)))
+                                    }
+                                    Column(Modifier.offset(x = leftTrimWidth).width(activeWidth).fillMaxHeight().padding(horizontal = 5.dp, vertical = 4.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                                        Text("${index + 1} · ${clip.label}", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                        Text("${clip.durationMs / 1000L}s", color = Color(0xFFC6D2E2), fontSize = 8.sp)
+                                    }
+                                    // Trim boundaries mark the exact retained IN and OUT edges.
+                                    Box(Modifier.align(Alignment.CenterStart).offset(x = leftTrimWidth - 1.dp).width(2.dp).fillMaxHeight().background(Color(0xFFFFD166)))
+                                    Box(Modifier.align(Alignment.CenterStart).offset(x = leftTrimWidth + activeWidth - 1.dp).width(2.dp).fillMaxHeight().background(Color(0xFFFFD166)))
+                                    Text("IN", Modifier.align(Alignment.TopStart).offset(x = leftTrimWidth + 2.dp, y = 2.dp), color = Color(0xFFFFE3A1), fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                                    Text("OUT", Modifier.align(Alignment.TopStart).offset(x = leftTrimWidth + activeWidth - 22.dp, y = 2.dp), color = Color(0xFFFFE3A1), fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                                    Box(
+                                        Modifier.align(Alignment.CenterStart).offset(x = leftTrimWidth - 6.dp)
+                                            .width(12.dp).fillMaxHeight()
+                                            .background(Color(0xFFFFD166), RoundedCornerShape(3.dp))
+                                            .pointerInput(clip.id, "left", enabled) {
+                                                var drag = 0f
+                                                detectDragGestures(onDragStart = { drag = 0f }, onDrag = { change, amount ->
+                                                    drag += amount.x
+                                                    change.consume()
+                                                    val delta = (drag / (density * pxPerSecond) * 1000f).toLong()
+                                                    val newStart = (clip.trimStartMs + delta).coerceIn(0L, clip.trimEndMs - 500L)
+                                                    if (enabled && newStart != clip.trimStartMs) onTrimRange(clip, newStart, clip.trimEndMs)
+                                                }, onDragEnd = { trimModeClipId = null; trimModePlayheadMs = null })
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Box(Modifier.width(2.dp).height(20.dp).background(Color(0xFF382B18), RoundedCornerShape(2.dp)))
+                                    }
+                                    Box(
+                                        Modifier.align(Alignment.CenterStart).offset(x = leftTrimWidth + activeWidth - 6.dp)
+                                            .width(12.dp).fillMaxHeight()
+                                            .background(Color(0xFFFFD166), RoundedCornerShape(3.dp))
+                                            .pointerInput(clip.id, "right", enabled) {
+                                                var drag = 0f
+                                                detectDragGestures(onDragStart = { drag = 0f }, onDrag = { change, amount ->
+                                                    drag += amount.x
+                                                    change.consume()
+                                                    val delta = (drag / (density * pxPerSecond) * 1000f).toLong()
+                                                    val newEnd = (clip.trimEndMs + delta).coerceIn(clip.trimStartMs + 500L, clip.sourceDurationMs)
+                                                    if (enabled && newEnd != clip.trimEndMs) onTrimRange(clip, clip.trimStartMs, newEnd)
+                                                }, onDragEnd = { trimModeClipId = null; trimModePlayheadMs = null })
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Box(Modifier.width(2.dp).height(20.dp).background(Color(0xFF382B18), RoundedCornerShape(2.dp)))
+                                    }
+                                } else {
+                                    Column(Modifier.fillMaxSize().padding(horizontal = 5.dp, vertical = 4.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                                        Text("${index + 1} · ${clip.label}", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                        Text("${clip.durationMs / 1000L}s", color = Color(0xFFC6D2E2), fontSize = 8.sp)
+                                    }
+                                }
                             }
-                            .pointerInput(clips, enabled, pxPerSecond, trimModeClipId, pendingTransitionStyle) {
+                        }
+                    }
+                    // Read the latest configs/callback without restarting the parent gesture detector mid-drag.
+                    val latestTransitionConfigs by rememberUpdatedState(transitionConfigs)
+                    val latestTransitionChange by rememberUpdatedState(onTransitionChange)
+                    // Gesture coordinates live on this fixed, full-row overlay, never on the
+                    // transition block whose left edge and width change while it is resized.
+                    Box(
+                        Modifier.fillMaxSize().pointerInput(clips, enabled, pxPerSecond, trimModeClipId, pendingTransitionStyle) {
                             if (enabled) {
                                 awaitEachGesture {
                                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -2596,94 +2665,6 @@ private fun TimelineEditor(
                                 }
                             }
                         }
-                    ) {
-                    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(0.dp)) {
-                        clips.forEachIndexed { index, clip ->
-                            val sourceWidth = (clip.sourceDurationMs / 1000f * pxPerSecond).coerceAtLeast(30f).dp
-                            val leftTrimWidth = (clip.trimStartMs / 1000f * pxPerSecond).coerceAtLeast(0f).dp
-                            val activeWidth = (clip.durationMs / 1000f * pxPerSecond).coerceAtLeast(20f).dp
-                            // Keep the trim canvas anchored to the original source width.
-                            // Calculate the right excluded area as the remainder after IN + retained range,
-                            // so dragging OUT left always paints the newly excluded footage red.
-                            val rightTrimWidth = (sourceWidth - leftTrimWidth - activeWidth).coerceAtLeast(0.dp)
-                            val isTrimming = clip.id == trimModeClipId
-                            val clipColor = footageColor(clip.colorIndex)
-                            val displayWidth = if (isTrimming) sourceWidth else activeWidth
-                            Box(Modifier.width(displayWidth).fillMaxHeight().clip(RoundedCornerShape(4.dp))
-                                .background(clipColor.copy(alpha = if (clip.id == selectedClipId) 1f else 0.78f))
-                                .border(if (clip.id == selectedClipId) 2.dp else 1.dp, if (clip.id == selectedClipId) Color.White else clipColor, RoundedCornerShape(4.dp))
-                                ) {
-                                if (isTrimming) {
-                                    // Retained IN–OUT range stays normal; excluded source ranges are explicitly positioned red.
-                                    val rightTrimStart = leftTrimWidth + activeWidth
-                                    Box(Modifier.offset(x = leftTrimWidth).width(activeWidth).fillMaxHeight().background(clipColor.copy(alpha = 0.9f)))
-                                    if (clip.trimStartMs > 0L) {
-                                        Box(Modifier.offset(x = 0.dp).width(leftTrimWidth).fillMaxHeight().background(Color(0xFFE53945)))
-                                    }
-                                    if (clip.trimEndMs < clip.sourceDurationMs) {
-                                        Box(Modifier.offset(x = rightTrimStart).width(rightTrimWidth).fillMaxHeight().background(Color(0xFFE53945)))
-                                    }
-                                    Column(Modifier.offset(x = leftTrimWidth).width(activeWidth).fillMaxHeight().padding(horizontal = 5.dp, vertical = 4.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                                        Text("${index + 1} · ${clip.label}", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                        Text("${clip.durationMs / 1000L}s", color = Color(0xFFC6D2E2), fontSize = 8.sp)
-                                    }
-                                    // Trim boundaries mark the exact retained IN and OUT edges.
-                                    Box(Modifier.align(Alignment.CenterStart).offset(x = leftTrimWidth - 1.dp).width(2.dp).fillMaxHeight().background(Color(0xFFFFD166)))
-                                    Box(Modifier.align(Alignment.CenterStart).offset(x = leftTrimWidth + activeWidth - 1.dp).width(2.dp).fillMaxHeight().background(Color(0xFFFFD166)))
-                                    Text("IN", Modifier.align(Alignment.TopStart).offset(x = leftTrimWidth + 2.dp, y = 2.dp), color = Color(0xFFFFE3A1), fontSize = 7.sp, fontWeight = FontWeight.Bold)
-                                    Text("OUT", Modifier.align(Alignment.TopStart).offset(x = leftTrimWidth + activeWidth - 22.dp, y = 2.dp), color = Color(0xFFFFE3A1), fontSize = 7.sp, fontWeight = FontWeight.Bold)
-                                    Box(
-                                        Modifier.align(Alignment.CenterStart).offset(x = leftTrimWidth - 6.dp)
-                                            .width(12.dp).fillMaxHeight()
-                                            .background(Color(0xFFFFD166), RoundedCornerShape(3.dp))
-                                            .pointerInput(clip.id, "left", enabled) {
-                                                var drag = 0f
-                                                detectDragGestures(onDragStart = { drag = 0f }, onDrag = { change, amount ->
-                                                    drag += amount.x
-                                                    change.consume()
-                                                    val delta = (drag / (density * pxPerSecond) * 1000f).toLong()
-                                                    val newStart = (clip.trimStartMs + delta).coerceIn(0L, clip.trimEndMs - 500L)
-                                                    if (enabled && newStart != clip.trimStartMs) onTrimRange(clip, newStart, clip.trimEndMs)
-                                                }, onDragEnd = { trimModeClipId = null; trimModePlayheadMs = null })
-                                            },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Box(Modifier.width(2.dp).height(20.dp).background(Color(0xFF382B18), RoundedCornerShape(2.dp)))
-                                    }
-                                    Box(
-                                        Modifier.align(Alignment.CenterStart).offset(x = leftTrimWidth + activeWidth - 6.dp)
-                                            .width(12.dp).fillMaxHeight()
-                                            .background(Color(0xFFFFD166), RoundedCornerShape(3.dp))
-                                            .pointerInput(clip.id, "right", enabled) {
-                                                var drag = 0f
-                                                detectDragGestures(onDragStart = { drag = 0f }, onDrag = { change, amount ->
-                                                    drag += amount.x
-                                                    change.consume()
-                                                    val delta = (drag / (density * pxPerSecond) * 1000f).toLong()
-                                                    val newEnd = (clip.trimEndMs + delta).coerceIn(clip.trimStartMs + 500L, clip.sourceDurationMs)
-                                                    if (enabled && newEnd != clip.trimEndMs) onTrimRange(clip, clip.trimStartMs, newEnd)
-                                                }, onDragEnd = { trimModeClipId = null; trimModePlayheadMs = null })
-                                            },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Box(Modifier.width(2.dp).height(20.dp).background(Color(0xFF382B18), RoundedCornerShape(2.dp)))
-                                    }
-                                } else {
-                                    Column(Modifier.fillMaxSize().padding(horizontal = 5.dp, vertical = 4.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                                        Text("${index + 1} · ${clip.label}", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                        Text("${clip.durationMs / 1000L}s", color = Color(0xFFC6D2E2), fontSize = 8.sp)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    // Read the latest configs/callback without restarting the parent gesture detector mid-drag.
-                    val latestTransitionConfigs by rememberUpdatedState(transitionConfigs)
-                    val latestTransitionChange by rememberUpdatedState(onTransitionChange)
-                    // Gesture coordinates live on this fixed, full-row overlay, never on the
-                    // transition block whose left edge and width change while it is resized.
-                    Box(
-                        Modifier.fillMaxSize()
                     ) {
                         clips.forEachIndexed { index, clip ->
                             if (index < clips.lastIndex) {
