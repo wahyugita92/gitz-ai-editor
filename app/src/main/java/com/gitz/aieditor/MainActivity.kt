@@ -2561,12 +2561,15 @@ private fun TimelineEditor(
                     // Read the latest configs/callback without restarting the parent gesture detector mid-drag.
                     val latestTransitionConfigs by rememberUpdatedState(transitionConfigs)
                     val latestTransitionChange by rememberUpdatedState(onTransitionChange)
+                    val latestTimelineClips by rememberUpdatedState(clips)
+                    val latestTrimRangeChange by rememberUpdatedState(onTrimRange)
                     // Gesture coordinates live on this fixed, full-row overlay, never on the
                     // transition block whose left edge and width change while it is resized.
                     Box(
-                        Modifier.fillMaxSize().pointerInput(clips, enabled, pxPerSecond, trimModeClipId, pendingTransitionStyle) {
+                        Modifier.fillMaxSize().pointerInput(enabled, pxPerSecond, trimModeClipId, pendingTransitionStyle) {
                             if (enabled) {
                                 awaitEachGesture {
+                                    val gestureClips = latestTimelineClips
                                     val down = awaitFirstDown(requireUnconsumed = false)
                                     val startX = down.position.x
                                     val startY = down.position.y
@@ -2576,10 +2579,41 @@ private fun TimelineEditor(
                                     var chosenDistance = Float.MAX_VALUE
                                     var initialLeft = 0
                                     var initialRight = 0
-                                    for (i in 0 until clips.lastIndex) {
-                                        val leftClip = clips[i]
-                                        val rightClip = clips[i + 1]
-                                        val seamDp = clips.take(i + 1).fold(0f) { total, item ->
+                                    var trimHandleClipIndex = -1
+                                    var trimHandleMode = 0 // 1 = IN, 2 = OUT
+                                    var initialTrimStartMs = 0L
+                                    var initialTrimEndMs = 0L
+                                    var trimHandleDistance = Float.MAX_VALUE
+                                    var clipStartPxForTrim = 0f
+                                    gestureClips.forEach { item ->
+                                        if (item.id == trimModeClipId) {
+                                            val inX = clipStartPxForTrim + item.trimStartMs / 1000f * pxPerSecond * density
+                                            val outX = clipStartPxForTrim + item.trimEndMs / 1000f * pxPerSecond * density
+                                            val inDistance = kotlin.math.abs(startX - inX)
+                                            val outDistance = kotlin.math.abs(startX - outX)
+                                            if (inDistance <= hitSlop && inDistance < trimHandleDistance) {
+                                                trimHandleDistance = inDistance
+                                                trimHandleClipIndex = gestureClips.indexOf(item)
+                                                trimHandleMode = 1
+                                                initialTrimStartMs = item.trimStartMs
+                                                initialTrimEndMs = item.trimEndMs
+                                            }
+                                            if (outDistance <= hitSlop && outDistance < trimHandleDistance) {
+                                                trimHandleDistance = outDistance
+                                                trimHandleClipIndex = gestureClips.indexOf(item)
+                                                trimHandleMode = 2
+                                                initialTrimStartMs = item.trimStartMs
+                                                initialTrimEndMs = item.trimEndMs
+                                            }
+                                        }
+                                        val itemWidth = ((if (item.id == trimModeClipId) item.sourceDurationMs else item.durationMs) / 1000f * pxPerSecond).coerceAtLeast(if (item.id == trimModeClipId) 30f else 20f) * density
+                                        clipStartPxForTrim += itemWidth
+                                    }
+                                    if (trimHandleClipIndex >= 0) chosenIndex = -1
+                                    for (i in 0 until gestureClips.lastIndex) {
+                                        val leftClip = gestureClips[i]
+                                        val rightClip = gestureClips[i + 1]
+                                        val seamDp = gestureClips.take(i + 1).fold(0f) { total, item ->
                                             val sourceWidth = (item.sourceDurationMs / 1000f * pxPerSecond).coerceAtLeast(30f)
                                             val activeWidth = (item.durationMs / 1000f * pxPerSecond).coerceAtLeast(20f)
                                             total + if (item.id == trimModeClipId) sourceWidth else activeWidth
@@ -2603,6 +2637,7 @@ private fun TimelineEditor(
                                         }
                                     }
                                     var dragging = false
+                                    var trimHandleDragging = false
                                     var lastLeft = initialLeft
                                     var lastRight = initialRight
                                     val pointerId = down.id
@@ -2615,7 +2650,7 @@ private fun TimelineEditor(
                                     var clipCursorPx = 0f
                                     var clipStartMs = 0L
                                     var clipStartAtDownPx = 0f
-                                    clips.forEachIndexed { i, item ->
+                                    gestureClips.forEachIndexed { i, item ->
                                         val widthPx = ((if (item.id == trimModeClipId) item.sourceDurationMs else item.durationMs) / 1000f * pxPerSecond).coerceAtLeast(if (item.id == trimModeClipId) 30f else 20f) * density
                                         if (clipIndexAtDown == -1 && startX >= clipCursorPx && startX <= clipCursorPx + widthPx) {
                                             clipIndexAtDown = i
@@ -2630,7 +2665,7 @@ private fun TimelineEditor(
                                     val longPressJob = trimLongPressScope.launch {
                                         delay(viewConfiguration.longPressTimeoutMillis)
                                         if (pointerStillDown && !dragging && enabled && clipIndexAtDown >= 0) {
-                                            val targetClip = clips[clipIndexAtDown]
+                                            val targetClip = gestureClips[clipIndexAtDown]
                                             onSelect(targetClip)
                                             trimModeClipId = targetClip.id
                                             trimModePlayheadMs = playheadPositionMs
@@ -2645,12 +2680,27 @@ private fun TimelineEditor(
                                         if (!dragging && (kotlin.math.abs(dx) > touchSlop || kotlin.math.abs(dy) > touchSlop)) {
                                             longPressJob.cancel()
                                         }
-                                        if (!dragging && chosenIndex >= 0 &&
+                                        if (!dragging && (chosenIndex >= 0 || trimHandleClipIndex >= 0) &&
                                             kotlin.math.abs(dx) > touchSlop &&
-                                            kotlin.math.abs(dx) > kotlin.math.abs(dy)) dragging = true
-                                        if (dragging && chosenIndex >= 0) {
-                                            val leftClip = clips[chosenIndex]
-                                            val rightClip = clips[chosenIndex + 1]
+                                            kotlin.math.abs(dx) > kotlin.math.abs(dy)) {
+                                            dragging = true
+                                            trimHandleDragging = trimHandleClipIndex >= 0
+                                        }
+                                        if (dragging && trimHandleDragging && trimHandleClipIndex >= 0) {
+                                            val trimClip = gestureClips[trimHandleClipIndex]
+                                            val deltaMs = (dx / density / pxPerSecond * 1000f).toLong()
+                                            if (trimHandleMode == 1) {
+                                                val newStart = (initialTrimStartMs + deltaMs).coerceIn(0L, initialTrimEndMs - 500L)
+                                                if (newStart != initialTrimStartMs) latestTrimRangeChange(trimClip, newStart, initialTrimEndMs)
+                                            } else {
+                                                val newEnd = (initialTrimEndMs + deltaMs).coerceIn(initialTrimStartMs + 500L, trimClip.sourceDurationMs)
+                                                if (newEnd != initialTrimEndMs) latestTrimRangeChange(trimClip, initialTrimStartMs, newEnd)
+                                            }
+                                            change.consume()
+                                        }
+                                        if (dragging && chosenIndex >= 0 && !trimHandleDragging) {
+                                            val leftClip = gestureClips[chosenIndex]
+                                            val rightClip = gestureClips[chosenIndex + 1]
                                             val boundary = "${leftClip.id}|${rightClip.id}"
                                             val deltaMs = (dx / density / pxPerSecond * 1000f).toInt()
                                             val leftLimit = maxOf(-3000, -leftClip.durationMs.toInt().coerceAtLeast(0))
@@ -2692,13 +2742,13 @@ private fun TimelineEditor(
                                     }
                                     if (!dragging && pendingTransitionStyle != null) {
                                         val nearestSeam = (0 until clips.lastIndex).minByOrNull { i ->
-                                            val x = clips.take(i + 1).sumOf { (it.durationMs / 1000f * pxPerSecond * density).toDouble() }.toFloat()
+                                            val x = gestureClips.take(i + 1).sumOf { (it.durationMs / 1000f * pxPerSecond * density).toDouble() }.toFloat()
                                             kotlin.math.abs(startX - x)
                                         }
                                         if (nearestSeam != null) {
-                                            val leftClip = clips[nearestSeam]
-                                            val rightClip = clips[nearestSeam + 1]
-                                            val seamX = clips.take(nearestSeam + 1).sumOf { (it.durationMs / 1000f * pxPerSecond * density).toDouble() }.toFloat()
+                                            val leftClip = gestureClips[nearestSeam]
+                                            val rightClip = gestureClips[nearestSeam + 1]
+                                            val seamX = gestureClips.take(nearestSeam + 1).sumOf { (it.durationMs / 1000f * pxPerSecond * density).toDouble() }.toFloat()
                                             if (kotlin.math.abs(startX - seamX) <= 24.dp.toPx()) {
                                                 val boundary = "${leftClip.id}|${rightClip.id}"
                                                 val style = pendingTransitionStyle
