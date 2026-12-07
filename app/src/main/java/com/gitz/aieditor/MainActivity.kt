@@ -2763,6 +2763,12 @@ private fun TimelineEditor(
                                         }
                                     }
                                     longPressJob.cancel()
+                                    // A simple tap outside the IN/OUT handles exits trim mode.
+                                    // Keep normal clip-tap seeking intact; handle drags remain in trim mode until released.
+                                    if (!dragging && !longPressTriggered && trimModeClipId != null && trimHandleClipIndex < 0) {
+                                        trimModeClipId = null
+                                        trimModePlayheadMs = null
+                                    }
                                     if (!dragging && !longPressTriggered && pendingTransitionStyle == null && clipIndexAtDown >= 0) {
                                         val targetClip = clips[clipIndexAtDown]
                                         onSelect(targetClip)
