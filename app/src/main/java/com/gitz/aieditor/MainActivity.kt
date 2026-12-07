@@ -2648,8 +2648,8 @@ private fun TimelineEditor(
                                     var clipStartPxForTrim = 0f
                                     gestureClips.forEach { item ->
                                         if (item.id == trimModeClipId) {
-                                            val inX = clipStartPxForTrim + item.trimStartMs / 1000f * pxPerSecond * density
-                                            val outX = clipStartPxForTrim + item.trimEndMs / 1000f * pxPerSecond * density
+                                            val inX = clipStartPxForTrim + item.trimStartMs / 1000f * pxPerSecond * zoomScale(item.id) * density
+                                            val outX = clipStartPxForTrim + item.trimEndMs / 1000f * pxPerSecond * zoomScale(item.id) * density
                                             val inDistance = kotlin.math.abs(startX - inX)
                                             val outDistance = kotlin.math.abs(startX - outX)
                                             if (inDistance <= hitSlop && inDistance < trimHandleDistance) {
@@ -2667,7 +2667,7 @@ private fun TimelineEditor(
                                                 initialTrimEndMs = item.trimEndMs
                                             }
                                         }
-                                        val itemWidth = ((if (item.id == trimModeClipId) item.sourceDurationMs else item.durationMs) / 1000f * pxPerSecond).coerceAtLeast(if (item.id == trimModeClipId) 30f else 20f) * density
+                                        val itemWidth = clipWidthPx(item) * density
                                         clipStartPxForTrim += itemWidth
                                     }
                                     if (trimHandleClipIndex >= 0) chosenIndex = -1
@@ -2675,8 +2675,8 @@ private fun TimelineEditor(
                                         val leftClip = gestureClips[i]
                                         val rightClip = gestureClips[i + 1]
                                         val seamDp = gestureClips.take(i + 1).fold(0f) { total, item ->
-                                            val sourceWidth = (item.sourceDurationMs / 1000f * pxPerSecond).coerceAtLeast(30f)
-                                            val activeWidth = (item.durationMs / 1000f * pxPerSecond).coerceAtLeast(20f)
+                                            val sourceWidth = (item.sourceDurationMs / 1000f * pxPerSecond * zoomScale(item.id)).coerceAtLeast(30f)
+                                            val activeWidth = (item.durationMs / 1000f * pxPerSecond * zoomScale(item.id)).coerceAtLeast(20f)
                                             total + if (item.id == trimModeClipId) sourceWidth else activeWidth
                                         }
                                         val seamPx = seamDp * density
@@ -2684,8 +2684,8 @@ private fun TimelineEditor(
                                         val config = latestTransitionConfigs[boundary] ?: ClipTransitionConfig()
                                         val l = config.startOffsetMs.coerceIn(-3000, 0)
                                         val r = (config.startOffsetMs + config.durationMs).coerceIn(0, 3000)
-                                        val lx = seamPx + l / 1000f * pxPerSecond * density
-                                        val rx = seamPx + r / 1000f * pxPerSecond * density
+                                        val lx = seamPx + l / 1000f * pxPerSecond * zoomScale(leftClip.id) * density
+                                        val rx = seamPx + r / 1000f * pxPerSecond * zoomScale(rightClip.id) * density
                                         val dl = kotlin.math.abs(startX - lx)
                                         val dr = kotlin.math.abs(startX - rx)
                                         if (dl < chosenDistance && dl <= hitSlop) {
@@ -2712,7 +2712,7 @@ private fun TimelineEditor(
                                     var clipStartMs = 0L
                                     var clipStartAtDownPx = 0f
                                     gestureClips.forEachIndexed { i, item ->
-                                        val widthPx = ((if (item.id == trimModeClipId) item.sourceDurationMs else item.durationMs) / 1000f * pxPerSecond).coerceAtLeast(if (item.id == trimModeClipId) 30f else 20f) * density
+                                        val widthPx = clipWidthPx(item) * density
                                         if (clipIndexAtDown == -1 && startX >= clipCursorPx && startX <= clipCursorPx + widthPx) {
                                             clipIndexAtDown = i
                                             clipStartAtDownMs = clipStartMs
@@ -2749,7 +2749,7 @@ private fun TimelineEditor(
                                         }
                                         if (dragging && trimHandleDragging && trimHandleClipIndex >= 0) {
                                             val trimClip = gestureClips[trimHandleClipIndex]
-                                            val deltaMs = (dx / density / pxPerSecond * 1000f).toLong()
+                                            val deltaMs = (dx / density / pxPerSecond / zoomScale(trimClip.id) * 1000f).toLong()
                                             if (trimHandleMode == 1) {
                                                 val newStart = (initialTrimStartMs + deltaMs).coerceIn(0L, initialTrimEndMs - 500L)
                                                 if (newStart != initialTrimStartMs) latestTrimRangeChange(trimClip, newStart, initialTrimEndMs)
@@ -2763,7 +2763,8 @@ private fun TimelineEditor(
                                             val leftClip = gestureClips[chosenIndex]
                                             val rightClip = gestureClips[chosenIndex + 1]
                                             val boundary = "${leftClip.id}|${rightClip.id}"
-                                            val deltaMs = (dx / density / pxPerSecond * 1000f).toInt()
+                                            val transitionScale = zoomScale(if (chosenMode == 1) leftClip.id else rightClip.id)
+                                             val deltaMs = (dx / density / pxPerSecond / transitionScale * 1000f).toInt()
                                             val leftLimit = maxOf(-3000, -leftClip.durationMs.toInt().coerceAtLeast(0))
                                             val rightLimit = minOf(3000, rightClip.durationMs.toInt().coerceAtLeast(0))
                                             val nextLeft: Int
@@ -2799,7 +2800,7 @@ private fun TimelineEditor(
                                     if (!dragging && !longPressTriggered && pendingTransitionStyle == null && clipIndexAtDown >= 0) {
                                         val targetClip = clips[clipIndexAtDown]
                                         onSelect(targetClip)
-                                        val localMs = ((startX - clipStartAtDownPx) / density / pxPerSecond * 1000f).toLong()
+                                        val localMs = ((startX - clipStartAtDownPx) / density / (pxPerSecond * zoomScale(targetClip.id)) * 1000f).toLong()
                                         val clipOffsetMs = if (targetClip.id == trimModeClipId) {
                                             (localMs - targetClip.trimStartMs).coerceIn(0L, targetClip.durationMs)
                                         } else localMs.coerceIn(0L, targetClip.durationMs)
@@ -2807,13 +2808,13 @@ private fun TimelineEditor(
                                     }
                                     if (!dragging && pendingTransitionStyle != null) {
                                         val nearestSeam = (0 until clips.lastIndex).minByOrNull { i ->
-                                            val x = gestureClips.take(i + 1).sumOf { (it.durationMs / 1000f * pxPerSecond * density).toDouble() }.toFloat()
+                                            val x = gestureClips.take(i + 1).sumOf { (clipWidthPx(it) * density).toDouble() }.toFloat()
                                             kotlin.math.abs(startX - x)
                                         }
                                         if (nearestSeam != null) {
                                             val leftClip = gestureClips[nearestSeam]
                                             val rightClip = gestureClips[nearestSeam + 1]
-                                            val seamX = gestureClips.take(nearestSeam + 1).sumOf { (it.durationMs / 1000f * pxPerSecond * density).toDouble() }.toFloat()
+                                            val seamX = gestureClips.take(nearestSeam + 1).sumOf { (clipWidthPx(it) * density).toDouble() }.toFloat()
                                             if (kotlin.math.abs(startX - seamX) <= 24.dp.toPx()) {
                                                 val boundary = "${leftClip.id}|${rightClip.id}"
                                                 val style = pendingTransitionStyle
@@ -2971,7 +2972,7 @@ private fun TimelineEditor(
                         }
                     }
                     // The add control occupies only the trailing gutter; footage positions and durations stay unchanged.
-                    val addX = ((displayedTimelineDuration / 1000f * pxPerSecond).coerceAtLeast(42f)).dp
+                    val addX = timelineWidthPx().coerceAtLeast(42f).dp
                     Box(
                         Modifier.offset(x = addX + 3.dp, y = 12.dp).size(28.dp)
                             .clip(CircleShape).background(if (enabled) Color(0xFF238B57) else Color(0xFF46515F))
@@ -2993,16 +2994,16 @@ private fun TimelineEditor(
                                 if (enabled) {
                                     var dragTargetMs = playheadPositionMs
                                     detectDragGestures(
-                                        onDragStart = { dragTargetMs = playheadPositionMs },
+                                        onDragStart = { dragTargetMs = playheadPositionMs; dragVisualPx = timelineTimeToPx(playheadPositionMs) },
                                         onDrag = { change, amount ->
                                             change.consume()
-                                            val deltaMs = (amount.x / density / pxPerSecond * 1000f).toLong()
-                                            dragTargetMs = (dragTargetMs + deltaMs).coerceIn(0L, totalDuration)
+                                            dragVisualPx += amount.x / density
+                                            dragTargetMs = timelinePxToTime(dragVisualPx).coerceIn(0L, totalDuration)
                                             onPlayheadSeek(dragTargetMs)
 
                                             // Keep the playhead reachable while dragging, even when
                                             // the ruler has reached the current viewport edge.
-                                            val playheadContentPx = dragTargetMs / 1000f * pxPerSecond * density
+                                            val playheadContentPx = timelineTimeToPx(dragTargetMs) * density
                                             val viewportStartPx = timelineScroll.value.toFloat()
                                             val viewportWidthPx = timelineScroll.viewportSize.toFloat()
                                             val edgeMarginPx = 36.dp.toPx()
