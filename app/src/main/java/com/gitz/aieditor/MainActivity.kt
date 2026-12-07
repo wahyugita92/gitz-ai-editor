@@ -2305,7 +2305,7 @@ private fun TimelineEditor(
         if (clip.id == trimModeClipId) clip.sourceDurationMs else clip.durationMs
     fun clipWidthPx(clip: FootageClip): Float =
         (shownDurationMs(clip) / 1000f * pxPerSecond * zoomScale(clip.id))
-            .coerceAtLeast(if (clip.id == trimModeClipId) 30f else 20f)
+            .coerceAtLeast(((if (clip.id == trimModeClipId) 30f else 20f) * zoomScale(clip.id)).coerceAtLeast(8f))
     fun timelineWidthPx(): Float = clips.sumOf { clipWidthPx(it).toDouble() }.toFloat() + 38f
     fun clipStartPx(index: Int): Float = clips.take(index).sumOf { clipWidthPx(it).toDouble() }.toFloat()
     fun timelineTimeToPx(timeMs: Long): Float {
@@ -2525,7 +2525,7 @@ private fun TimelineEditor(
                     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(0.dp)) {
                         clips.forEachIndexed { index, clip ->
                             val isTrimming = clip.id == trimModeClipId
-                            val sourceWidth = (clip.sourceDurationMs / 1000f * pxPerSecond * zoomScale(clip.id)).coerceAtLeast(30f).dp
+                            val sourceWidth = (clip.sourceDurationMs / 1000f * pxPerSecond * zoomScale(clip.id)).coerceAtLeast((30f * zoomScale(clip.id)).coerceAtLeast(8f)).dp
                             val leftTrimWidth = if (isTrimming) {
                                 sourceWidth * (clip.trimStartMs.toFloat() / clip.sourceDurationMs.coerceAtLeast(1L))
                             } else 0.dp
