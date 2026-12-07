@@ -2770,8 +2770,16 @@ private fun TimelineEditor(
                                         }
                                     }
                                     longPressJob.cancel()
-                                    // Trim mode exits only when the user taps empty timeline space.
-                                    // Releasing either handle keeps trim mode active and leaves the other handle fixed.
+                                    // Once an IN/OUT drag is released, commit the non-destructive trim
+                                    // to the compact timeline: excluded source ranges disappear from
+                                    // the active timeline and following clips close the gap. The saved
+                                    // source IN/OUT values remain intact and can be adjusted again by
+                                    // long-pressing this clip to reopen its full source trim view.
+                                    if (trimHandleDragging && trimModeClipId != null) {
+                                        trimModeClipId = null
+                                        trimModePlayheadMs = null
+                                    }
+                                    // Tapping empty timeline space also exits trim mode.
                                     if (!dragging && !longPressTriggered && trimModeClipId != null &&
                                         trimHandleClipIndex < 0 && clipIndexAtDown < 0) {
                                         trimModeClipId = null
