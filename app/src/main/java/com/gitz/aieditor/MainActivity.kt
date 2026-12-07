@@ -2975,7 +2975,7 @@ private fun TimelineEditor(
                         }
                     }
                     // The add control occupies only the trailing gutter; footage positions and durations stay unchanged.
-                    val addX = timelineWidthPx().coerceAtLeast(42f).dp
+                    val addX = clips.sumOf { clipWidthPx(it).toDouble() }.toFloat().coerceAtLeast(42f).dp
                     Box(
                         Modifier.offset(x = addX + 3.dp, y = 12.dp).size(28.dp)
                             .clip(CircleShape).background(if (enabled) Color(0xFF238B57) else Color(0xFF46515F))
