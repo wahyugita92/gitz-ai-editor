@@ -2453,6 +2453,8 @@ private fun TimelineEditor(
                         }
                     }
                     // The single editing timeline starts with footage; the preview above is not a second editor timeline.
+                    val latestTransitionConfigs by rememberUpdatedState(transitionConfigs)
+                    val latestTransitionChange by rememberUpdatedState(onTransitionChange)
                     Box(
                         Modifier.width(((displayedTimelineDuration / 1000f * pxPerSecond).coerceAtLeast(42f) + 38f).dp).height(54.dp)
                             .pointerInput(clips, enabled, trimModeClipId, pxPerSecond) {
