@@ -10,7 +10,8 @@ data class FootageClip(
     val sourceDurationMs: Long,
     val trimStartMs: Long = 0L,
     val trimEndMs: Long = sourceDurationMs,
-    val label: String = "Footage"
+    val label: String = "Footage",
+    val colorIndex: Int = 0
 ) {
     init {
         require(id.isNotBlank()) { "Clip id cannot be blank." }
