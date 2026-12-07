@@ -135,6 +135,12 @@ private val Background = Color(0xFF090B10)
 private val Panel = Color(0xFF151923)
 private val Accent = Color(0xFF8B5CF6)
 private val Muted = Color(0xFF9AA3B2)
+private val FootagePalette = listOf(
+    Color(0xFF2585D8), Color(0xFF9255D8), Color(0xFF269B68), Color(0xFFE58A32), Color(0xFFD94F67),
+    Color(0xFF16A6A6), Color(0xFFC5A329), Color(0xFF5269C9), Color(0xFFA65D36), Color(0xFFD34CA5),
+    Color(0xFF70A83B), Color(0xFF4B9BC4), Color(0xFF9B75A8), Color(0xFFC45C45), Color(0xFF71818F)
+)
+private fun footageColor(index: Int): Color = if (index in FootagePalette.indices) FootagePalette[index] else Color.hsv((index * 137.508f) % 360f, 0.68f, 0.84f)
 
 private fun readVideoDuration(context: android.content.Context, uri: Uri): Long {
     val retriever = MediaMetadataRetriever()
@@ -196,7 +202,7 @@ private fun GitzHome() {
         mutableStateOf(
             FootageTimeline(
                 savedPreferences.getString("footage_timeline_v1", null)
-                    .orEmpty().lines().filter { it.isNotBlank() }.mapNotNull { row ->
+                    .orEmpty().lines().filter { it.isNotBlank() }.mapIndexedNotNull { rowIndex, row ->
                         val parts = row.split("\t")
                         if (parts.size < 3) null else runCatching {
                             val sourceDuration = parts[2].toLong()
@@ -205,10 +211,11 @@ private fun GitzHome() {
                                     parts[0], parts[1], sourceDuration,
                                     trimStartMs = parts[3].toLong(),
                                     trimEndMs = parts[4].toLong(),
-                                    label = parts[5]
+                                    label = parts[5],
+                                    colorIndex = parts.getOrNull(6)?.toIntOrNull() ?: rowIndex
                                 )
                             } else {
-                                FootageClip(parts[0], parts[1], sourceDuration, label = parts.getOrNull(3) ?: "Footage")
+                                FootageClip(parts[0], parts[1], sourceDuration, label = parts.getOrNull(3) ?: "Footage", colorIndex = rowIndex)
                             }
                         }.getOrNull()
                     }
@@ -455,7 +462,7 @@ private fun GitzHome() {
                 listOf(
                     it.id, it.sourceUri, it.sourceDurationMs.toString(),
                     it.trimStartMs.toString(), it.trimEndMs.toString(),
-                    it.label.replace("\t", " ")
+                    it.label.replace("\t", " "), it.colorIndex.toString()
                 ).joinToString("\t")
             }
         ).apply()
@@ -464,7 +471,8 @@ private fun GitzHome() {
         contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
         if (uris.isNotEmpty()) {
-            val additions = uris.mapNotNull { uri ->
+            val firstNewColorIndex = (footageTimeline.clips.maxOfOrNull { it.colorIndex } ?: -1) + 1
+            val additions = uris.mapIndexedNotNull { index, uri ->
                 try {
                     context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 } catch (_: SecurityException) {
@@ -475,7 +483,8 @@ private fun GitzHome() {
                         id = "clip_" + System.nanoTime().toString() + "_" + footageTimeline.clips.size,
                         sourceUri = uri.toString(),
                         sourceDurationMs = readVideoDuration(context, uri),
-                        label = "Footage " + (footageTimeline.clips.size + 1)
+                        label = "Footage " + (footageTimeline.clips.size + index + 1),
+                        colorIndex = firstNewColorIndex + index
                     )
                 }.getOrNull()
             }
@@ -555,7 +564,8 @@ private fun GitzHome() {
                         id = "clip_" + System.nanoTime().toString() + "_" + index,
                         sourceUri = uri.toString(),
                         sourceDurationMs = duration,
-                        label = "Footage " + (index + 1)
+                        label = "Footage " + (index + 1),
+                        colorIndex = index
                     )
                 }.getOrNull()
             }
@@ -2456,10 +2466,11 @@ private fun TimelineEditor(
                             // so dragging OUT left always paints the newly excluded footage red.
                             val rightTrimWidth = (sourceWidth - leftTrimWidth - activeWidth).coerceAtLeast(0.dp)
                             val isTrimming = clip.id == trimModeClipId
+                            val clipColor = footageColor(clip.colorIndex)
                             val displayWidth = if (isTrimming) sourceWidth else activeWidth
                             Box(Modifier.width(displayWidth).fillMaxHeight().clip(RoundedCornerShape(4.dp))
-                                .background(if (clip.id == selectedClipId) Color(0xFF35285A) else Color(0xFF202938))
-                                .border(if (clip.id == selectedClipId) 2.dp else 1.dp, if (clip.id == selectedClipId) Accent else Color(0xFF3A4659), RoundedCornerShape(4.dp))
+                                .background(clipColor.copy(alpha = if (clip.id == selectedClipId) 1f else 0.78f))
+                                .border(if (clip.id == selectedClipId) 2.dp else 1.dp, if (clip.id == selectedClipId) Color.White else clipColor, RoundedCornerShape(4.dp))
                                 .pointerInput(clip.id, enabled, trimModeClipId, pxPerSecond, clips) {
                                     detectTapGestures(
                                         onTap = { tapOffset ->
@@ -2483,7 +2494,7 @@ private fun TimelineEditor(
                                 if (isTrimming) {
                                     // Retained IN–OUT range stays normal; excluded source ranges are explicitly positioned red.
                                     val rightTrimStart = leftTrimWidth + activeWidth
-                                    Box(Modifier.offset(x = leftTrimWidth).width(activeWidth).fillMaxHeight().background(Color(0xFF35285A)))
+                                    Box(Modifier.offset(x = leftTrimWidth).width(activeWidth).fillMaxHeight().background(clipColor.copy(alpha = 0.9f)))
                                     if (clip.trimStartMs > 0L) {
                                         Box(Modifier.offset(x = 0.dp).width(leftTrimWidth).fillMaxHeight().background(Color(0xFFE53945)))
                                     }
