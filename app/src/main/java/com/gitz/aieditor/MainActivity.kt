@@ -2755,17 +2755,14 @@ private fun TimelineEditor(
                                         }
                                         if (!change.pressed) {
                                             pointerStillDown = false
-                                            if (trimHandleDragging) {
-                                                trimModeClipId = null
-                                                trimModePlayheadMs = null
-                                            }
                                             break
                                         }
                                     }
                                     longPressJob.cancel()
-                                    // A simple tap outside the IN/OUT handles exits trim mode.
-                                    // Keep normal clip-tap seeking intact; handle drags remain in trim mode until released.
-                                    if (!dragging && !longPressTriggered && trimModeClipId != null && trimHandleClipIndex < 0) {
+                                    // Trim mode exits only when the user taps empty timeline space.
+                                    // Releasing either handle keeps trim mode active and leaves the other handle fixed.
+                                    if (!dragging && !longPressTriggered && trimModeClipId != null &&
+                                        trimHandleClipIndex < 0 && clipIndexAtDown < 0) {
                                         trimModeClipId = null
                                         trimModePlayheadMs = null
                                     }
