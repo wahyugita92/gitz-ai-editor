@@ -2318,12 +2318,14 @@ private fun TimelineEditor(
                         .horizontalScroll(timelineScroll),
                     verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    // Time ruler shares the same horizontal scroll and zoom scale as every editing track.
+                    // Ruler: time labels on top, second ticks below, with a red synced playhead marker.
                     val rulerWidth = ((displayedTimelineDuration / 1000f * pxPerSecond).coerceAtLeast(42f) + 38f).dp
                     val rulerPlayheadMs = (trimModePlayheadMs ?: playheadPositionMs).coerceIn(0L, displayedTimelineDuration)
                     val rulerPlayheadX = (rulerPlayheadMs / 1000f * pxPerSecond).dp
                     Box(
-                        Modifier.width(rulerWidth).height(25.dp)
+                        Modifier.width(rulerWidth).height(34.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(Color(0xFF17191E))
                             .pointerInput(displayedTimelineDuration, pxPerSecond, enabled) {
                                 detectTapGestures { tap ->
                                     if (enabled) {
@@ -2352,6 +2354,21 @@ private fun TimelineEditor(
                                 }
                             }
                     ) {
+                        val labelStep = 5
+                        val labelCount = (displayedTimelineDuration / 1000L / labelStep).toInt() + 1
+                        for (tick in 0..labelCount) {
+                            val second = tick * labelStep
+                            val x = (second * pxPerSecond).dp
+                            if (x <= rulerWidth) {
+                                Text(
+                                    text = "%02d:%02d".format(second / 60, second % 60),
+                                    modifier = Modifier.offset(x = x + 3.dp, y = 0.dp),
+                                    color = Color(0xFFD0D5DE),
+                                    fontSize = 8.sp,
+                                    maxLines = 1
+                                )
+                            }
+                        }
                         Canvas(Modifier.fillMaxSize()) {
                             val seconds = (displayedTimelineDuration / 1000f).toInt() + 1
                             for (second in 0..seconds) {
@@ -2360,7 +2377,7 @@ private fun TimelineEditor(
                                 val major = second % 5 == 0
                                 drawLine(
                                     color = if (major) Color(0xFFB8C7DD) else Color(0xFF657184),
-                                    start = androidx.compose.ui.geometry.Offset(x, if (major) 7.dp.toPx() else 14.dp.toPx()),
+                                    start = androidx.compose.ui.geometry.Offset(x, if (major) 16.dp.toPx() else 24.dp.toPx()),
                                     end = androidx.compose.ui.geometry.Offset(x, size.height),
                                     strokeWidth = if (major) 1.3.dp.toPx() else 0.8.dp.toPx()
                                 )
@@ -2368,32 +2385,18 @@ private fun TimelineEditor(
                             val playX = rulerPlayheadMs / 1000f * pxPerSecond * density
                             drawLine(
                                 color = Color(0xFFFF5252),
-                                start = androidx.compose.ui.geometry.Offset(playX, 0f),
+                                start = androidx.compose.ui.geometry.Offset(playX, 12.dp.toPx()),
                                 end = androidx.compose.ui.geometry.Offset(playX, size.height),
                                 strokeWidth = 2.dp.toPx()
                             )
-                        }
-                        val labelStep = 5
-                        val labelCount = (displayedTimelineDuration / 1000L / labelStep).toInt() + 1
-                        for (tick in 0..labelCount) {
-                            val second = tick * labelStep
-                            val x = (second * pxPerSecond).dp
-                            if (x <= rulerWidth) {
-                                Text(
-                                    text = "$"+"{second}s",
-                                    modifier = Modifier.offset(x = x + 3.dp, y = 0.dp),
-                                    color = Color(0xFFB8C7DD),
-                                    fontSize = 8.sp,
-                                    maxLines = 1
-                                )
+                            val marker = androidx.compose.ui.graphics.Path().apply {
+                                moveTo(playX, 12.dp.toPx())
+                                lineTo(playX - 4.dp.toPx(), 7.dp.toPx())
+                                lineTo(playX + 4.dp.toPx(), 7.dp.toPx())
+                                close()
                             }
+                            drawPath(marker, Color(0xFFFF5252))
                         }
-                        Box(
-                            Modifier.offset(x = (rulerPlayheadX - 3.dp).coerceAtLeast(0.dp))
-                                .size(width = 6.dp, height = 5.dp)
-                                .clip(RoundedCornerShape(bottomStart = 2.dp, bottomEnd = 2.dp))
-                                .background(Color(0xFFFF5252))
-                        )
                     }
                     // Caption clips live on their own editing track directly above the footage track.
                     if (captionWords.isNotEmpty()) {
