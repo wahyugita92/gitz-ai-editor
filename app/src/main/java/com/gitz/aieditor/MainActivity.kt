@@ -2339,8 +2339,10 @@ private fun TimelineEditor(
     val pxPerSecond = timelineZoom
     val timelineScroll = rememberScrollState()
     var trimModeClipId by remember { mutableStateOf<String?>(null) }
-    // Excluded source ranges stay visually hidden until the user actually drags a trim handle.
-    var trimRevealClipId by remember { mutableStateOf<String?>(null) }
+    // Only the newly excluded segment from the current handle gesture may appear red.
+    var trimPreviewClipId by remember { mutableStateOf<String?>(null) }
+    var trimPreviewStartMs by remember { mutableStateOf<Long?>(null) }
+    var trimPreviewEndMs by remember { mutableStateOf<Long?>(null) }
     val trimLongPressScope = rememberCoroutineScope()
     // Freeze the playhead's timeline coordinate when trim mode starts.
     // Dragging IN/OUT changes clip duration, but must not move the indicator.
@@ -2625,14 +2627,16 @@ private fun TimelineEditor(
                                 .border(if (clip.id == selectedClipId) 2.dp else 1.dp, if (clip.id == selectedClipId) Color.White else clipColor, RoundedCornerShape(4.dp))
                             ) {
                                 if (isTrimming) {
-                                    // Excluded source ranges remain hidden on entry; show red only after a handle drag starts.
-                                    val rightTrimStart = leftTrimWidth + activeWidth
+                                    // Previously excluded source ranges are never shown.
+                                    // Red is reserved only for the newly excluded segment in this live drag.
                                     Box(Modifier.offset(x = leftTrimWidth).width(activeWidth).fillMaxHeight().background(clipColor.copy(alpha = 0.9f)))
-                                    if (trimRevealClipId == clip.id && clip.trimStartMs > 0L) {
-                                        Box(Modifier.offset(x = 0.dp).width(leftTrimWidth).fillMaxHeight().background(Color(0xFFE53945)))
-                                    }
-                                    if (trimRevealClipId == clip.id && clip.trimEndMs < clip.sourceDurationMs) {
-                                        Box(Modifier.offset(x = rightTrimStart).width(rightTrimWidth).fillMaxHeight().background(Color(0xFFE53945)))
+                                    val previewStart = trimPreviewStartMs
+                                    val previewEnd = trimPreviewEndMs
+                                    if (trimPreviewClipId == clip.id && previewStart != null && previewEnd != null && previewEnd > previewStart) {
+                                        val sourceDuration = clip.sourceDurationMs.coerceAtLeast(1L).toFloat()
+                                        val previewLeft = sourceWidth * (previewStart / sourceDuration)
+                                        val previewWidth = sourceWidth * ((previewEnd - previewStart) / sourceDuration)
+                                        Box(Modifier.offset(x = previewLeft).width(previewWidth).fillMaxHeight().background(Color(0xFFE53945)))
                                     }
                                     Column(Modifier.offset(x = leftTrimWidth).width(activeWidth).fillMaxHeight().padding(horizontal = 5.dp, vertical = 4.dp), verticalArrangement = Arrangement.SpaceBetween) {
                                         Text("${index + 1} · ${clip.label}", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -2683,7 +2687,9 @@ private fun TimelineEditor(
                                     val down = awaitFirstDown(requireUnconsumed = false)
                                     // Clear any stale excluded-range overlay at the start of every new touch.
                                     // It may only be re-enabled after this gesture crosses trim-handle drag slop.
-                                    trimRevealClipId = null
+                                    trimPreviewClipId = null
+                                    trimPreviewStartMs = null
+                                    trimPreviewEndMs = null
                                     val startX = down.position.x
                                     val startY = down.position.y
                                     val hitSlop = 32.dp.toPx()
@@ -2779,7 +2785,9 @@ private fun TimelineEditor(
                                             val targetClip = gestureClips[clipIndexAtDown]
                                             onSelect(targetClip)
                                             trimModeClipId = targetClip.id
-                                            trimRevealClipId = null
+                                            trimPreviewClipId = null
+                                    trimPreviewStartMs = null
+                                    trimPreviewEndMs = null
                                             trimModePlayheadMs = playheadPositionMs
                                             longPressTriggered = true
                                         }
@@ -2804,13 +2812,29 @@ private fun TimelineEditor(
                                             if (trimHandleMode == 1) {
                                                 val newStart = (initialTrimStartMs + deltaMs).coerceIn(0L, initialTrimEndMs - 500L)
                                                 if (newStart != initialTrimStartMs) {
-                                                    trimRevealClipId = trimClip.id
+                                                    if (newStart > initialTrimStartMs) {
+                                                        trimPreviewClipId = trimClip.id
+                                                        trimPreviewStartMs = initialTrimStartMs
+                                                        trimPreviewEndMs = newStart
+                                                    } else {
+                                                        trimPreviewClipId = null
+                                                        trimPreviewStartMs = null
+                                                        trimPreviewEndMs = null
+                                                    }
                                                     latestTrimRangeChange(trimClip, newStart, initialTrimEndMs)
                                                 }
                                             } else {
                                                 val newEnd = (initialTrimEndMs + deltaMs).coerceIn(initialTrimStartMs + 500L, trimClip.sourceDurationMs)
                                                 if (newEnd != initialTrimEndMs) {
-                                                    trimRevealClipId = trimClip.id
+                                                    if (newEnd < initialTrimEndMs) {
+                                                        trimPreviewClipId = trimClip.id
+                                                        trimPreviewStartMs = newEnd
+                                                        trimPreviewEndMs = initialTrimEndMs
+                                                    } else {
+                                                        trimPreviewClipId = null
+                                                        trimPreviewStartMs = null
+                                                        trimPreviewEndMs = null
+                                                    }
                                                     latestTrimRangeChange(trimClip, initialTrimStartMs, newEnd)
                                                 }
                                             }
@@ -2853,7 +2877,9 @@ private fun TimelineEditor(
                                     longPressJob.cancel()
                                     // The red excluded-range preview is strictly gesture-scoped.
                                     // Never carry it into the next tap, hold, or trim session.
-                                    trimRevealClipId = null
+                                    trimPreviewClipId = null
+                                    trimPreviewStartMs = null
+                                    trimPreviewEndMs = null
                                     // Once an IN/OUT drag is released, commit the non-destructive trim
                                     // to the compact timeline: excluded source ranges disappear from
                                     // the active timeline and following clips close the gap. The saved
@@ -2861,14 +2887,18 @@ private fun TimelineEditor(
                                     // long-pressing this clip to reopen its full source trim view.
                                     if (trimHandleDragging && trimModeClipId != null) {
                                         trimModeClipId = null
-                                        trimRevealClipId = null
+                                        trimPreviewClipId = null
+                                    trimPreviewStartMs = null
+                                    trimPreviewEndMs = null
                                         trimModePlayheadMs = null
                                     }
                                     // Tapping empty timeline space also exits trim mode.
                                     if (!dragging && !longPressTriggered && trimModeClipId != null &&
                                         trimHandleClipIndex < 0 && clipIndexAtDown < 0) {
                                         trimModeClipId = null
-                                        trimRevealClipId = null
+                                        trimPreviewClipId = null
+                                    trimPreviewStartMs = null
+                                    trimPreviewEndMs = null
                                         trimModePlayheadMs = null
                                     }
                                     if (!dragging && !longPressTriggered && pendingTransitionStyle == null && clipIndexAtDown >= 0) {
