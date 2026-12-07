@@ -623,15 +623,26 @@ private fun GitzHome() {
                             val removedDurationMs: Long
                             val outputClipCount: Int
                             val editedItems = if (renderTimeline.size == 1) {
-                                // Preserve the existing silence-cut workflow for a single source.
-                                val analysis = SilenceAutoEditor.analyze(context, source)
-                                val finalClips = subtractClipRanges(analysis.clips, manualCutRanges)
-                                require(finalClips.isNotEmpty()) { "Semua bagian video terpilih untuk dibuang. Hapus atau ubah potongan manual." }
+                                // Keep the single-source silence-cut workflow, but intersect it with
+                                // the saved timeline IN/OUT range so red excluded footage is never exported.
+                                val onlyClip = renderTimeline.single()
+                                val sourceUri = Uri.parse(onlyClip.sourceUri)
+                                val analysis = SilenceAutoEditor.analyze(context, sourceUri)
+                                val afterManualCuts = subtractClipRanges(analysis.clips, manualCutRanges)
+                                val finalClips = afterManualCuts.mapNotNull { (startMs, endMs) ->
+                                    val keptStart = maxOf(startMs, onlyClip.trimStartMs)
+                                    val keptEnd = minOf(endMs, onlyClip.trimEndMs)
+                                    if (keptEnd > keptStart) keptStart to keptEnd else null
+                                }
+                                require(finalClips.isNotEmpty()) {
+                                    "Tidak ada bagian footage tersisa setelah trim dan potongan manual."
+                                }
                                 totalDurationMs = analysis.originalDurationMs
-                                removedDurationMs = analysis.removedMs
+                                removedDurationMs = (analysis.originalDurationMs -
+                                    finalClips.sumOf { it.second - it.first }).coerceAtLeast(0L)
                                 outputClipCount = finalClips.size
                                 SilenceAutoEditor.createEditedItems(
-                                    context, source, finalClips, enhanceVoice, format, "Standard",
+                                    context, sourceUri, finalClips, enhanceVoice, format, "Standard",
                                     captionWords, captionStyle, autoZoomEnabled, visualUri,
                                     visualDurationSeconds, voiceEnhancementStrength, zoomKeyframes,
                                     transitionStyle, transitionDurationMs
