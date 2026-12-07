@@ -2360,7 +2360,7 @@ private fun TimelineEditor(
                 }
                 Column(
                     Modifier.weight(1f)
-                        .pointerInput(Unit) {
+                        .pointerInput(clips, playheadPositionMs) {
                             awaitEachGesture {
                                 awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
                                 var previousSpan = 0f
@@ -2430,7 +2430,7 @@ private fun TimelineEditor(
                         Modifier.width(rulerWidth).height(34.dp)
                             .clip(RoundedCornerShape(3.dp))
                             .background(Color(0xFF17191E))
-                            .pointerInput(displayedTimelineDuration, pxPerSecond, enabled) {
+                             .pointerInput(displayedTimelineDuration, pxPerSecond, enabled, clips, clipZoomScales) {
                                 detectTapGestures { tap ->
                                     if (enabled) {
                                         val target = timelinePxToTime(tap.x / density + timelineScroll.value / density).coerceIn(0L, displayedTimelineDuration)
@@ -2633,7 +2633,7 @@ private fun TimelineEditor(
                     // Gesture coordinates live on this fixed, full-row overlay, never on the
                     // transition block whose left edge and width change while it is resized.
                     Box(
-                        Modifier.fillMaxSize().pointerInput(enabled, pxPerSecond, trimModeClipId, pendingTransitionStyle) {
+                        Modifier.fillMaxSize().pointerInput(enabled, pxPerSecond, trimModeClipId, pendingTransitionStyle, clips, clipZoomScales) {
                             if (enabled) {
                                 awaitEachGesture {
                                     val gestureClips = latestTimelineClips
@@ -2993,7 +2993,7 @@ private fun TimelineEditor(
                     Box(
                         Modifier.offset(x = (playheadX - 12.dp).coerceAtLeast(0.dp))
                             .width(24.dp).height(54.dp)
-                            .pointerInput(enabled, displayedTimelineDuration, pxPerSecond) {
+                             .pointerInput(enabled, displayedTimelineDuration, pxPerSecond, clips, clipZoomScales) {
                                 if (enabled) {
                                     var dragTargetMs = playheadPositionMs
                                     var dragVisualPx = timelineTimeToPx(playheadPositionMs)
