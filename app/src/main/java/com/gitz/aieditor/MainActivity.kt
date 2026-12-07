@@ -2007,8 +2007,14 @@ private fun VideoPreview(
         activeClipIndex = targetClipIndex
         positionMs = playlistDurations.take(targetClipIndex).sum()
         player.prepare()
-        if (!previewClips.isNullOrEmpty() && playlist.size <= 1) player.seekTo(previewClips.first().first)
-        else player.seekTo(targetClipIndex, 0L)
+        if (!previewClips.isNullOrEmpty() && playlist.size <= 1) {
+            // previewClips use original-source timestamps, while a clipped MediaItem
+            // seeks from the beginning of its retained window.
+            val sourceStartMs = playlist[targetClipIndex].trimStartMs
+            val firstKeptPositionMs = (previewClips.first().first - sourceStartMs)
+                .coerceIn(0L, playlistDurations[targetClipIndex])
+            player.seekTo(targetClipIndex, firstKeptPositionMs)
+        } else player.seekTo(targetClipIndex, 0L)
         player.playWhenReady = true
         isPlaying = true
         onDispose { player.removeListener(listener) }
@@ -2086,15 +2092,25 @@ private fun VideoPreview(
                 } else {
                     crossfadePlayer.pause()
                 }
-                if (!previewClips.isNullOrEmpty()) {
-                    val currentClip = previewClips.indexOfFirst { localPosition >= it.first && localPosition < it.second }
-                    if (currentClip < 0 && localPosition >= previewClips.last().second) {
+                if (!previewClips.isNullOrEmpty() && playlist.size <= 1) {
+                    // Silence/Manual Cut ranges are stored on the original source
+                    // timeline. Convert the clipped player's local position back to
+                    // source time for range checks, and convert seek targets the
+                    // other way before seeking inside the clipped MediaItem.
+                    val sourceStartMs = playlist[index].trimStartMs
+                    val sourcePositionMs = sourceStartMs + localPosition
+                    val currentClip = previewClips.indexOfFirst {
+                        sourcePositionMs >= it.first && sourcePositionMs < it.second
+                    }
+                    val firstKeptPositionMs = (previewClips.first().first - sourceStartMs)
+                        .coerceIn(0L, playlistDurations[index])
+                    if (currentClip < 0 && sourcePositionMs >= previewClips.last().second) {
                         player.pause()
-                        player.seekTo(previewClips.first().first)
-                        currentPosition = previewClips.first().first
-                    } else if (currentClip < 0 && localPosition < previewClips.first().first) {
-                        player.seekTo(previewClips.first().first)
-                        currentPosition = previewClips.first().first
+                        player.seekTo(index, firstKeptPositionMs)
+                        currentPosition = firstKeptPositionMs
+                    } else if (currentClip < 0 && sourcePositionMs < previewClips.first().first) {
+                        player.seekTo(index, firstKeptPositionMs)
+                        currentPosition = firstKeptPositionMs
                     }
                 }
                 activeClipIndex = index
