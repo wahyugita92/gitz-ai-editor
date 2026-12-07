@@ -2282,6 +2282,48 @@ private fun TimelineEditor(
     var timelineZoom by remember { mutableStateOf(9f) }
     val pxPerSecond = timelineZoom
     val timelineScroll = rememberScrollState()
+    var clipZoomScales by remember { mutableStateOf<Map<String, Float>>(emptyMap()) }
+    fun zoomScale(clipId: String): Float = clipZoomScales[clipId] ?: 1f
+    fun shownDurationMs(clip: FootageClip): Long =
+        if (clip.id == trimModeClipId) clip.sourceDurationMs else clip.durationMs
+    fun clipWidthPx(clip: FootageClip): Float =
+        (shownDurationMs(clip) / 1000f * pxPerSecond * zoomScale(clip.id))
+            .coerceAtLeast(if (clip.id == trimModeClipId) 30f else 20f)
+    fun timelineWidthPx(): Float = clips.sumOf { clipWidthPx(it).toDouble() }.toFloat() + 38f
+    fun clipStartPx(index: Int): Float = clips.take(index).sumOf { clipWidthPx(it).toDouble() }.toFloat()
+    fun timelineTimeToPx(timeMs: Long): Float {
+        var remaining = timeMs.coerceAtLeast(0L)
+        var x = 0f
+        clips.forEach { clip ->
+            val duration = shownDurationMs(clip)
+            if (remaining <= duration) return x + remaining / 1000f * pxPerSecond * zoomScale(clip.id)
+            x += clipWidthPx(clip)
+            remaining -= duration
+        }
+        return x
+    }
+    fun timelinePxToTime(px: Float): Long {
+        var remainingPx = px.coerceAtLeast(0f)
+        var elapsedMs = 0L
+        clips.forEach { clip ->
+            val width = clipWidthPx(clip)
+            if (remainingPx <= width) {
+                return elapsedMs + (remainingPx / (pxPerSecond * zoomScale(clip.id)) * 1000f).toLong()
+            }
+            remainingPx -= width
+            elapsedMs += shownDurationMs(clip)
+        }
+        return elapsedMs.coerceAtMost(displayedTimelineDuration)
+    }
+    fun scaleAtTimelineTime(timeMs: Long): Float {
+        var remaining = timeMs.coerceAtLeast(0L)
+        clips.forEach { clip ->
+            val duration = shownDurationMs(clip)
+            if (remaining <= duration) return zoomScale(clip.id)
+            remaining -= duration
+        }
+        return 1f
+    }
     var trimModeClipId by remember { mutableStateOf<String?>(null) }
     val trimLongPressScope = rememberCoroutineScope()
     // Freeze the playhead's timeline coordinate when trim mode starts.
@@ -2332,43 +2374,39 @@ private fun TimelineEditor(
                                         val dx = first.x - second.x
                                         val dy = first.y - second.y
                                         val span = sqrt(dx * dx + dy * dy)
-                                        val centroidX = (first.x + second.x) / 2f
                                         if (previousSpan == 0f) {
-                                            // Pinch is allowed only on the footage currently underneath
-                                            // the playhead. The two-finger gesture must begin on that clip.
+                                            // The red playhead alone selects the zoom target.
+                                            var elapsed = 0L
                                             val playheadMs = playheadPositionMs.coerceIn(0L, totalDuration)
-                                            var clipStartMs = 0L
-                                            val playheadClip = clips.firstOrNull { clip ->
-                                                val clipEndMs = clipStartMs + clip.durationMs
-                                                val contains = playheadMs >= clipStartMs &&
-                                                    (playheadMs < clipEndMs || (clip === clips.lastOrNull() && playheadMs == clipEndMs))
-                                                if (!contains) clipStartMs = clipEndMs
-                                                contains
-                                            }
-                                            if (playheadClip != null) {
-                                                val targetIndex = clips.indexOfFirst { it.id == playheadClip.id }
-                                                val targetStartMs = clips.take(targetIndex).sumOf { it.durationMs }
-                                                val targetEndMs = targetStartMs + playheadClip.durationMs
-                                                val gestureTimelineMs = ((centroidX + timelineScroll.value) /
-                                                    (density * pxPerSecond) * 1000f).toLong()
-                                                if (gestureTimelineMs in targetStartMs until targetEndMs ||
-                                                    (targetIndex == clips.lastIndex && gestureTimelineMs == targetEndMs)) {
-                                                    pinchTargetClipId = playheadClip.id
-                                                }
-                                            }
+                                            pinchTargetClipId = clips.firstOrNull { clip ->
+                                                val inside = playheadMs >= elapsed &&
+                                                    (playheadMs < elapsed + clip.durationMs ||
+                                                        (clip === clips.lastOrNull() && playheadMs == elapsed + clip.durationMs))
+                                                if (!inside) elapsed += clip.durationMs
+                                                inside
+                                            }?.id
                                         }
-                                        if (pinchTargetClipId != null && previousSpan > 0f && span > 0f) {
+                                        val targetId = pinchTargetClipId
+                                        if (targetId != null && previousSpan > 0f && span > 0f) {
                                             val factor = span / previousSpan
                                             if (kotlin.math.abs(factor - 1f) > 0.002f) {
-                                                val oldZoom = timelineZoom
-                                                val newZoom = (oldZoom * factor).coerceIn(3f, 36f)
-                                                if (newZoom != oldZoom) {
-                                                    val ratio = newZoom / oldZoom
-                                                    val newScroll = (timelineScroll.value + centroidX) * ratio - centroidX
-                                                    timelineScroll.dispatchRawDelta(newScroll - timelineScroll.value)
-                                                    timelineZoom = newZoom
+                                                val targetIndex = clips.indexOfFirst { it.id == targetId }
+                                                if (targetIndex >= 0) {
+                                                    val targetClip = clips[targetIndex]
+                                                    val playheadMs = playheadPositionMs.coerceIn(0L, totalDuration)
+                                                    val targetStartMs = clips.take(targetIndex).sumOf { it.durationMs }
+                                                    val oldScale = zoomScale(targetId)
+                                                    val newScale = (oldScale * factor).coerceIn(0.35f, 4f)
+                                                    if (newScale != oldScale) {
+                                                        val oldPlayheadX = clipStartPx(targetIndex) +
+                                                            (playheadMs - targetStartMs) / 1000f * pxPerSecond * oldScale
+                                                        clipZoomScales = clipZoomScales + (targetId to newScale)
+                                                        val newPlayheadX = clipStartPx(targetIndex) +
+                                                            (playheadMs - targetStartMs) / 1000f * pxPerSecond * newScale
+                                                        timelineScroll.dispatchRawDelta(newPlayheadX - oldPlayheadX)
+                                                    }
+                                                    event.changes.forEach { it.consume() }
                                                 }
-                                                event.changes.forEach { it.consume() }
                                             }
                                         }
                                         previousSpan = span
