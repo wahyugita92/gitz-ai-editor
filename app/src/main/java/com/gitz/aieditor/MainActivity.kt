@@ -2681,6 +2681,9 @@ private fun TimelineEditor(
                                 awaitEachGesture {
                                     val gestureClips = latestTimelineClips
                                     val down = awaitFirstDown(requireUnconsumed = false)
+                                    // Clear any stale excluded-range overlay at the start of every new touch.
+                                    // It may only be re-enabled after this gesture crosses trim-handle drag slop.
+                                    trimRevealClipId = null
                                     val startX = down.position.x
                                     val startY = down.position.y
                                     val hitSlop = 32.dp.toPx()
@@ -2848,6 +2851,9 @@ private fun TimelineEditor(
                                         }
                                     }
                                     longPressJob.cancel()
+                                    // The red excluded-range preview is strictly gesture-scoped.
+                                    // Never carry it into the next tap, hold, or trim session.
+                                    trimRevealClipId = null
                                     // Once an IN/OUT drag is released, commit the non-destructive trim
                                     // to the compact timeline: excluded source ranges disappear from
                                     // the active timeline and following clips close the gap. The saved
