@@ -2783,11 +2783,9 @@ private fun TimelineEditor(
                     // Playhead overlays the footage track only; it does not enter the ruler or caption track.
                     val indicatorPositionMs = trimModePlayheadMs ?: playheadPositionMs
                     val boundedPlayhead = indicatorPositionMs.coerceIn(0L, displayedTimelineDuration)
-                    val completedBoundaries = clips.dropLast(1).foldIndexed(0 to 0L) { _, acc, clip ->
-                        val next = acc.second + clip.durationMs
-                        (if (next <= boundedPlayhead) acc.first + 1 else acc.first) to next
-                    }.first
-                    val playheadX = (boundedPlayhead / 1000f * pxPerSecond + completedBoundaries * 28f).dp
+                    // Every timeline layer uses the same linear time-to-pixel mapping.
+                    // Clip blocks are laid out edge-to-edge, so no per-clip visual offset belongs here.
+                    val playheadX = (boundedPlayhead / 1000f * pxPerSecond).dp
                     Box(
                         Modifier.offset(x = (playheadX - 12.dp).coerceAtLeast(0.dp))
                             .width(24.dp).height(54.dp)
