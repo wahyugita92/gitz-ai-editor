@@ -2524,6 +2524,7 @@ private fun TimelineEditor(
                     ) {
                     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(0.dp)) {
                         clips.forEachIndexed { index, clip ->
+                            val isTrimming = clip.id == trimModeClipId
                             val sourceWidth = (clip.sourceDurationMs / 1000f * pxPerSecond * zoomScale(clip.id)).coerceAtLeast(30f).dp
                             val leftTrimWidth = if (isTrimming) {
                                 sourceWidth * (clip.trimStartMs.toFloat() / clip.sourceDurationMs.coerceAtLeast(1L))
@@ -2535,7 +2536,6 @@ private fun TimelineEditor(
                             // Calculate the right excluded area as the remainder after IN + retained range,
                             // so dragging OUT left always paints the newly excluded footage red.
                             val rightTrimWidth = (sourceWidth - leftTrimWidth - activeWidth).coerceAtLeast(0.dp)
-                            val isTrimming = clip.id == trimModeClipId
                             val clipColor = footageColor(clip.colorIndex)
                             val displayWidth = if (isTrimming) sourceWidth else activeWidth
                             Box(Modifier.width(displayWidth).fillMaxHeight().clip(RoundedCornerShape(4.dp))
@@ -2886,8 +2886,8 @@ private fun TimelineEditor(
                                 val transitionRightMs = (transition.startOffsetMs + transition.durationMs).coerceIn(0, 3000)
                                 val normalizedTransitionDuration = (transitionRightMs - transitionLeftMs).coerceAtLeast(0)
                                 val transitionWidth = if (normalizedTransitionDuration > 0) {
-                                    ((-transitionLeftMs / 1000f * pxPerSecond * zoomScale(clip.id)) +
-                                        (transitionRightMs / 1000f * pxPerSecond * zoomScale(nextClip.id)))
+                                    ((-transitionLeftMs / 1000f * (clipWidthPx(clip) / (shownDurationMs(clip).coerceAtLeast(1L) / 1000f))) +
+                                        (transitionRightMs / 1000f * (clipWidthPx(nextClip) / (shownDurationMs(nextClip).coerceAtLeast(1L) / 1000f))))
                                         .coerceAtLeast(18f).dp
                                 } else 24.dp
                                 val joinX = clips.take(index + 1).sumOf { clipWidthPx(it).toDouble() }.toFloat().dp
