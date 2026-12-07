@@ -2881,18 +2881,16 @@ private fun TimelineEditor(
                                 val transitionRightMs = (transition.startOffsetMs + transition.durationMs).coerceIn(0, 3000)
                                 val normalizedTransitionDuration = (transitionRightMs - transitionLeftMs).coerceAtLeast(0)
                                 val transitionWidth = if (normalizedTransitionDuration > 0) {
-                                    (normalizedTransitionDuration / 1000f * pxPerSecond).coerceAtLeast(18f).dp
+                                    ((-transitionLeftMs / 1000f * pxPerSecond * zoomScale(clip.id)) +
+                                        (transitionRightMs / 1000f * pxPerSecond * zoomScale(nextClip.id)))
+                                        .coerceAtLeast(18f).dp
                                 } else 24.dp
-                                val joinX = clips.take(index + 1).fold(0f) { total, item ->
-                                    val sourceWidth = (item.sourceDurationMs / 1000f * pxPerSecond).coerceAtLeast(30f)
-                                    val activeWidth = (item.durationMs / 1000f * pxPerSecond).coerceAtLeast(20f)
-                                    total + if (item.id == trimModeClipId) sourceWidth else activeWidth
-                                }.dp
+                                val joinX = clips.take(index + 1).sumOf { clipWidthPx(it).toDouble() }.toFloat().dp
                                 // Place the left edge from its negative offset; x=0 remains
                                 // exactly on the footage seam regardless of either handle.
                                 Box(
                                     Modifier.align(Alignment.CenterStart)
-                                         .offset(x = if (normalizedTransitionDuration > 0) joinX + (transitionLeftMs / 1000f * pxPerSecond).dp else joinX - 12.dp)
+                                         .offset(x = if (normalizedTransitionDuration > 0) joinX + (transitionLeftMs / 1000f * pxPerSecond * zoomScale(clip.id)).dp else joinX - 12.dp)
                                         .width(transitionWidth)
                                         .height(30.dp)
                                         .clip(RoundedCornerShape(3.dp))
