@@ -92,6 +92,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.zIndex
@@ -2281,6 +2282,7 @@ private fun TimelineEditor(
     val pxPerSecond = timelineZoom
     val timelineScroll = rememberScrollState()
     var trimModeClipId by remember { mutableStateOf<String?>(null) }
+    val trimLongPressScope = rememberCoroutineScope()
     // Freeze the playhead's timeline coordinate when trim mode starts.
     // Dragging IN/OUT changes clip duration, but must not move the indicator.
     var trimModePlayheadMs by remember { mutableStateOf<Long?>(null) }
@@ -2611,18 +2613,20 @@ private fun TimelineEditor(
                                     var clipStartAtDownMs = 0L
                                     var clipCursorPx = 0f
                                     var clipStartMs = 0L
+                                    var clipStartAtDownPx = 0f
                                     clips.forEachIndexed { i, item ->
                                         val widthPx = ((if (item.id == trimModeClipId) item.sourceDurationMs else item.durationMs) / 1000f * pxPerSecond).coerceAtLeast(if (item.id == trimModeClipId) 30f else 20f) * density
                                         if (clipIndexAtDown == -1 && startX >= clipCursorPx && startX <= clipCursorPx + widthPx) {
                                             clipIndexAtDown = i
                                             clipStartAtDownMs = clipStartMs
+                                            clipStartAtDownPx = clipCursorPx
                                         }
                                         clipCursorPx += widthPx
                                         clipStartMs += item.durationMs
                                     }
                                     var pointerStillDown = true
                                     var longPressTriggered = false
-                                    val longPressJob = launch {
+                                    val longPressJob = trimLongPressScope.launch {
                                         delay(viewConfiguration.longPressTimeoutMillis)
                                         if (pointerStillDown && !dragging && enabled && clipIndexAtDown >= 0) {
                                             val targetClip = clips[clipIndexAtDown]
@@ -2679,7 +2683,7 @@ private fun TimelineEditor(
                                     if (!dragging && !longPressTriggered && pendingTransitionStyle == null && clipIndexAtDown >= 0) {
                                         val targetClip = clips[clipIndexAtDown]
                                         onSelect(targetClip)
-                                        val localMs = ((startX - clips.take(clipIndexAtDown).sumOf { ((if (it.id == trimModeClipId) it.sourceDurationMs else it.durationMs) / 1000f * pxPerSecond).coerceAtLeast(if (it.id == trimModeClipId) 30f else 20f) * density }) / density / pxPerSecond * 1000f).toLong()
+                                        val localMs = ((startX - clipStartAtDownPx) / density / pxPerSecond * 1000f).toLong()
                                         val clipOffsetMs = if (targetClip.id == trimModeClipId) {
                                             (localMs - targetClip.trimStartMs).coerceIn(0L, targetClip.durationMs)
                                         } else localMs.coerceIn(0L, targetClip.durationMs)
