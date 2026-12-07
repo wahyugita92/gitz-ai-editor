@@ -2607,7 +2607,7 @@ private fun TimelineEditor(
                                                 detectDragGestures(onDragStart = { drag = 0f }, onDrag = { change, amount ->
                                                     drag += amount.x
                                                     change.consume()
-                                                    val delta = (drag / (density * pxPerSecond * zoomScale(clip.id)) * 1000f).toLong()
+                                                    val delta = (drag / (density * clipWidthPx(clip)) * clip.sourceDurationMs).toLong()
                                                     val newEnd = (clip.trimEndMs + delta).coerceIn(clip.trimStartMs + 500L, clip.sourceDurationMs)
                                                     if (enabled && newEnd != clip.trimEndMs) onTrimRange(clip, clip.trimStartMs, newEnd)
                                                 }, onDragEnd = { trimModeClipId = null; trimModePlayheadMs = null })
@@ -2681,17 +2681,15 @@ private fun TimelineEditor(
                                         val leftClip = gestureClips[i]
                                         val rightClip = gestureClips[i + 1]
                                         val seamDp = gestureClips.take(i + 1).fold(0f) { total, item ->
-                                            val sourceWidth = (item.sourceDurationMs / 1000f * pxPerSecond * zoomScale(item.id)).coerceAtLeast(30f)
-                                            val activeWidth = (item.durationMs / 1000f * pxPerSecond * zoomScale(item.id)).coerceAtLeast(20f)
-                                            total + if (item.id == trimModeClipId) sourceWidth else activeWidth
+                                            total + clipWidthPx(item)
                                         }
                                         val seamPx = seamDp * density
                                         val boundary = "${leftClip.id}|${rightClip.id}"
                                         val config = latestTransitionConfigs[boundary] ?: ClipTransitionConfig()
                                         val l = config.startOffsetMs.coerceIn(-3000, 0)
                                         val r = (config.startOffsetMs + config.durationMs).coerceIn(0, 3000)
-                                        val lx = seamPx + l / 1000f * pxPerSecond * zoomScale(leftClip.id) * density
-                                        val rx = seamPx + r / 1000f * pxPerSecond * zoomScale(rightClip.id) * density
+                                        val lx = seamPx + l / 1000f * (clipWidthPx(leftClip) / (shownDurationMs(leftClip).coerceAtLeast(1L) / 1000f)) * density
+                                        val rx = seamPx + r / 1000f * (clipWidthPx(rightClip) / (shownDurationMs(rightClip).coerceAtLeast(1L) / 1000f)) * density
                                         val dl = kotlin.math.abs(startX - lx)
                                         val dr = kotlin.math.abs(startX - rx)
                                         if (dl < chosenDistance && dl <= hitSlop) {
