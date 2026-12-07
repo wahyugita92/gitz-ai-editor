@@ -2405,7 +2405,7 @@ private fun TimelineEditor(
                                                         clipZoomScales = clipZoomScales + (targetId to newScale)
                                                         val newPlayheadX = clipStartPx(targetIndex) +
                                                             localFraction * clipWidthPx(targetClip)
-                                                        timelineScroll.dispatchRawDelta(newPlayheadX - oldPlayheadX)
+                                                        timelineScroll.dispatchRawDelta((newPlayheadX - oldPlayheadX) * density)
                                                     }
                                                     event.changes.forEach { it.consume() }
                                                 }
@@ -2433,7 +2433,7 @@ private fun TimelineEditor(
                             .pointerInput(displayedTimelineDuration, pxPerSecond, enabled) {
                                 detectTapGestures { tap ->
                                     if (enabled) {
-                                        val target = timelinePxToTime(tap.x / density + timelineScroll.value).coerceIn(0L, displayedTimelineDuration)
+                                        val target = timelinePxToTime(tap.x / density + timelineScroll.value / density).coerceIn(0L, displayedTimelineDuration)
                                         onPlayheadSeek(target)
                                     }
                                 }
@@ -2443,12 +2443,12 @@ private fun TimelineEditor(
                                     var dragTarget = rulerPlayheadMs
                                     detectDragGestures(
                                         onDragStart = { start ->
-                                            dragTarget = timelinePxToTime(start.x / density + timelineScroll.value).coerceIn(0L, displayedTimelineDuration)
+                                            dragTarget = timelinePxToTime(start.x / density + timelineScroll.value / density).coerceIn(0L, displayedTimelineDuration)
                                             onPlayheadSeek(dragTarget)
                                         },
                                         onDrag = { change, amount ->
                                             change.consume()
-                                            dragTarget = timelinePxToTime(change.position.x / density + timelineScroll.value).coerceIn(0L, displayedTimelineDuration)
+                                            dragTarget = timelinePxToTime(change.position.x / density + timelineScroll.value / density).coerceIn(0L, displayedTimelineDuration)
                                             onPlayheadSeek(dragTarget)
                                         }
                                     )
