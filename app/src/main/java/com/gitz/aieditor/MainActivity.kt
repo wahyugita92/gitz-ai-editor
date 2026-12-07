@@ -2444,8 +2444,9 @@ private fun TimelineEditor(
                              .pointerInput(displayedTimelineDuration, pxPerSecond, enabled, clips, clipZoomScales) {
                                 detectTapGestures { tap ->
                                     if (enabled) {
+                                        // Use the zoom-aware timeline mapping and autoplay from the exact tapped time.
                                         val target = timelinePxToTime(tap.x / density + timelineScroll.value / density).coerceIn(0L, displayedTimelineDuration)
-                                        onPlayheadSeek(target)
+                                        onTimelineTap(target)
                                     }
                                 }
                             }
