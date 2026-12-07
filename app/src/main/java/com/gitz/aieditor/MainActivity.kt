@@ -2421,9 +2421,9 @@ private fun TimelineEditor(
                     verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     // Ruler: time labels on top, second ticks below, with a red synced playhead marker.
-                    val rulerWidth = ((displayedTimelineDuration / 1000f * pxPerSecond).coerceAtLeast(42f) + 38f).dp
+                    val rulerWidth = timelineWidthPx().coerceAtLeast(42f).dp
                     val rulerPlayheadMs = (trimModePlayheadMs ?: playheadPositionMs).coerceIn(0L, displayedTimelineDuration)
-                    val rulerPlayheadX = (rulerPlayheadMs / 1000f * pxPerSecond).dp
+                    val rulerPlayheadX = timelineTimeToPx(rulerPlayheadMs).dp
                     Box(
                         Modifier.width(rulerWidth).height(34.dp)
                             .clip(RoundedCornerShape(3.dp))
@@ -2431,8 +2431,7 @@ private fun TimelineEditor(
                             .pointerInput(displayedTimelineDuration, pxPerSecond, enabled) {
                                 detectTapGestures { tap ->
                                     if (enabled) {
-                                        val target = (tap.x / density / pxPerSecond * 1000f).toLong()
-                                            .coerceIn(0L, displayedTimelineDuration)
+                                        val target = timelinePxToTime(tap.x / density + timelineScroll.value).coerceIn(0L, displayedTimelineDuration)
                                         onPlayheadSeek(target)
                                     }
                                 }
@@ -2442,14 +2441,12 @@ private fun TimelineEditor(
                                     var dragTarget = rulerPlayheadMs
                                     detectDragGestures(
                                         onDragStart = { start ->
-                                            dragTarget = (start.x / density / pxPerSecond * 1000f).toLong()
-                                                .coerceIn(0L, displayedTimelineDuration)
+                                            dragTarget = timelinePxToTime(start.x / density + timelineScroll.value).coerceIn(0L, displayedTimelineDuration)
                                             onPlayheadSeek(dragTarget)
                                         },
                                         onDrag = { change, amount ->
                                             change.consume()
-                                            dragTarget = (dragTarget + (amount.x / density / pxPerSecond * 1000f).toLong())
-                                                .coerceIn(0L, displayedTimelineDuration)
+                                            dragTarget = timelinePxToTime(change.position.x / density + timelineScroll.value).coerceIn(0L, displayedTimelineDuration)
                                             onPlayheadSeek(dragTarget)
                                         }
                                     )
@@ -2460,7 +2457,7 @@ private fun TimelineEditor(
                         val labelCount = (displayedTimelineDuration / 1000L / labelStep).toInt() + 1
                         for (tick in 0..labelCount) {
                             val second = tick * labelStep
-                            val x = (second * pxPerSecond).dp
+                            val x = timelineTimeToPx(second * 1000L).dp
                             if (x <= rulerWidth) {
                                 Text(
                                     text = "%02d:%02d".format(second / 60, second % 60),
@@ -2474,7 +2471,7 @@ private fun TimelineEditor(
                         Canvas(Modifier.fillMaxSize()) {
                             val seconds = (displayedTimelineDuration / 1000f).toInt() + 1
                             for (second in 0..seconds) {
-                                val x = second * pxPerSecond * density
+                                val x = timelineTimeToPx(second * 1000L) * density
                                 if (x > size.width) break
                                 val major = second % 5 == 0
                                 drawLine(
@@ -2484,7 +2481,7 @@ private fun TimelineEditor(
                                     strokeWidth = if (major) 1.3.dp.toPx() else 0.8.dp.toPx()
                                 )
                             }
-                            val playX = rulerPlayheadMs / 1000f * pxPerSecond * density
+                            val playX = timelineTimeToPx(rulerPlayheadMs) * density
                             drawLine(
                                 color = Color(0xFFFF5252),
                                 start = androidx.compose.ui.geometry.Offset(playX, 12.dp.toPx()),
@@ -2502,11 +2499,11 @@ private fun TimelineEditor(
                     }
                     // Caption clips live on their own editing track directly above the footage track.
                     if (captionWords.isNotEmpty()) {
-                        val captionTrackWidth = ((displayedTimelineDuration / 1000f * pxPerSecond).coerceAtLeast(42f) + 38f).dp
+                        val captionTrackWidth = timelineWidthPx().coerceAtLeast(42f).dp
                         Box(Modifier.width(captionTrackWidth).height(24.dp)) {
                             captionWords.forEach { word ->
-                                val wordX = (word.startMs / 1000f * pxPerSecond).dp
-                                val wordWidth = ((word.endMs - word.startMs) / 1000f * pxPerSecond).coerceAtLeast(16f).dp
+                                val wordX = timelineTimeToPx(word.startMs).dp
+                                val wordWidth = (timelineTimeToPx(word.endMs) - timelineTimeToPx(word.startMs)).coerceAtLeast(16f).dp
                                 Box(
                                     Modifier.offset(x = wordX).width(wordWidth).height(21.dp)
                                         .clip(RoundedCornerShape(3.dp))
@@ -2521,13 +2518,13 @@ private fun TimelineEditor(
                     }
                     // The single editing timeline starts with footage; the preview above is not a second editor timeline.
                     Box(
-                        Modifier.width(((displayedTimelineDuration / 1000f * pxPerSecond).coerceAtLeast(42f) + 38f).dp).height(54.dp)
+                        Modifier.width(timelineWidthPx().coerceAtLeast(42f).dp).height(54.dp)
                     ) {
                     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(0.dp)) {
                         clips.forEachIndexed { index, clip ->
-                            val sourceWidth = (clip.sourceDurationMs / 1000f * pxPerSecond).coerceAtLeast(30f).dp
-                            val leftTrimWidth = (clip.trimStartMs / 1000f * pxPerSecond).coerceAtLeast(0f).dp
-                            val activeWidth = (clip.durationMs / 1000f * pxPerSecond).coerceAtLeast(20f).dp
+                            val sourceWidth = (clip.sourceDurationMs / 1000f * pxPerSecond * zoomScale(clip.id)).coerceAtLeast(30f).dp
+                            val leftTrimWidth = (clip.trimStartMs / 1000f * pxPerSecond * zoomScale(clip.id)).coerceAtLeast(0f).dp
+                            val activeWidth = (clip.durationMs / 1000f * pxPerSecond * zoomScale(clip.id)).coerceAtLeast(20f).dp
                             // Keep the trim canvas anchored to the original source width.
                             // Calculate the right excluded area as the remainder after IN + retained range,
                             // so dragging OUT left always paints the newly excluded footage red.
@@ -2542,7 +2539,7 @@ private fun TimelineEditor(
                                     detectTapGestures(
                                         onTap = { tapOffset ->
                                             onSelect(clip)
-                                            val localMs = (tapOffset.x / density / pxPerSecond * 1000f).toLong()
+                                            val localMs = (tapOffset.x / density / (pxPerSecond * zoomScale(clip.id)) * 1000f).toLong()
                                             val clipOffsetMs = if (clip.id == trimModeClipId) {
                                                 (localMs - clip.trimStartMs).coerceIn(0L, clip.durationMs)
                                             } else localMs.coerceIn(0L, clip.durationMs)
@@ -2586,7 +2583,7 @@ private fun TimelineEditor(
                                                 detectDragGestures(onDragStart = { drag = 0f }, onDrag = { change, amount ->
                                                     drag += amount.x
                                                     change.consume()
-                                                    val delta = (drag / (density * pxPerSecond) * 1000f).toLong()
+                                                    val delta = (drag / (density * pxPerSecond * zoomScale(clip.id)) * 1000f).toLong()
                                                     val newStart = (clip.trimStartMs + delta).coerceIn(0L, clip.trimEndMs - 500L)
                                                     if (enabled && newStart != clip.trimStartMs) onTrimRange(clip, newStart, clip.trimEndMs)
                                                 }, onDragEnd = { trimModeClipId = null; trimModePlayheadMs = null })
@@ -2604,7 +2601,7 @@ private fun TimelineEditor(
                                                 detectDragGestures(onDragStart = { drag = 0f }, onDrag = { change, amount ->
                                                     drag += amount.x
                                                     change.consume()
-                                                    val delta = (drag / (density * pxPerSecond) * 1000f).toLong()
+                                                    val delta = (drag / (density * pxPerSecond * zoomScale(clip.id)) * 1000f).toLong()
                                                     val newEnd = (clip.trimEndMs + delta).coerceIn(clip.trimStartMs + 500L, clip.sourceDurationMs)
                                                     if (enabled && newEnd != clip.trimEndMs) onTrimRange(clip, clip.trimStartMs, newEnd)
                                                 }, onDragEnd = { trimModeClipId = null; trimModePlayheadMs = null })
@@ -2988,7 +2985,7 @@ private fun TimelineEditor(
                     val boundedPlayhead = indicatorPositionMs.coerceIn(0L, displayedTimelineDuration)
                     // Every timeline layer uses the same linear time-to-pixel mapping.
                     // Clip blocks are laid out edge-to-edge, so no per-clip visual offset belongs here.
-                    val playheadX = (boundedPlayhead / 1000f * pxPerSecond).dp
+                    val playheadX = timelineTimeToPx(boundedPlayhead).dp
                     Box(
                         Modifier.offset(x = (playheadX - 12.dp).coerceAtLeast(0.dp))
                             .width(24.dp).height(54.dp)
