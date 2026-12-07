@@ -2727,6 +2727,10 @@ private fun TimelineEditor(
                                         }
                                         if (!change.pressed) {
                                             pointerStillDown = false
+                                            if (trimHandleDragging) {
+                                                trimModeClipId = null
+                                                trimModePlayheadMs = null
+                                            }
                                             break
                                         }
                                     }
