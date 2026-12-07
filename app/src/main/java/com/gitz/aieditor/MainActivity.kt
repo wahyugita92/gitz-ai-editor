@@ -2604,11 +2604,42 @@ private fun TimelineEditor(
                                     var lastRight = initialRight
                                     val pointerId = down.id
                                     val touchSlop = viewConfiguration.touchSlop
+                                    // The transition hit-area is drawn above the footage row. Handle
+                                    // footage long-press here as well, without moving the existing
+                                    // transition gesture detector or changing the timeline layout.
+                                    var clipIndexAtDown = -1
+                                    var clipStartAtDownMs = 0L
+                                    var clipCursorPx = 0f
+                                    var clipStartMs = 0L
+                                    clips.forEachIndexed { i, item ->
+                                        val widthPx = ((if (item.id == trimModeClipId) item.sourceDurationMs else item.durationMs) / 1000f * pxPerSecond).coerceAtLeast(if (item.id == trimModeClipId) 30f else 20f) * density
+                                        if (clipIndexAtDown == -1 && startX >= clipCursorPx && startX <= clipCursorPx + widthPx) {
+                                            clipIndexAtDown = i
+                                            clipStartAtDownMs = clipStartMs
+                                        }
+                                        clipCursorPx += widthPx
+                                        clipStartMs += item.durationMs
+                                    }
+                                    var pointerStillDown = true
+                                    var longPressTriggered = false
+                                    val longPressJob = launch {
+                                        delay(viewConfiguration.longPressTimeoutMillis)
+                                        if (pointerStillDown && !dragging && enabled && clipIndexAtDown >= 0) {
+                                            val targetClip = clips[clipIndexAtDown]
+                                            onSelect(targetClip)
+                                            trimModeClipId = targetClip.id
+                                            trimModePlayheadMs = playheadPositionMs
+                                            longPressTriggered = true
+                                        }
+                                    }
                                     while (true) {
                                         val event = awaitPointerEvent()
                                         val change = event.changes.firstOrNull { it.id == pointerId } ?: break
                                         val dx = change.position.x - startX
                                         val dy = change.position.y - startY
+                                        if (!dragging && (kotlin.math.abs(dx) > touchSlop || kotlin.math.abs(dy) > touchSlop)) {
+                                            longPressJob.cancel()
+                                        }
                                         if (!dragging && chosenIndex >= 0 &&
                                             kotlin.math.abs(dx) > touchSlop &&
                                             kotlin.math.abs(dx) > kotlin.math.abs(dy)) dragging = true
@@ -2639,7 +2670,20 @@ private fun TimelineEditor(
                                             }
                                             change.consume()
                                         }
-                                        if (!change.pressed) break
+                                        if (!change.pressed) {
+                                            pointerStillDown = false
+                                            break
+                                        }
+                                    }
+                                    longPressJob.cancel()
+                                    if (!dragging && !longPressTriggered && pendingTransitionStyle == null && clipIndexAtDown >= 0) {
+                                        val targetClip = clips[clipIndexAtDown]
+                                        onSelect(targetClip)
+                                        val localMs = ((startX - clips.take(clipIndexAtDown).sumOf { ((if (it.id == trimModeClipId) it.sourceDurationMs else it.durationMs) / 1000f * pxPerSecond).coerceAtLeast(if (it.id == trimModeClipId) 30f else 20f) * density }) / density / pxPerSecond * 1000f).toLong()
+                                        val clipOffsetMs = if (targetClip.id == trimModeClipId) {
+                                            (localMs - targetClip.trimStartMs).coerceIn(0L, targetClip.durationMs)
+                                        } else localMs.coerceIn(0L, targetClip.durationMs)
+                                        onTimelineTap((clipStartAtDownMs + clipOffsetMs).coerceIn(0L, totalDuration))
                                     }
                                     if (!dragging && pendingTransitionStyle != null) {
                                         val nearestSeam = (0 until clips.lastIndex).minByOrNull { i ->
