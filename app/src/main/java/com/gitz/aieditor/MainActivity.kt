@@ -99,6 +99,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -2506,7 +2507,22 @@ private fun TimelineEditor(
                                 } while (event.changes.any { it.pressed })
                             }
                         }
-                        .horizontalScroll(timelineScroll),
+                        .horizontalScroll(timelineScroll)
+                        .drawWithContent {
+                            drawContent()
+                            val frozenMs = (trimModePlayheadMs ?: playheadPositionMs)
+                                .coerceIn(0L, displayedTimelineDuration)
+                            val lineX = (trimModePlayheadX ?: timelineTimeToPx(frozenMs)) * density
+                            if (lineX >= 0f && lineX <= size.width) {
+                                val lineColor = if (trimHandleSnapped) Color(0xFFFFF176) else Color(0xFFFF5252)
+                                drawLine(
+                                    color = lineColor,
+                                    start = androidx.compose.ui.geometry.Offset(lineX, 0f),
+                                    end = androidx.compose.ui.geometry.Offset(lineX, size.height),
+                                    strokeWidth = 2.dp.toPx()
+                                )
+                            }
+                        },
                     verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     // Ruler: time labels on top, second ticks below, with a red synced playhead marker.
@@ -2571,20 +2587,6 @@ private fun TimelineEditor(
                                     strokeWidth = if (major) 1.3.dp.toPx() else 0.8.dp.toPx()
                                 )
                             }
-                            val playX = timelineTimeToPx(rulerPlayheadMs) * density
-                            drawLine(
-                                color = if (trimHandleSnapped) Color(0xFFFFF176) else Color(0xFFFF5252),
-                                start = androidx.compose.ui.geometry.Offset(playX, 12.dp.toPx()),
-                                end = androidx.compose.ui.geometry.Offset(playX, size.height),
-                                strokeWidth = 2.dp.toPx()
-                            )
-                            val marker = androidx.compose.ui.graphics.Path().apply {
-                                moveTo(playX, 12.dp.toPx())
-                                lineTo(playX - 4.dp.toPx(), 7.dp.toPx())
-                                lineTo(playX + 4.dp.toPx(), 7.dp.toPx())
-                                close()
-                            }
-                            drawPath(marker, if (trimHandleSnapped) Color(0xFFFFFF8D) else Color(0xFFFF5252))
                         }
                     }
                     // Caption clips live on their own editing track directly above the footage track.
@@ -3189,8 +3191,6 @@ private fun TimelineEditor(
                                 }
                             }
                     )
-                    Box(Modifier.offset(x = (playheadX - 1.dp).coerceAtLeast(0.dp)).width(2.dp).height(54.dp).background(Color(0xFFFF5252)))
-                    Box(Modifier.offset(x = (playheadX - 4.dp).coerceAtLeast(0.dp)).width(8.dp).height(7.dp).clip(RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp)).background(Color(0xFFFF5252)))
                     }
                 }
             }
