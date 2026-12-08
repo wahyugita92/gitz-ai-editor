@@ -2558,6 +2558,22 @@ private fun TimelineEditor(
                                                     change.position.x / density + timelineScroll.value / density
                                                 ).coerceIn(0L, displayedTimelineDuration)
                                                 onPlayheadSeek(target)
+
+                                                // Auto-scroll keeps the playhead draggable beyond the visible ruler edge.
+                                                val playheadContentPx = timelineTimeToPx(target) * density
+                                                val viewportStartPx = timelineScroll.value.toFloat()
+                                                val viewportWidthPx = timelineScroll.viewportSize.toFloat()
+                                                val edgeMarginPx = 36.dp.toPx()
+                                                val viewportEndPx = viewportStartPx + viewportWidthPx
+                                                val desiredScrollPx = when {
+                                                    playheadContentPx > viewportEndPx - edgeMarginPx ->
+                                                        playheadContentPx - viewportWidthPx + edgeMarginPx
+                                                    playheadContentPx < viewportStartPx + edgeMarginPx ->
+                                                        playheadContentPx - edgeMarginPx
+                                                    else -> viewportStartPx
+                                                }.coerceIn(0f, timelineScroll.maxValue.toFloat())
+                                                val scrollDeltaPx = desiredScrollPx - timelineScroll.value
+                                                if (scrollDeltaPx != 0f) timelineScroll.dispatchRawDelta(scrollDeltaPx)
                                             }
                                         },
                                         onDragEnd = { draggingPlayheadGrip = false },
