@@ -2547,9 +2547,10 @@ private fun TimelineEditor(
                                     var draggingPlayheadGrip = false
                                     detectDragGestures(
                                         onDragStart = { start ->
-                                            // Only the enlarged ruler grip starts a playhead drag.
+                                            // Use a generous touch zone around the enlarged ruler grip.
+                                            // Keep the visual marker unchanged; only widen its drag hit area.
                                             val gripCenterPx = rulerPlayheadX.value * density - timelineScroll.value
-                                            draggingPlayheadGrip = kotlin.math.abs(start.x - gripCenterPx) <= 22.dp.toPx()
+                                            draggingPlayheadGrip = kotlin.math.abs(start.x - gripCenterPx) <= 40.dp.toPx()
                                         },
                                         onDrag = { change, amount ->
                                             if (draggingPlayheadGrip) {
