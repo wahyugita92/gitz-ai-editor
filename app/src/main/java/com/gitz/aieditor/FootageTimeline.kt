@@ -41,6 +41,39 @@ data class FootageTimeline(val clips: List<FootageClip> = emptyList()) {
         return copy(clips = clips.toMutableList().apply { add(index, clip) })
     }
 
+    /** Split one clip at a source-time position while retaining the original media. */
+    fun split(
+        clipId: String,
+        sourceSplitMs: Long,
+        leftId: String,
+        rightId: String
+    ): FootageTimeline {
+        val index = clips.indexOfFirst { it.id == clipId }
+        require(index >= 0) { "Clip was not found." }
+        require(leftId.isNotBlank() && rightId.isNotBlank() && leftId != rightId)
+        require(clips.none { it.id == leftId || it.id == rightId }) { "New clip id already exists." }
+        val original = clips[index]
+        require(sourceSplitMs > original.trimStartMs && sourceSplitMs < original.trimEndMs) {
+            "Split position must be inside the selected clip."
+        }
+        val left = original.copy(id = leftId, trimEndMs = sourceSplitMs)
+        val right = original.copy(id = rightId, trimStartMs = sourceSplitMs)
+        return copy(clips = clips.toMutableList().apply {
+            removeAt(index)
+            add(index, right)
+            add(index, left)
+        })
+    }
+
+    /** Insert a second timeline instance of the selected source clip immediately after it. */
+    fun duplicate(clipId: String, newId: String): FootageTimeline {
+        val index = clips.indexOfFirst { it.id == clipId }
+        require(index >= 0) { "Clip was not found." }
+        require(newId.isNotBlank() && clips.none { it.id == newId }) { "New clip id already exists." }
+        val duplicate = clips[index].copy(id = newId)
+        return copy(clips = clips.toMutableList().apply { add(index + 1, duplicate) })
+    }
+
     fun remove(clipId: String): FootageTimeline =
         copy(clips = clips.filterNot { it.id == clipId })
 
