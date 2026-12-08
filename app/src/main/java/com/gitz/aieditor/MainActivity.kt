@@ -2698,6 +2698,7 @@ private fun TimelineEditor(
                                 awaitEachGesture {
                                     val gestureClips = latestTimelineClips
                                     val down = awaitFirstDown(requireUnconsumed = false)
+                                    val wasTrimModeActive = trimModeClipId != null
                                     // Clear any stale excluded-range overlay at the start of every new touch.
                                     // It may only be re-enabled after this gesture crosses trim-handle drag slop.
                                     trimPreviewClipId = null
@@ -2915,16 +2916,16 @@ private fun TimelineEditor(
                                     trimPreviewEndMs = null
                                         trimModePlayheadMs = null
                                     }
-                                    // Tapping empty timeline space also exits trim mode.
-                                    if (!dragging && !longPressTriggered && trimModeClipId != null &&
-                                        trimHandleClipIndex < 0 && clipIndexAtDown < 0) {
+                                    // A single tap anywhere on the timeline exits Trim mode.
+                                    // Do not also seek/select the clip on that same tap.
+                                    if (!multiTouchGesture && !dragging && !longPressTriggered && wasTrimModeActive) {
                                         trimModeClipId = null
                                         trimPreviewClipId = null
-                                    trimPreviewStartMs = null
-                                    trimPreviewEndMs = null
+                                        trimPreviewStartMs = null
+                                        trimPreviewEndMs = null
                                         trimModePlayheadMs = null
                                     }
-                                    if (!multiTouchGesture && !dragging && !longPressTriggered && pendingTransitionStyle == null && clipIndexAtDown >= 0) {
+                                    if (!multiTouchGesture && !dragging && !longPressTriggered && !wasTrimModeActive && pendingTransitionStyle == null && clipIndexAtDown >= 0) {
                                         val targetClip = clips[clipIndexAtDown]
                                         onSelect(targetClip)
                                         val localMs = ((startX - clipStartAtDownPx) / density / clipWidthPx(targetClip) * shownDurationMs(targetClip)).toLong()
