@@ -845,6 +845,25 @@ private fun GitzHome() {
                         previewGeneration += 1L
                     }
                 },
+                onSplit = { clip, sourceSplitMs ->
+                    runCatching {
+                        val idBase = "clip_" + System.nanoTime()
+                        val updated = footageTimeline.split(
+                            clip.id, sourceSplitMs, idBase + "_a", idBase + "_b"
+                        )
+                        persistFootageTimeline(updated)
+                        selectedFootageClipId = idBase + "_b"
+                        previewGeneration += 1L
+                    }
+                },
+                onDuplicate = { clip ->
+                    runCatching {
+                        val duplicateId = "clip_" + System.nanoTime()
+                        persistFootageTimeline(footageTimeline.duplicate(clip.id, duplicateId))
+                        selectedFootageClipId = duplicateId
+                        previewGeneration += 1L
+                    }
+                },
                 onMove = { clip, index -> persistFootageTimeline(footageTimeline.move(clip.id, index)) },
                 onDelete = { clip ->
                     val updated = footageTimeline.remove(clip.id)
@@ -2330,6 +2349,8 @@ private fun TimelineEditor(
     onReplace: (FootageClip) -> Unit,
     onTrimRange: (FootageClip, Long, Long) -> Unit,
     onMove: (FootageClip, Int) -> Unit,
+    onSplit: (FootageClip, Long) -> Unit,
+    onDuplicate: (FootageClip) -> Unit,
     onDelete: (FootageClip) -> Unit
 ) {
     val selectedIndex = clips.indexOfFirst { it.id == selectedClipId }
@@ -2412,7 +2433,29 @@ private fun TimelineEditor(
         }
         return 1f
     }
+    val selectedClipTimelineStartMs = if (selectedIndex >= 0) clips.take(selectedIndex).sumOf { it.durationMs } else 0L
+    val selectedClipTimelineEndMs = selectedClipTimelineStartMs + (selectedClip?.durationMs ?: 0L)
+    val canSplitSelected = enabled && selectedClip != null &&
+        playheadPositionMs > selectedClipTimelineStartMs && playheadPositionMs < selectedClipTimelineEndMs
     Column(Modifier.fillMaxWidth().padding(top = 5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextAction("Split", enabled = canSplitSelected, accent = true, onClick = {
+                val clip = selectedClip ?: return@TextAction
+                val sourcePosition = clip.trimStartMs + (playheadPositionMs - selectedClipTimelineStartMs)
+                onSplit(clip, sourcePosition)
+            })
+            TextAction("Duplicate", enabled = enabled && selectedClip != null, onClick = {
+                selectedClip?.let(onDuplicate)
+            })
+            Text("Volume", color = Muted, fontSize = 10.sp)
+            Text("Speed", color = Muted, fontSize = 10.sp)
+            Text("Freeze Frame", color = Muted, fontSize = 10.sp)
+            Text("Reverse", color = Muted, fontSize = 10.sp)
+        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text("TIMELINE", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
