@@ -2512,6 +2512,7 @@ private fun TimelineEditor(
                     // Ruler: time labels on top, second ticks below, with a red synced playhead marker.
                     val rulerWidth = timelineWidthPx().coerceAtLeast(42f).dp
                     val rulerPlayheadMs = (trimModePlayheadMs ?: playheadPositionMs).coerceIn(0L, displayedTimelineDuration)
+                    val rulerPlayheadX = (trimModePlayheadX ?: timelineTimeToPx(rulerPlayheadMs)).dp
                     Box(
                         Modifier.width(rulerWidth).height(34.dp)
                             .clip(RoundedCornerShape(3.dp))
@@ -2570,7 +2571,20 @@ private fun TimelineEditor(
                                     strokeWidth = if (major) 1.3.dp.toPx() else 0.8.dp.toPx()
                                 )
                             }
-                            // The single playhead line is drawn once over the full timeline below.
+                            val playX = timelineTimeToPx(rulerPlayheadMs) * density
+                            drawLine(
+                                color = if (trimHandleSnapped) Color(0xFFFFF176) else Color(0xFFFF5252),
+                                start = androidx.compose.ui.geometry.Offset(playX, 12.dp.toPx()),
+                                end = androidx.compose.ui.geometry.Offset(playX, size.height),
+                                strokeWidth = 2.dp.toPx()
+                            )
+                            val marker = androidx.compose.ui.graphics.Path().apply {
+                                moveTo(playX, 12.dp.toPx())
+                                lineTo(playX - 4.dp.toPx(), 7.dp.toPx())
+                                lineTo(playX + 4.dp.toPx(), 7.dp.toPx())
+                                close()
+                            }
+                            drawPath(marker, if (trimHandleSnapped) Color(0xFFFFFF8D) else Color(0xFFFF5252))
                         }
                     }
                     // Caption clips live on their own editing track directly above the footage track.
@@ -3175,19 +3189,8 @@ private fun TimelineEditor(
                                 }
                             }
                     )
-                    // One continuous playhead line: ruler -> optional caption track -> footage.
-                    // The touch target above remains limited to the footage track.
-                    val playheadTopOffset = if (captionWords.isNotEmpty()) (-64).dp else (-37).dp
-                    val playheadLineHeight = 54.dp - playheadTopOffset
-                    Box(
-                        Modifier.offset(
-                            x = (playheadX - 1.dp).coerceAtLeast(0.dp),
-                            y = playheadTopOffset
-                        )
-                            .width(2.dp)
-                            .height(playheadLineHeight)
-                            .background(if (trimHandleSnapped) Color(0xFFFFF176) else Color(0xFFFF5252))
-                    )
+                    Box(Modifier.offset(x = (playheadX - 1.dp).coerceAtLeast(0.dp)).width(2.dp).height(54.dp).background(Color(0xFFFF5252)))
+                    Box(Modifier.offset(x = (playheadX - 4.dp).coerceAtLeast(0.dp)).width(8.dp).height(7.dp).clip(RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp)).background(Color(0xFFFF5252)))
                     }
                 }
             }
