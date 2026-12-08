@@ -2347,6 +2347,8 @@ private fun TimelineEditor(
     // Freeze the playhead's timeline coordinate when trim mode starts.
     // Dragging IN/OUT changes clip duration, but must not move the indicator.
     var trimModePlayheadMs by remember { mutableStateOf<Long?>(null) }
+    // True only while an IN/OUT handle is magnetically snapped to the frozen playhead.
+    var trimHandleSnapped by remember { mutableStateOf(false) }
     var pendingDeleteClip by remember { mutableStateOf<FootageClip?>(null) }
     val appContext = LocalContext.current
     var dontShowDeleteConfirmation by remember {
@@ -2569,7 +2571,7 @@ private fun TimelineEditor(
                             }
                             val playX = timelineTimeToPx(rulerPlayheadMs) * density
                             drawLine(
-                                color = Color(0xFFFF5252),
+                                color = if (trimHandleSnapped) Color(0xFFFFF176) else Color(0xFFFF5252),
                                 start = androidx.compose.ui.geometry.Offset(playX, 12.dp.toPx()),
                                 end = androidx.compose.ui.geometry.Offset(playX, size.height),
                                 strokeWidth = 2.dp.toPx()
@@ -2580,7 +2582,7 @@ private fun TimelineEditor(
                                 lineTo(playX + 4.dp.toPx(), 7.dp.toPx())
                                 close()
                             }
-                            drawPath(marker, Color(0xFFFF5252))
+                            drawPath(marker, if (trimHandleSnapped) Color(0xFFFFFF8D) else Color(0xFFFF5252))
                         }
                     }
                     // Caption clips live on their own editing track directly above the footage track.
@@ -2803,7 +2805,10 @@ private fun TimelineEditor(
                                             trimPreviewClipId = null
                                     trimPreviewStartMs = null
                                     trimPreviewEndMs = null
-                                            trimModePlayheadMs = playheadPositionMs
+                                            // Do not seek or reposition the playhead when entering Trim.
+                                            // It remains driven by the normal Play/Pause transport.
+                                            trimModePlayheadMs = null
+                                            trimHandleSnapped = false
                                             longPressTriggered = true
                                         }
                                     }
@@ -2832,14 +2837,29 @@ private fun TimelineEditor(
                                             // Lock the playhead at its current timeline position for the
                                             // entire IN/OUT drag. Moving a trim handle must never seek it.
                                             if (trimHandleDragging) {
+                                                // Freeze the playhead at its current timeline time for this drag.
                                                 trimModePlayheadMs = playheadPositionMs
+                                                trimHandleSnapped = false
                                             }
                                         }
                                         if (dragging && trimHandleDragging && trimHandleClipIndex >= 0) {
                                             val trimClip = gestureClips[trimHandleClipIndex]
                                             val deltaMs = (dx / density / clipWidthPx(trimClip) * trimClip.sourceDurationMs).toLong()
+                                            // Convert the frozen timeline playhead into this clip's source-time coordinate.
+                                            // Only snap when the playhead is actually inside the clip being trimmed.
+                                            val clipTimelineStartMs = gestureClips.take(trimHandleClipIndex).sumOf { it.durationMs }
+                                            val clipTimelineEndMs = clipTimelineStartMs + trimClip.durationMs
+                                            val frozenTimelineMs = trimModePlayheadMs ?: playheadPositionMs
+                                            val playheadInsideTrimClip = frozenTimelineMs in clipTimelineStartMs..clipTimelineEndMs
+                                            val playheadSourceMs = trimClip.trimStartMs +
+                                                (frozenTimelineMs - clipTimelineStartMs).coerceIn(0L, trimClip.durationMs)
+                                            val snapThresholdMs = ((12f / clipWidthPx(trimClip).coerceAtLeast(1f)) * trimClip.sourceDurationMs)
+                                                .toLong().coerceIn(80L, 350L)
                                             if (trimHandleMode == 1) {
-                                                val newStart = (initialTrimStartMs + deltaMs).coerceIn(0L, initialTrimEndMs - 500L)
+                                                val rawStart = (initialTrimStartMs + deltaMs).coerceIn(0L, initialTrimEndMs - 500L)
+                                                val shouldSnap = playheadInsideTrimClip && kotlin.math.abs(rawStart - playheadSourceMs) <= snapThresholdMs
+                                                trimHandleSnapped = shouldSnap
+                                                val newStart = (if (shouldSnap) playheadSourceMs else rawStart).coerceIn(0L, initialTrimEndMs - 500L)
                                                 if (newStart != initialTrimStartMs) {
                                                     if (newStart > initialTrimStartMs) {
                                                         trimPreviewClipId = trimClip.id
@@ -2853,7 +2873,10 @@ private fun TimelineEditor(
                                                     latestTrimRangeChange(trimClip, newStart, initialTrimEndMs)
                                                 }
                                             } else {
-                                                val newEnd = (initialTrimEndMs + deltaMs).coerceIn(initialTrimStartMs + 500L, trimClip.sourceDurationMs)
+                                                val rawEnd = (initialTrimEndMs + deltaMs).coerceIn(initialTrimStartMs + 500L, trimClip.sourceDurationMs)
+                                                val shouldSnap = playheadInsideTrimClip && kotlin.math.abs(rawEnd - playheadSourceMs) <= snapThresholdMs
+                                                trimHandleSnapped = shouldSnap
+                                                val newEnd = (if (shouldSnap) playheadSourceMs else rawEnd).coerceIn(initialTrimStartMs + 500L, trimClip.sourceDurationMs)
                                                 if (newEnd != initialTrimEndMs) {
                                                     if (newEnd < initialTrimEndMs) {
                                                         trimPreviewClipId = trimClip.id
@@ -2915,6 +2938,7 @@ private fun TimelineEditor(
                                     // source IN/OUT values remain intact and can be adjusted again by
                                     // long-pressing this clip to reopen its full source trim view.
                                     if (trimHandleDragging && trimModeClipId != null) {
+                                        trimHandleSnapped = false
                                         trimModeClipId = null
                                         trimPreviewClipId = null
                                     trimPreviewStartMs = null
@@ -2924,6 +2948,7 @@ private fun TimelineEditor(
                                     // A single tap anywhere on the timeline exits Trim mode.
                                     // Do not also seek/select the clip on that same tap.
                                     if (!multiTouchGesture && !dragging && !longPressTriggered && wasTrimModeActive) {
+                                        trimHandleSnapped = false
                                         trimModeClipId = null
                                         trimPreviewClipId = null
                                         trimPreviewStartMs = null
