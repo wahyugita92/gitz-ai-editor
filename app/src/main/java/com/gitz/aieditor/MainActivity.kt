@@ -2525,7 +2525,7 @@ private fun TimelineEditor(
                         },
                     verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    // Ruler: time labels and ticks, plus the enlarged dedicated playhead grip.
+                    // Ruler: time labels on top, second ticks below, with a red synced playhead marker.
                     val rulerWidth = timelineWidthPx().coerceAtLeast(42f).dp
                     val rulerPlayheadMs = (trimModePlayheadMs ?: playheadPositionMs).coerceIn(0L, displayedTimelineDuration)
                     val rulerPlayheadX = (trimModePlayheadX ?: timelineTimeToPx(rulerPlayheadMs)).dp
@@ -2540,6 +2540,22 @@ private fun TimelineEditor(
                                         val target = timelinePxToTime(tap.x / density + timelineScroll.value / density).coerceIn(0L, displayedTimelineDuration)
                                         onTimelineTap(target)
                                     }
+                                }
+                            }
+                            .pointerInput(displayedTimelineDuration, pxPerSecond, enabled) {
+                                if (enabled) {
+                                    var dragTarget = rulerPlayheadMs
+                                    detectDragGestures(
+                                        onDragStart = { start ->
+                                            dragTarget = timelinePxToTime(start.x / density + timelineScroll.value / density).coerceIn(0L, displayedTimelineDuration)
+                                            onPlayheadSeek(dragTarget)
+                                        },
+                                        onDrag = { change, amount ->
+                                            change.consume()
+                                            dragTarget = timelinePxToTime(change.position.x / density + timelineScroll.value / density).coerceIn(0L, displayedTimelineDuration)
+                                            onPlayheadSeek(dragTarget)
+                                        }
+                                    )
                                 }
                             }
                     ) {
@@ -2571,48 +2587,6 @@ private fun TimelineEditor(
                                     strokeWidth = if (major) 1.3.dp.toPx() else 0.8.dp.toPx()
                                 )
                             }
-                        }
-                        // Enlarged dedicated grip; the vertical line over footage is display-only.
-                        Box(
-                            Modifier.offset(x = (rulerPlayheadX - 22.dp).coerceAtLeast(0.dp))
-                                .width(44.dp).height(34.dp)
-                                .pointerInput(enabled, trimModeClipId, displayedTimelineDuration, clips, clipZoomScales) {
-                                    if (enabled && trimModeClipId == null) {
-                                        var dragVisualPx = timelineTimeToPx(playheadPositionMs)
-                                        detectDragGestures(
-                                            onDragStart = { dragVisualPx = timelineTimeToPx(playheadPositionMs) },
-                                            onDrag = { change, amount ->
-                                                change.consume()
-                                                dragVisualPx = (dragVisualPx + amount.x / density).coerceAtLeast(0f)
-                                                val dragTargetMs = timelinePxToTime(dragVisualPx)
-                                                    .coerceIn(0L, displayedTimelineDuration)
-                                                onPlayheadSeek(dragTargetMs)
-
-                                                val playheadContentPx = timelineTimeToPx(dragTargetMs) * density
-                                                val viewportStartPx = timelineScroll.value.toFloat()
-                                                val viewportWidthPx = timelineScroll.viewportSize.toFloat()
-                                                val edgeMarginPx = 36.dp.toPx()
-                                                val viewportEndPx = viewportStartPx + viewportWidthPx
-                                                val desiredScrollPx = when {
-                                                    playheadContentPx > viewportEndPx - edgeMarginPx ->
-                                                        playheadContentPx - viewportWidthPx + edgeMarginPx
-                                                    playheadContentPx < viewportStartPx + edgeMarginPx ->
-                                                        playheadContentPx - edgeMarginPx
-                                                    else -> viewportStartPx
-                                                }.coerceIn(0f, timelineScroll.maxValue.toFloat())
-                                                val scrollDeltaPx = desiredScrollPx - timelineScroll.value
-                                                if (scrollDeltaPx != 0f) timelineScroll.dispatchRawDelta(scrollDeltaPx)
-                                            }
-                                        )
-                                    }
-                                },
-                            contentAlignment = Alignment.BottomCenter
-                        ) {
-                            Box(
-                                Modifier.padding(bottom = 2.dp).size(15.dp)
-                                    .background(Color(0xFFFF5252), CircleShape)
-                                    .border(1.dp, Color.White, CircleShape)
-                            )
                         }
                     }
                     // Caption clips live on their own editing track directly above the footage track.
@@ -3175,7 +3149,48 @@ private fun TimelineEditor(
                     ) {
                         Text("+", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                     }
-                    // No touch target is placed over footage: the continuous playhead line is display-only.
+                    // Playhead overlays the footage track only; it does not enter the ruler or caption track.
+                    val indicatorPositionMs = trimModePlayheadMs ?: playheadPositionMs
+                    val boundedPlayhead = indicatorPositionMs.coerceIn(0L, displayedTimelineDuration)
+                    // Every timeline layer uses the same linear time-to-pixel mapping.
+                    // Clip blocks are laid out edge-to-edge, so no per-clip visual offset belongs here.
+                    val playheadX = (trimModePlayheadX ?: timelineTimeToPx(boundedPlayhead)).dp
+                    Box(
+                        Modifier.offset(x = (playheadX - 12.dp).coerceAtLeast(0.dp))
+                            .width(24.dp).height(54.dp)
+                             .pointerInput(enabled, displayedTimelineDuration, pxPerSecond, clips, clipZoomScales) {
+                                if (enabled) {
+                                    var dragTargetMs = playheadPositionMs
+                                    var dragVisualPx = timelineTimeToPx(playheadPositionMs)
+                                    detectDragGestures(
+                                        onDragStart = { dragTargetMs = playheadPositionMs; dragVisualPx = timelineTimeToPx(playheadPositionMs) },
+                                        onDrag = { change, amount ->
+                                            change.consume()
+                                            dragVisualPx += amount.x / density
+                                            dragTargetMs = timelinePxToTime(dragVisualPx).coerceIn(0L, totalDuration)
+                                            onPlayheadSeek(dragTargetMs)
+
+                                            // Keep the playhead reachable while dragging, even when
+                                            // the ruler has reached the current viewport edge.
+                                            val playheadContentPx = timelineTimeToPx(dragTargetMs) * density
+                                            val viewportStartPx = timelineScroll.value.toFloat()
+                                            val viewportWidthPx = timelineScroll.viewportSize.toFloat()
+                                            val edgeMarginPx = 36.dp.toPx()
+                                            val viewportEndPx = viewportStartPx + viewportWidthPx
+                                            val desiredScrollPx = when {
+                                                playheadContentPx > viewportEndPx - edgeMarginPx ->
+                                                    playheadContentPx - viewportWidthPx + edgeMarginPx
+                                                playheadContentPx < viewportStartPx + edgeMarginPx ->
+                                                    playheadContentPx - edgeMarginPx
+                                                else -> viewportStartPx
+                                            }.coerceIn(0f, timelineScroll.maxValue.toFloat())
+                                            val scrollDeltaPx = desiredScrollPx - timelineScroll.value
+                                            if (scrollDeltaPx != 0f) timelineScroll.dispatchRawDelta(scrollDeltaPx)
+                                        }
+                                    )
+                                }
+                            }
+                    )
                     }
                 }
             }
