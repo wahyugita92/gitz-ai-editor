@@ -2347,6 +2347,8 @@ private fun TimelineEditor(
     // Freeze the playhead's timeline coordinate when trim mode starts.
     // Dragging IN/OUT changes clip duration, but must not move the indicator.
     var trimModePlayheadMs by remember { mutableStateOf<Long?>(null) }
+    // Fixed content coordinate: trim updates must never slide the playhead marker.
+    var trimModePlayheadX by remember { mutableStateOf<Float?>(null) }
     // True only while an IN/OUT handle is magnetically snapped to the frozen playhead.
     var trimHandleSnapped by remember { mutableStateOf(false) }
     var pendingDeleteClip by remember { mutableStateOf<FootageClip?>(null) }
@@ -2510,7 +2512,7 @@ private fun TimelineEditor(
                     // Ruler: time labels on top, second ticks below, with a red synced playhead marker.
                     val rulerWidth = timelineWidthPx().coerceAtLeast(42f).dp
                     val rulerPlayheadMs = (trimModePlayheadMs ?: playheadPositionMs).coerceIn(0L, displayedTimelineDuration)
-                    val rulerPlayheadX = timelineTimeToPx(rulerPlayheadMs).dp
+                    val rulerPlayheadX = (trimModePlayheadX ?: timelineTimeToPx(rulerPlayheadMs)).dp
                     Box(
                         Modifier.width(rulerWidth).height(34.dp)
                             .clip(RoundedCornerShape(3.dp))
@@ -2808,6 +2810,7 @@ private fun TimelineEditor(
                                             // Do not seek or reposition the playhead when entering Trim.
                                             // It remains driven by the normal Play/Pause transport.
                                             trimModePlayheadMs = null
+                                         trimModePlayheadX = null
                                             trimHandleSnapped = false
                                             longPressTriggered = true
                                         }
@@ -2839,6 +2842,7 @@ private fun TimelineEditor(
                                             if (trimHandleDragging) {
                                                 // Freeze the playhead at its current timeline time for this drag.
                                                 trimModePlayheadMs = playheadPositionMs
+                                                trimModePlayheadX = timelineTimeToPx(playheadPositionMs)
                                                 trimHandleSnapped = false
                                             }
                                         }
@@ -2847,12 +2851,16 @@ private fun TimelineEditor(
                                             val deltaMs = (dx / density / clipWidthPx(trimClip) * trimClip.sourceDurationMs).toLong()
                                             // Convert the frozen timeline playhead into this clip's source-time coordinate.
                                             // Only snap when the playhead is actually inside the clip being trimmed.
-                                            val clipTimelineStartMs = gestureClips.take(trimHandleClipIndex).sumOf { it.durationMs }
-                                            val clipTimelineEndMs = clipTimelineStartMs + trimClip.durationMs
                                             val frozenTimelineMs = trimModePlayheadMs ?: playheadPositionMs
-                                            val playheadInsideTrimClip = frozenTimelineMs in clipTimelineStartMs..clipTimelineEndMs
-                                            val playheadSourceMs = trimClip.trimStartMs +
-                                                (frozenTimelineMs - clipTimelineStartMs).coerceIn(0L, trimClip.durationMs)
+                                            val frozenPlayheadX = trimModePlayheadX ?: timelineTimeToPx(frozenTimelineMs)
+                                            val trimClipLeftX = clipStartPx(trimHandleClipIndex)
+                                            val trimClipWidth = clipWidthPx(trimClip)
+                                            val playheadInsideTrimClip = frozenPlayheadX >= trimClipLeftX &&
+                                                frozenPlayheadX <= trimClipLeftX + trimClipWidth
+                                            // Snap target is calculated from the stationary marker coordinate.
+                                            val playheadSourceMs = (((frozenPlayheadX - trimClipLeftX) /
+                                                trimClipWidth.coerceAtLeast(1f)) * trimClip.sourceDurationMs)
+                                                .toLong().coerceIn(0L, trimClip.sourceDurationMs)
                                             val snapThresholdMs = ((12f / clipWidthPx(trimClip).coerceAtLeast(1f)) * trimClip.sourceDurationMs)
                                                 .toLong().coerceIn(80L, 350L)
                                             if (trimHandleMode == 1) {
@@ -2938,6 +2946,8 @@ private fun TimelineEditor(
                                     // source IN/OUT values remain intact and can be adjusted again by
                                     // long-pressing this clip to reopen its full source trim view.
                                     if (trimHandleDragging && trimModeClipId != null) {
+                                        // Keep preview time at the same absolute timeline position.
+                                        trimModePlayheadMs?.let { onPlayheadSeek(it) }
                                         trimHandleSnapped = false
                                         trimModeClipId = null
                                         trimPreviewClipId = null
@@ -3142,7 +3152,7 @@ private fun TimelineEditor(
                     val boundedPlayhead = indicatorPositionMs.coerceIn(0L, displayedTimelineDuration)
                     // Every timeline layer uses the same linear time-to-pixel mapping.
                     // Clip blocks are laid out edge-to-edge, so no per-clip visual offset belongs here.
-                    val playheadX = timelineTimeToPx(boundedPlayhead).dp
+                    val playheadX = (trimModePlayheadX ?: timelineTimeToPx(boundedPlayhead)).dp
                     Box(
                         Modifier.offset(x = (playheadX - 12.dp).coerceAtLeast(0.dp))
                             .width(24.dp).height(54.dp)
