@@ -2829,6 +2829,11 @@ private fun TimelineEditor(
                                             kotlin.math.abs(dx) > kotlin.math.abs(dy)) {
                                             dragging = true
                                             trimHandleDragging = trimHandleClipIndex >= 0
+                                            // Lock the playhead at its current timeline position for the
+                                            // entire IN/OUT drag. Moving a trim handle must never seek it.
+                                            if (trimHandleDragging) {
+                                                trimModePlayheadMs = playheadPositionMs
+                                            }
                                         }
                                         if (dragging && trimHandleDragging && trimHandleClipIndex >= 0) {
                                             val trimClip = gestureClips[trimHandleClipIndex]
