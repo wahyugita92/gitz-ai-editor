@@ -60,8 +60,8 @@ data class FootageTimeline(val clips: List<FootageClip> = emptyList()) {
         val right = original.copy(id = rightId, trimStartMs = sourceSplitMs)
         return copy(clips = clips.toMutableList().apply {
             removeAt(index)
-            add(index, right)
             add(index, left)
+            add(index + 1, right)
         })
     }
 
