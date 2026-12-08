@@ -2623,13 +2623,26 @@ private fun TimelineEditor(
                             val clipColor = footageColor(clip.colorIndex)
                             val displayWidth = if (isTrimming) sourceWidth else activeWidth
                             Box(Modifier.width(displayWidth).fillMaxHeight().clip(RoundedCornerShape(4.dp))
-                                .background(clipColor.copy(alpha = if (clip.id == selectedClipId) 1f else 0.78f))
-                                .border(if (clip.id == selectedClipId) 2.dp else 1.dp, if (clip.id == selectedClipId) Color.White else clipColor, RoundedCornerShape(4.dp))
+                                .background(if (isTrimming) Color.Transparent else clipColor.copy(alpha = if (clip.id == selectedClipId) 1f else 0.78f))
+                                .border(
+                                    if (isTrimming) 0.dp else if (clip.id == selectedClipId) 2.dp else 1.dp,
+                                    if (isTrimming) Color.Transparent else if (clip.id == selectedClipId) Color.White else clipColor,
+                                    RoundedCornerShape(4.dp)
+                                )
                             ) {
                                 if (isTrimming) {
                                     // Previously excluded source ranges are never shown.
                                     // Red is reserved only for the newly excluded segment in this live drag.
-                                    Box(Modifier.offset(x = leftTrimWidth).width(activeWidth).fillMaxHeight().background(clipColor.copy(alpha = 0.9f)))
+                                    Box(
+                                        Modifier.offset(x = leftTrimWidth).width(activeWidth).fillMaxHeight()
+                                            .clip(RoundedCornerShape(3.dp))
+                                            .background(clipColor.copy(alpha = 0.9f))
+                                            .border(
+                                                if (clip.id == selectedClipId) 2.dp else 1.dp,
+                                                if (clip.id == selectedClipId) Color.White else clipColor,
+                                                RoundedCornerShape(3.dp)
+                                            )
+                                    )
                                     val previewStart = trimPreviewStartMs
                                     val previewEnd = trimPreviewEndMs
                                     if (trimPreviewClipId == clip.id && previewStart != null && previewEnd != null && previewEnd > previewStart) {
