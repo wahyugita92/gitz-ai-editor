@@ -2623,7 +2623,7 @@ private fun TimelineEditor(
                             val clipColor = footageColor(clip.colorIndex)
                             val displayWidth = if (isTrimming) sourceWidth else activeWidth
                             Box(Modifier.width(displayWidth).fillMaxHeight().clip(RoundedCornerShape(4.dp))
-                                .background(if (isTrimming) Color(0xFF17191E) else clipColor.copy(alpha = if (clip.id == selectedClipId) 1f else 0.78f))
+                                .background(clipColor.copy(alpha = if (clip.id == selectedClipId) 1f else 0.78f))
                                 .border(if (clip.id == selectedClipId) 2.dp else 1.dp, if (clip.id == selectedClipId) Color.White else clipColor, RoundedCornerShape(4.dp))
                             ) {
                                 if (isTrimming) {
