@@ -2791,6 +2791,7 @@ private fun TimelineEditor(
                                         clipStartMs += item.durationMs
                                     }
                                     var pointerStillDown = true
+                                    var multiTouchGesture = false
                                     var longPressTriggered = false
                                     val longPressJob = trimLongPressScope.launch {
                                         delay(viewConfiguration.longPressTimeoutMillis)
@@ -2807,6 +2808,15 @@ private fun TimelineEditor(
                                     }
                                     while (true) {
                                         val event = awaitPointerEvent()
+                                        // If a second finger joins, this gesture belongs to pinch zoom.
+                                        // Cancel the pending single-finger action before it can seek,
+                                        // select a clip, start trim, or adjust a transition.
+                                        if (event.changes.count { it.pressed } >= 2) {
+                                            multiTouchGesture = true
+                                            pointerStillDown = false
+                                            longPressJob.cancel()
+                                            break
+                                        }
                                         val change = event.changes.firstOrNull { it.id == pointerId } ?: break
                                         val dx = change.position.x - startX
                                         val dy = change.position.y - startY
@@ -2914,7 +2924,7 @@ private fun TimelineEditor(
                                     trimPreviewEndMs = null
                                         trimModePlayheadMs = null
                                     }
-                                    if (!dragging && !longPressTriggered && pendingTransitionStyle == null && clipIndexAtDown >= 0) {
+                                    if (!multiTouchGesture && !dragging && !longPressTriggered && pendingTransitionStyle == null && clipIndexAtDown >= 0) {
                                         val targetClip = clips[clipIndexAtDown]
                                         onSelect(targetClip)
                                         val localMs = ((startX - clipStartAtDownPx) / density / clipWidthPx(targetClip) * shownDurationMs(targetClip)).toLong()
@@ -2923,7 +2933,7 @@ private fun TimelineEditor(
                                         } else localMs.coerceIn(0L, targetClip.durationMs)
                                         onTimelineTap((clipStartAtDownMs + clipOffsetMs).coerceIn(0L, totalDuration))
                                     }
-                                    if (!dragging && pendingTransitionStyle != null) {
+                                    if (!multiTouchGesture && !dragging && pendingTransitionStyle != null) {
                                         val nearestSeam = (0 until clips.lastIndex).minByOrNull { i ->
                                             val x = gestureClips.take(i + 1).sumOf { (clipWidthPx(it) * density).toDouble() }.toFloat()
                                             kotlin.math.abs(startX - x)
