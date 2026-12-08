@@ -2544,17 +2544,24 @@ private fun TimelineEditor(
                             }
                             .pointerInput(displayedTimelineDuration, pxPerSecond, enabled) {
                                 if (enabled) {
-                                    var dragTarget = rulerPlayheadMs
+                                    var draggingPlayheadGrip = false
                                     detectDragGestures(
                                         onDragStart = { start ->
-                                            dragTarget = timelinePxToTime(start.x / density + timelineScroll.value / density).coerceIn(0L, displayedTimelineDuration)
-                                            onPlayheadSeek(dragTarget)
+                                            // Only the enlarged ruler grip starts a playhead drag.
+                                            val gripCenterPx = rulerPlayheadX.value * density - timelineScroll.value
+                                            draggingPlayheadGrip = kotlin.math.abs(start.x - gripCenterPx) <= 22.dp.toPx()
                                         },
                                         onDrag = { change, amount ->
-                                            change.consume()
-                                            dragTarget = timelinePxToTime(change.position.x / density + timelineScroll.value / density).coerceIn(0L, displayedTimelineDuration)
-                                            onPlayheadSeek(dragTarget)
-                                        }
+                                            if (draggingPlayheadGrip) {
+                                                change.consume()
+                                                val target = timelinePxToTime(
+                                                    change.position.x / density + timelineScroll.value / density
+                                                ).coerceIn(0L, displayedTimelineDuration)
+                                                onPlayheadSeek(target)
+                                            }
+                                        },
+                                        onDragEnd = { draggingPlayheadGrip = false },
+                                        onDragCancel = { draggingPlayheadGrip = false }
                                     )
                                 }
                             }
@@ -2587,6 +2594,13 @@ private fun TimelineEditor(
                                     strokeWidth = if (major) 1.3.dp.toPx() else 0.8.dp.toPx()
                                 )
                             }
+                            // Enlarged visible playhead head. The ruler's existing gesture area handles dragging.
+                            val gripCenter = androidx.compose.ui.geometry.Offset(
+                                rulerPlayheadX.value * density,
+                                19.dp.toPx()
+                            )
+                            drawCircle(Color.White, radius = 8.dp.toPx(), center = gripCenter)
+                            drawCircle(Color(0xFFFF5252), radius = 6.5.dp.toPx(), center = gripCenter)
                         }
                     }
                     // Caption clips live on their own editing track directly above the footage track.
@@ -3149,48 +3163,7 @@ private fun TimelineEditor(
                     ) {
                         Text("+", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                     }
-                    // Playhead overlays the footage track only; it does not enter the ruler or caption track.
-                    val indicatorPositionMs = trimModePlayheadMs ?: playheadPositionMs
-                    val boundedPlayhead = indicatorPositionMs.coerceIn(0L, displayedTimelineDuration)
-                    // Every timeline layer uses the same linear time-to-pixel mapping.
-                    // Clip blocks are laid out edge-to-edge, so no per-clip visual offset belongs here.
-                    val playheadX = (trimModePlayheadX ?: timelineTimeToPx(boundedPlayhead)).dp
-                    Box(
-                        Modifier.offset(x = (playheadX - 12.dp).coerceAtLeast(0.dp))
-                            .width(24.dp).height(54.dp)
-                             .pointerInput(enabled, displayedTimelineDuration, pxPerSecond, clips, clipZoomScales) {
-                                if (enabled) {
-                                    var dragTargetMs = playheadPositionMs
-                                    var dragVisualPx = timelineTimeToPx(playheadPositionMs)
-                                    detectDragGestures(
-                                        onDragStart = { dragTargetMs = playheadPositionMs; dragVisualPx = timelineTimeToPx(playheadPositionMs) },
-                                        onDrag = { change, amount ->
-                                            change.consume()
-                                            dragVisualPx += amount.x / density
-                                            dragTargetMs = timelinePxToTime(dragVisualPx).coerceIn(0L, totalDuration)
-                                            onPlayheadSeek(dragTargetMs)
-
-                                            // Keep the playhead reachable while dragging, even when
-                                            // the ruler has reached the current viewport edge.
-                                            val playheadContentPx = timelineTimeToPx(dragTargetMs) * density
-                                            val viewportStartPx = timelineScroll.value.toFloat()
-                                            val viewportWidthPx = timelineScroll.viewportSize.toFloat()
-                                            val edgeMarginPx = 36.dp.toPx()
-                                            val viewportEndPx = viewportStartPx + viewportWidthPx
-                                            val desiredScrollPx = when {
-                                                playheadContentPx > viewportEndPx - edgeMarginPx ->
-                                                    playheadContentPx - viewportWidthPx + edgeMarginPx
-                                                playheadContentPx < viewportStartPx + edgeMarginPx ->
-                                                    playheadContentPx - edgeMarginPx
-                                                else -> viewportStartPx
-                                            }.coerceIn(0f, timelineScroll.maxValue.toFloat())
-                                            val scrollDeltaPx = desiredScrollPx - timelineScroll.value
-                                            if (scrollDeltaPx != 0f) timelineScroll.dispatchRawDelta(scrollDeltaPx)
-                                        }
-                                    )
-                                }
-                            }
-                    )
+                    // The playhead line crossing footage is visual-only; drag from the enlarged ruler head.
                     }
                 }
             }
