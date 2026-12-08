@@ -2610,32 +2610,32 @@ private fun TimelineEditor(
                         clips.forEachIndexed { index, clip ->
                             val isTrimming = clip.id == trimModeClipId
                             val sourceWidth = (clip.sourceDurationMs / 1000f * pxPerSecond * zoomScale(clip.id)).coerceAtLeast((30f * zoomScale(clip.id)).coerceAtLeast(8f)).dp
+                            val leftTrimWidth = if (isTrimming) {
+                                sourceWidth * (clip.trimStartMs.toFloat() / clip.sourceDurationMs.coerceAtLeast(1L))
+                            } else 0.dp
                             val activeWidth = if (isTrimming) {
                                 sourceWidth * (clip.durationMs.toFloat() / clip.sourceDurationMs.coerceAtLeast(1L))
                             } else clipWidthPx(clip).coerceAtLeast(20f).dp
-                            val previewStart = trimPreviewStartMs
-                            val previewEnd = trimPreviewEndMs
-                            val hasLiveTrimPreview = isTrimming && trimPreviewClipId == clip.id &&
-                                previewStart != null && previewEnd != null && previewEnd > previewStart
-                            val sourceDuration = clip.sourceDurationMs.coerceAtLeast(1L).toFloat()
-                            val previewWidth = if (hasLiveTrimPreview) {
-                                sourceWidth * ((previewEnd!! - previewStart!!) / sourceDuration)
-                            } else 0.dp
-                            // The retained clip is compacted to its visible duration. Only the
-                            // segment currently being removed may temporarily appear beside it in red.
-                            val previewIsBefore = hasLiveTrimPreview && previewEnd!! <= clip.trimStartMs
-                            val leftTrimWidth = if (previewIsBefore) previewWidth else 0.dp
-                            val rightTrimWidth = if (hasLiveTrimPreview && !previewIsBefore) previewWidth else 0.dp
+                            // Keep the trim canvas anchored to the original source width.
+                            // Calculate the right excluded area as the remainder after IN + retained range,
+                            // so dragging OUT left always paints the newly excluded footage red.
+                            val rightTrimWidth = (sourceWidth - leftTrimWidth - activeWidth).coerceAtLeast(0.dp)
                             val clipColor = footageColor(clip.colorIndex)
-                            val displayWidth = activeWidth + leftTrimWidth + rightTrimWidth
+                            val displayWidth = if (isTrimming) sourceWidth else activeWidth
                             Box(Modifier.width(displayWidth).fillMaxHeight().clip(RoundedCornerShape(4.dp))
-                                .background(Color(0xFF17191E))
+                                .background(if (isTrimming) Color(0xFF17191E) else clipColor.copy(alpha = if (clip.id == selectedClipId) 1f else 0.78f))
                                 .border(if (clip.id == selectedClipId) 2.dp else 1.dp, if (clip.id == selectedClipId) Color.White else clipColor, RoundedCornerShape(4.dp))
                             ) {
                                 if (isTrimming) {
+                                    // Previously excluded source ranges are never shown.
+                                    // Red is reserved only for the newly excluded segment in this live drag.
                                     Box(Modifier.offset(x = leftTrimWidth).width(activeWidth).fillMaxHeight().background(clipColor.copy(alpha = 0.9f)))
-                                    if (hasLiveTrimPreview) {
-                                        val previewLeft = if (previewIsBefore) 0.dp else leftTrimWidth + activeWidth
+                                    val previewStart = trimPreviewStartMs
+                                    val previewEnd = trimPreviewEndMs
+                                    if (trimPreviewClipId == clip.id && previewStart != null && previewEnd != null && previewEnd > previewStart) {
+                                        val sourceDuration = clip.sourceDurationMs.coerceAtLeast(1L).toFloat()
+                                        val previewLeft = sourceWidth * (previewStart / sourceDuration)
+                                        val previewWidth = sourceWidth * ((previewEnd - previewStart) / sourceDuration)
                                         Box(Modifier.offset(x = previewLeft).width(previewWidth).fillMaxHeight().background(Color(0xFFE53945)))
                                     }
                                     Column(Modifier.offset(x = leftTrimWidth).width(activeWidth).fillMaxHeight().padding(horizontal = 5.dp, vertical = 4.dp), verticalArrangement = Arrangement.SpaceBetween) {
