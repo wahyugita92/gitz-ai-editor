@@ -2698,6 +2698,10 @@ private fun TimelineEditor(
                                     var trimHandleMode = 0 // 1 = IN, 2 = OUT
                                     var initialTrimStartMs = 0L
                                     var initialTrimEndMs = 0L
+                                    // Keep the final drag values locally; persist once on pointer release.
+                                    // This prevents parent preview/player refreshes from racing the live geometry.
+                                    var finalTrimStartMs: Long? = null
+                                    var finalTrimEndMs: Long? = null
                                     var trimHandleDistance = Float.MAX_VALUE
                                     var clipStartPxForTrim = 0f
                                     gestureClips.forEach { item ->
@@ -2823,37 +2827,39 @@ private fun TimelineEditor(
                                             val deltaMs = (dx / density / (pxPerSecond * zoomScale(trimClip.id)) * 1000f).toLong()
                                             if (trimHandleMode == 1) {
                                                 val newStart = (initialTrimStartMs + deltaMs).coerceIn(0L, initialTrimEndMs - 500L)
-                                                if (newStart != initialTrimStartMs) {
-                                                    trimLiveClipId = trimClip.id
-                                                    trimLiveStartMs = newStart
-                                                    trimLiveEndMs = initialTrimEndMs
-                                                    if (newStart > initialTrimStartMs) {
-                                                        trimPreviewClipId = trimClip.id
-                                                        trimPreviewStartMs = initialTrimStartMs
-                                                        trimPreviewEndMs = newStart
-                                                    } else {
-                                                        trimPreviewClipId = null
-                                                        trimPreviewStartMs = null
-                                                        trimPreviewEndMs = null
-                                                    }
-                                                    latestTrimRangeChange(trimClip, newStart, initialTrimEndMs)
+                                                // Apply the live range on every move, including a return to the
+                                                // starting point, so the block can both shrink and expand smoothly.
+                                                trimLiveClipId = trimClip.id
+                                                trimLiveStartMs = newStart
+                                                trimLiveEndMs = initialTrimEndMs
+                                                finalTrimStartMs = newStart
+                                                finalTrimEndMs = initialTrimEndMs
+                                                if (newStart > initialTrimStartMs) {
+                                                    trimPreviewClipId = trimClip.id
+                                                    trimPreviewStartMs = initialTrimStartMs
+                                                    trimPreviewEndMs = newStart
+                                                } else {
+                                                    trimPreviewClipId = null
+                                                    trimPreviewStartMs = null
+                                                    trimPreviewEndMs = null
                                                 }
                                             } else {
                                                 val newEnd = (initialTrimEndMs + deltaMs).coerceIn(initialTrimStartMs + 500L, trimClip.sourceDurationMs)
-                                                if (newEnd != initialTrimEndMs) {
-                                                    trimLiveClipId = trimClip.id
-                                                    trimLiveStartMs = initialTrimStartMs
-                                                    trimLiveEndMs = newEnd
-                                                    if (newEnd < initialTrimEndMs) {
-                                                        trimPreviewClipId = trimClip.id
-                                                        trimPreviewStartMs = newEnd
-                                                        trimPreviewEndMs = initialTrimEndMs
-                                                    } else {
-                                                        trimPreviewClipId = null
-                                                        trimPreviewStartMs = null
-                                                        trimPreviewEndMs = null
-                                                    }
-                                                    latestTrimRangeChange(trimClip, initialTrimStartMs, newEnd)
+                                                // Keep the IN bound fixed while OUT moves; also allow moving
+                                                // OUT back to its original position without stale preview width.
+                                                trimLiveClipId = trimClip.id
+                                                trimLiveStartMs = initialTrimStartMs
+                                                trimLiveEndMs = newEnd
+                                                finalTrimStartMs = initialTrimStartMs
+                                                finalTrimEndMs = newEnd
+                                                if (newEnd < initialTrimEndMs) {
+                                                    trimPreviewClipId = trimClip.id
+                                                    trimPreviewStartMs = newEnd
+                                                    trimPreviewEndMs = initialTrimEndMs
+                                                } else {
+                                                    trimPreviewClipId = null
+                                                    trimPreviewStartMs = null
+                                                    trimPreviewEndMs = null
                                                 }
                                             }
                                             change.consume()
@@ -2893,6 +2899,16 @@ private fun TimelineEditor(
                                         }
                                     }
                                     longPressJob.cancel()
+                                    // Commit the final IN/OUT pair exactly once after the live compact
+                                    // geometry has tracked every pointer movement.
+                                    if (trimHandleDragging && trimHandleClipIndex >= 0 &&
+                                        finalTrimStartMs != null && finalTrimEndMs != null) {
+                                        latestTrimRangeChange(
+                                            gestureClips[trimHandleClipIndex],
+                                            finalTrimStartMs!!,
+                                            finalTrimEndMs!!
+                                        )
+                                    }
                                     // The red excluded-range preview is strictly gesture-scoped.
                                     // Never carry it into the next tap, hold, or trim session.
                                     trimPreviewClipId = null
