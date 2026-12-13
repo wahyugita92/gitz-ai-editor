@@ -254,6 +254,7 @@ private fun GitzHome() {
     var previewSeekRequestMs by remember { mutableStateOf(0L) }
     var previewSeekRequestToken by remember { mutableStateOf(0L) }
     var previewAutoPlaySeekToken by remember { mutableStateOf(0L) }
+    var trimModeActive by remember { mutableStateOf(false) }
     var format by remember { mutableStateOf("9:16") }
     var exportMessage by remember { mutableStateOf<String?>(null) }
     var isExporting by remember { mutableStateOf(false) }
@@ -790,6 +791,7 @@ private fun GitzHome() {
                     seekRequestMs = previewSeekRequestMs,
                     seekRequestToken = previewSeekRequestToken,
                     autoPlaySeekRequestToken = previewAutoPlaySeekToken,
+                    pauseForTrimMode = trimModeActive,
                     onPositionChange = { previewPlayheadPositionMs = it },
                     onCaptionPositionChange = { x, y -> captionStyle = captionStyle.copy(offsetX = x, offsetY = y) },
                     onCaptionFontSizeChange = { size -> captionStyle = captionStyle.copy(fontSizeSp = size.coerceIn(12f, 48f)) },
@@ -803,6 +805,7 @@ private fun GitzHome() {
                 clips = footageTimeline.clips,
                 selectedClipId = selectedFootageClipId,
                 playheadPositionMs = previewPlayheadPositionMs,
+                onTrimModeChange = { trimModeActive = it },
                 onPlayheadSeek = { target ->
                     previewPlayheadPositionMs = target
                     previewSeekRequestMs = target
@@ -1900,6 +1903,7 @@ private fun VideoPreview(
     seekRequestMs: Long,
     seekRequestToken: Long,
     autoPlaySeekRequestToken: Long,
+    pauseForTrimMode: Boolean,
     onPositionChange: (Long) -> Unit,
     onCaptionPositionChange: (Float, Float) -> Unit,
     onCaptionFontSizeChange: (Float) -> Unit,
@@ -1975,6 +1979,14 @@ private fun VideoPreview(
             crossfadePlayer.release()
         }
     }
+    LaunchedEffect(pauseForTrimMode) {
+        if (pauseForTrimMode) {
+            player.pause()
+            player.playWhenReady = false
+            crossfadePlayer.pause()
+            isPlaying = false
+        }
+    }
     LaunchedEffect(seekRequestToken) {
         if (seekRequestToken > 0L) {
             player.pause()
@@ -2030,8 +2042,15 @@ private fun VideoPreview(
                 .coerceIn(0L, playlistDurations[targetClipIndex])
             player.seekTo(targetClipIndex, firstKeptPositionMs)
         } else player.seekTo(targetClipIndex, 0L)
-        player.playWhenReady = true
-        isPlaying = true
+        if (pauseForTrimMode) {
+            player.pause()
+            player.playWhenReady = false
+            crossfadePlayer.pause()
+            isPlaying = false
+        } else {
+            player.playWhenReady = true
+            isPlaying = true
+        }
         onDispose { player.removeListener(listener) }
     }
 
@@ -2316,6 +2335,7 @@ private fun TimelineEditor(
     clips: List<FootageClip>,
     selectedClipId: String?,
     playheadPositionMs: Long,
+    onTrimModeChange: (Boolean) -> Unit,
     onPlayheadSeek: (Long) -> Unit,
     onTimelineTap: (Long) -> Unit,
     captionWords: List<CaptionWord>,
@@ -2793,6 +2813,7 @@ private fun TimelineEditor(
                                             val targetClip = gestureClips[clipIndexAtDown]
                                             onSelect(targetClip)
                                             trimModeClipId = targetClip.id
+                                            onTrimModeChange(true)
                                             trimPreviewClipId = null
                                     trimPreviewStartMs = null
                                     trimPreviewEndMs = null
@@ -2895,6 +2916,7 @@ private fun TimelineEditor(
                                     // long-pressing this clip to reopen its full source trim view.
                                     if (trimHandleDragging && trimModeClipId != null) {
                                         trimModeClipId = null
+                                        onTrimModeChange(false)
                                         trimPreviewClipId = null
                                     trimPreviewStartMs = null
                                     trimPreviewEndMs = null
@@ -2905,6 +2927,7 @@ private fun TimelineEditor(
                                     if (!dragging && !longPressTriggered && tapOnTrimmedFootage &&
                                         trimHandleClipIndex < 0) {
                                         trimModeClipId = null
+                                        onTrimModeChange(false)
                                         trimPreviewClipId = null
                                         trimPreviewStartMs = null
                                         trimPreviewEndMs = null
@@ -2914,6 +2937,7 @@ private fun TimelineEditor(
                                     if (!dragging && !longPressTriggered && trimModeClipId != null &&
                                         trimHandleClipIndex < 0 && clipIndexAtDown < 0) {
                                         trimModeClipId = null
+                                        onTrimModeChange(false)
                                         trimPreviewClipId = null
                                     trimPreviewStartMs = null
                                     trimPreviewEndMs = null
