@@ -2827,39 +2827,39 @@ private fun TimelineEditor(
                                             val deltaMs = (dx / density / (pxPerSecond * zoomScale(trimClip.id)) * 1000f).toLong()
                                             if (trimHandleMode == 1) {
                                                 val newStart = (initialTrimStartMs + deltaMs).coerceIn(0L, initialTrimEndMs - 500L)
-                                                if (newStart != initialTrimStartMs) {
-                                                    trimLiveClipId = trimClip.id
-                                                    trimLiveStartMs = newStart
-                                                    trimLiveEndMs = initialTrimEndMs
-                                                    finalTrimStartMs = newStart
-                                                    finalTrimEndMs = initialTrimEndMs
-                                                    if (newStart > initialTrimStartMs) {
-                                                        trimPreviewClipId = trimClip.id
-                                                        trimPreviewStartMs = initialTrimStartMs
-                                                        trimPreviewEndMs = newStart
-                                                    } else {
-                                                        trimPreviewClipId = null
-                                                        trimPreviewStartMs = null
-                                                        trimPreviewEndMs = null
-                                                    }
+                                                // Apply the live range on every move, including a return to the
+                                                // starting point, so the block can both shrink and expand smoothly.
+                                                trimLiveClipId = trimClip.id
+                                                trimLiveStartMs = newStart
+                                                trimLiveEndMs = initialTrimEndMs
+                                                finalTrimStartMs = newStart
+                                                finalTrimEndMs = initialTrimEndMs
+                                                if (newStart > initialTrimStartMs) {
+                                                    trimPreviewClipId = trimClip.id
+                                                    trimPreviewStartMs = initialTrimStartMs
+                                                    trimPreviewEndMs = newStart
+                                                } else {
+                                                    trimPreviewClipId = null
+                                                    trimPreviewStartMs = null
+                                                    trimPreviewEndMs = null
                                                 }
                                             } else {
                                                 val newEnd = (initialTrimEndMs + deltaMs).coerceIn(initialTrimStartMs + 500L, trimClip.sourceDurationMs)
-                                                if (newEnd != initialTrimEndMs) {
-                                                    trimLiveClipId = trimClip.id
-                                                    trimLiveStartMs = initialTrimStartMs
-                                                    trimLiveEndMs = newEnd
-                                                    finalTrimStartMs = initialTrimStartMs
-                                                    finalTrimEndMs = newEnd
-                                                    if (newEnd < initialTrimEndMs) {
-                                                        trimPreviewClipId = trimClip.id
-                                                        trimPreviewStartMs = newEnd
-                                                        trimPreviewEndMs = initialTrimEndMs
-                                                    } else {
-                                                        trimPreviewClipId = null
-                                                        trimPreviewStartMs = null
-                                                        trimPreviewEndMs = null
-                                                    }
+                                                // Keep the IN bound fixed while OUT moves; also allow moving
+                                                // OUT back to its original position without stale preview width.
+                                                trimLiveClipId = trimClip.id
+                                                trimLiveStartMs = initialTrimStartMs
+                                                trimLiveEndMs = newEnd
+                                                finalTrimStartMs = initialTrimStartMs
+                                                finalTrimEndMs = newEnd
+                                                if (newEnd < initialTrimEndMs) {
+                                                    trimPreviewClipId = trimClip.id
+                                                    trimPreviewStartMs = newEnd
+                                                    trimPreviewEndMs = initialTrimEndMs
+                                                } else {
+                                                    trimPreviewClipId = null
+                                                    trimPreviewStartMs = null
+                                                    trimPreviewEndMs = null
                                                 }
                                             }
                                             change.consume()
