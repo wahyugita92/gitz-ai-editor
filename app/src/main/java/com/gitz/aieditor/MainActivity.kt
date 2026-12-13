@@ -2617,8 +2617,6 @@ private fun TimelineEditor(
                     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(0.dp)) {
                         clips.forEachIndexed { index, clip ->
                             val isTrimming = clip.id == trimModeClipId
-                            val sourceWidth = (clip.sourceDurationMs / 1000f * pxPerSecond * zoomScale(clip.id))
-                                .coerceAtLeast((30f * zoomScale(clip.id)).coerceAtLeast(8f)).dp
                             // Render only the retained IN..OUT range. The excluded source
                             // portions are not part of the visible block or timeline layout.
                             val activeWidth = clipWidthPx(clip).coerceAtLeast(20f).dp
