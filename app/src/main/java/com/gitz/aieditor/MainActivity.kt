@@ -2623,27 +2623,45 @@ private fun TimelineEditor(
                             val clipColor = footageColor(clip.colorIndex)
                             val displayWidth = if (isTrimming) sourceWidth else activeWidth
                             Box(Modifier.width(displayWidth).fillMaxHeight().clip(RoundedCornerShape(4.dp))
-                                // Keep the whole source clip visually uniform in trim mode.
-                                // Only the draggable IN/OUT grips indicate the trim boundaries.
-                                .background(clipColor.copy(alpha = if (clip.id == selectedClipId) 1f else 0.78f))
+                                .background(if (isTrimming) Color(0xFF17191E) else clipColor.copy(alpha = if (clip.id == selectedClipId) 1f else 0.78f))
                                 .border(if (clip.id == selectedClipId) 2.dp else 1.dp, if (clip.id == selectedClipId) Color.White else clipColor, RoundedCornerShape(4.dp))
                             ) {
                                 if (isTrimming) {
+                                    // Previously excluded source ranges are never shown.
+                                    // Red is reserved only for the newly excluded segment in this live drag.
+                                    Box(Modifier.offset(x = leftTrimWidth).width(activeWidth).fillMaxHeight().background(clipColor.copy(alpha = 0.9f)))
+                                    val previewStart = trimPreviewStartMs
+                                    val previewEnd = trimPreviewEndMs
+                                    if (trimPreviewClipId == clip.id && previewStart != null && previewEnd != null && previewEnd > previewStart) {
+                                        val sourceDuration = clip.sourceDurationMs.coerceAtLeast(1L).toFloat()
+                                        val previewLeft = sourceWidth * (previewStart / sourceDuration)
+                                        val previewWidth = sourceWidth * ((previewEnd - previewStart) / sourceDuration)
+                                        Box(Modifier.offset(x = previewLeft).width(previewWidth).fillMaxHeight().background(Color(0xFFE53945)))
+                                    }
+                                    Column(Modifier.offset(x = leftTrimWidth).width(activeWidth).fillMaxHeight().padding(horizontal = 5.dp, vertical = 4.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                                        Text("${index + 1} · ${clip.label}", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                        Text("${clip.durationMs / 1000L}s", color = Color(0xFFC6D2E2), fontSize = 8.sp)
+                                    }
+                                    // Trim boundaries mark the exact retained IN and OUT edges.
+                                    Box(Modifier.align(Alignment.CenterStart).offset(x = leftTrimWidth - 1.dp).width(2.dp).fillMaxHeight().background(Color(0xFFFFD166)))
+                                    Box(Modifier.align(Alignment.CenterStart).offset(x = leftTrimWidth + activeWidth - 1.dp).width(2.dp).fillMaxHeight().background(Color(0xFFFFD166)))
+                                    Text("IN", Modifier.align(Alignment.TopStart).offset(x = leftTrimWidth + 2.dp, y = 2.dp), color = Color(0xFFFFE3A1), fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                                    Text("OUT", Modifier.align(Alignment.TopStart).offset(x = leftTrimWidth + activeWidth - 22.dp, y = 2.dp), color = Color(0xFFFFE3A1), fontSize = 7.sp, fontWeight = FontWeight.Bold)
                                     Box(
                                         Modifier.align(Alignment.CenterStart).offset(x = leftTrimWidth - 6.dp)
                                             .width(12.dp).fillMaxHeight()
-                                            .background(Color(0xFF42A5F5), RoundedCornerShape(3.dp)),
+                                            .background(Color(0xFFFFD166), RoundedCornerShape(3.dp)),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Box(Modifier.width(2.dp).height(20.dp).background(Color.White, RoundedCornerShape(2.dp)))
+                                        Box(Modifier.width(2.dp).height(20.dp).background(Color(0xFF382B18), RoundedCornerShape(2.dp)))
                                     }
                                     Box(
                                         Modifier.align(Alignment.CenterStart).offset(x = leftTrimWidth + activeWidth - 6.dp)
                                             .width(12.dp).fillMaxHeight()
-                                            .background(Color(0xFF42A5F5), RoundedCornerShape(3.dp)),
+                                            .background(Color(0xFFFFD166), RoundedCornerShape(3.dp)),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Box(Modifier.width(2.dp).height(20.dp).background(Color.White, RoundedCornerShape(2.dp)))
+                                        Box(Modifier.width(2.dp).height(20.dp).background(Color(0xFF382B18), RoundedCornerShape(2.dp)))
                                     }
                                 } else {
                                     Column(Modifier.fillMaxSize().padding(horizontal = 5.dp, vertical = 4.dp), verticalArrangement = Arrangement.SpaceBetween) {
