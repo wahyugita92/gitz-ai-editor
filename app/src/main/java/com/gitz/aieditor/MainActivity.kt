@@ -2533,26 +2533,40 @@ private fun TimelineEditor(
                         Modifier.width(rulerWidth).height(34.dp)
                             .clip(RoundedCornerShape(3.dp))
                             .background(Color(0xFF17191E))
-                             .pointerInput(displayedTimelineDuration, pxPerSecond, enabled, clips, clipZoomScales) {
+                             .pointerInput(displayedTimelineDuration, pxPerSecond, enabled, clips, clipZoomScales, trimModeClipId) {
                                 detectTapGestures { tap ->
                                     if (enabled) {
-                                        // Use the zoom-aware timeline mapping and autoplay from the exact tapped time.
                                         val target = timelinePxToTime(tap.x / density + timelineScroll.value / density).coerceIn(0L, displayedTimelineDuration)
-                                        onTimelineTap(target)
+                                        if (trimModeClipId != null) {
+                                            // In Trim Mode, ruler taps seek to a still frame; never start playback.
+                                            trimModePlayheadMs = target
+                                            trimModePlayheadFixedX = timelineTimeToPx(target)
+                                            onPlayheadSeek(target)
+                                        } else {
+                                            onTimelineTap(target)
+                                        }
                                     }
                                 }
                             }
-                            .pointerInput(displayedTimelineDuration, pxPerSecond, enabled) {
+                            .pointerInput(displayedTimelineDuration, pxPerSecond, enabled, trimModeClipId) {
                                 if (enabled) {
                                     var dragTarget = rulerPlayheadMs
                                     detectDragGestures(
                                         onDragStart = { start ->
                                             dragTarget = timelinePxToTime(start.x / density + timelineScroll.value / density).coerceIn(0L, displayedTimelineDuration)
+                                            if (trimModeClipId != null) {
+                                                trimModePlayheadMs = dragTarget
+                                                trimModePlayheadFixedX = timelineTimeToPx(dragTarget)
+                                            }
                                             onPlayheadSeek(dragTarget)
                                         },
                                         onDrag = { change, amount ->
                                             change.consume()
                                             dragTarget = timelinePxToTime(change.position.x / density + timelineScroll.value / density).coerceIn(0L, displayedTimelineDuration)
+                                            if (trimModeClipId != null) {
+                                                trimModePlayheadMs = dragTarget
+                                                trimModePlayheadFixedX = timelineTimeToPx(dragTarget)
+                                            }
                                             onPlayheadSeek(dragTarget)
                                         }
                                     )
