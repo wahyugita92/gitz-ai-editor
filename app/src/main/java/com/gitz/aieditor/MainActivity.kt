@@ -2359,6 +2359,8 @@ private fun TimelineEditor(
     val pxPerSecond = timelineZoom
     val timelineScroll = rememberScrollState()
     var trimModeClipId by remember { mutableStateOf<String?>(null) }
+    // Preserve the selected footage's exact horizontal timeline position for the whole trim session.
+    var trimModeClipStartPx by remember { mutableStateOf<Float?>(null) }
     // Only the newly excluded segment from the current handle gesture may appear red.
     var trimPreviewClipId by remember { mutableStateOf<String?>(null) }
     var trimPreviewStartMs by remember { mutableStateOf<Long?>(null) }
@@ -2634,7 +2636,10 @@ private fun TimelineEditor(
                             // Keep the original footage block fixed at full source width.
                             // Unused ranges are not drawn as separate black, red, or transparent regions.
                             val displayWidth = if (isTrimming) sourceWidth else activeWidth
-                            Box(Modifier.width(displayWidth).fillMaxHeight().clip(RoundedCornerShape(4.dp))
+                            val frozenPositionOffset = if (isTrimming && trimModeClipStartPx != null) {
+                                (trimModeClipStartPx!! - clipStartPx(index)).dp
+                            } else 0.dp
+                            Box(Modifier.offset(x = frozenPositionOffset).width(displayWidth).fillMaxHeight().clip(RoundedCornerShape(4.dp))
                                 // Keep the full source footprint fixed, but paint only the retained
                                 // IN..OUT portion. Excluded source ranges use the normal timeline
                                 // surface color, so no trimmed footage block/region is visible.
@@ -2833,6 +2838,9 @@ private fun TimelineEditor(
                                                         targetClip.sourceDurationMs.coerceAtLeast(1L)) * sourceWidthDp
                                                 }
                                             }
+                                            // Snapshot the clip's left edge before entering Trim Mode. This applies
+                                            // equally to never-trimmed and previously-trimmed footage.
+                                            trimModeClipStartPx = clipStartAtDownPx / density
                                             trimModeRulerStartMs = targetClip.trimStartMs
                                             trimModeRulerClipDurationMs = targetClip.durationMs
                                             trimModeRulerTotalDurationMs = totalDuration
@@ -2941,6 +2949,7 @@ private fun TimelineEditor(
                                     // long-pressing this clip to reopen its full source trim view.
                                     if (trimHandleDragging && trimModeClipId != null) {
                                         trimModeClipId = null
+                                        trimModeClipStartPx = null
                                         onTrimModeChange(false)
                                         trimPreviewClipId = null
                                     trimPreviewStartMs = null
