@@ -2953,6 +2953,7 @@ private fun TimelineEditor(
                                         trimPreviewStartMs = null
                                         trimPreviewEndMs = null
                                         trimModePlayheadMs = null
+                                        trimModePlayheadFixedX = null
                                     }
                                     // Tapping empty timeline space also exits trim mode.
                                     if (!dragging && !longPressTriggered && trimModeClipId != null &&
@@ -2963,6 +2964,7 @@ private fun TimelineEditor(
                                     trimPreviewStartMs = null
                                     trimPreviewEndMs = null
                                         trimModePlayheadMs = null
+                                        trimModePlayheadFixedX = null
                                     }
                                     if (!dragging && !longPressTriggered && !tapOnTrimmedFootage && pendingTransitionStyle == null && clipIndexAtDown >= 0) {
                                         val targetClip = clips[clipIndexAtDown]
