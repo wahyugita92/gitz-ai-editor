@@ -2367,6 +2367,8 @@ private fun TimelineEditor(
     // Freeze the playhead's timeline coordinate when trim mode starts.
     // Dragging IN/OUT changes clip duration, but must not move the indicator.
     var trimModePlayheadMs by remember { mutableStateOf<Long?>(null) }
+    // Freeze the playhead's visual timeline coordinate while IN/OUT handles change the trim range.
+    var trimModePlayheadFixedX by remember { mutableStateOf<Float?>(null) }
     var pendingDeleteClip by remember { mutableStateOf<FootageClip?>(null) }
     val appContext = LocalContext.current
     var dontShowDeleteConfirmation by remember {
@@ -2528,7 +2530,7 @@ private fun TimelineEditor(
                     // Ruler: time labels on top, second ticks below, with a red synced playhead marker.
                     val rulerWidth = timelineWidthPx().coerceAtLeast(42f).dp
                     val rulerPlayheadMs = (trimModePlayheadMs ?: playheadPositionMs).coerceIn(0L, displayedTimelineDuration)
-                    val rulerPlayheadX = timelineTimeToPx(rulerPlayheadMs).dp
+                    val rulerPlayheadX = (trimModePlayheadFixedX ?: timelineTimeToPx(rulerPlayheadMs)).dp
                     Box(
                         Modifier.width(rulerWidth).height(34.dp)
                             .clip(RoundedCornerShape(3.dp))
@@ -2587,7 +2589,7 @@ private fun TimelineEditor(
                                     strokeWidth = if (major) 1.3.dp.toPx() else 0.8.dp.toPx()
                                 )
                             }
-                            val playX = timelineTimeToPx(rulerPlayheadMs) * density
+                            val playX = (trimModePlayheadFixedX ?: timelineTimeToPx(rulerPlayheadMs)) * density
                             drawLine(
                                 color = Color(0xFFFF5252),
                                 start = androidx.compose.ui.geometry.Offset(playX, 12.dp.toPx()),
@@ -2812,7 +2814,25 @@ private fun TimelineEditor(
                                         if (pointerStillDown && !dragging && enabled && clipIndexAtDown >= 0) {
                                             val targetClip = gestureClips[clipIndexAtDown]
                                             onSelect(targetClip)
+                                            // Capture the playhead's timeline X before the selected clip
+                                            // expands to its full source width in Trim Mode.
+                                            val normalPlayheadX = timelineTimeToPx(playheadPositionMs)
+                                            val sourceWidthDp = targetClip.sourceDurationMs / 1000f * pxPerSecond * zoomScale(targetClip.id)
+                                            val compactWidthDp = clipWidthPx(targetClip)
+                                            val clipStartDp = clipStartAtDownPx / density
+                                            val clipEndTimelineMs = clipStartAtDownMs + targetClip.durationMs
+                                            val fixedPlayheadX = when {
+                                                playheadPositionMs < clipStartAtDownMs -> normalPlayheadX
+                                                playheadPositionMs > clipEndTimelineMs -> normalPlayheadX + sourceWidthDp - compactWidthDp
+                                                else -> {
+                                                    val sourcePlayheadMs = targetClip.trimStartMs +
+                                                        (playheadPositionMs - clipStartAtDownMs).coerceIn(0L, targetClip.durationMs)
+                                                    clipStartDp + (sourcePlayheadMs.toFloat() /
+                                                        targetClip.sourceDurationMs.coerceAtLeast(1L)) * sourceWidthDp
+                                                }
+                                            }
                                             trimModeClipId = targetClip.id
+                                            trimModePlayheadFixedX = fixedPlayheadX
                                             onTrimModeChange(true)
                                             trimPreviewClipId = null
                                     trimPreviewStartMs = null
@@ -2921,6 +2941,7 @@ private fun TimelineEditor(
                                     trimPreviewStartMs = null
                                     trimPreviewEndMs = null
                                         trimModePlayheadMs = null
+                                        trimModePlayheadFixedX = null
                                     }
                                     // A single tap directly on the footage being trimmed exits Trim Mode.
                                     // This is separate from handle dragging and does not change trim values.
@@ -3127,7 +3148,7 @@ private fun TimelineEditor(
                     val boundedPlayhead = indicatorPositionMs.coerceIn(0L, displayedTimelineDuration)
                     // Every timeline layer uses the same linear time-to-pixel mapping.
                     // Clip blocks are laid out edge-to-edge, so no per-clip visual offset belongs here.
-                    val playheadX = timelineTimeToPx(boundedPlayhead).dp
+                    val playheadX = (trimModePlayheadFixedX ?: timelineTimeToPx(boundedPlayhead)).dp
                     // The playhead is a visual indicator only on the footage track.
                     // All seeking gestures are handled exclusively by the ruler above.
                     Box(
