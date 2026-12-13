@@ -2767,12 +2767,20 @@ private fun TimelineEditor(
                                     var clipCursorPx = 0f
                                     var clipStartMs = 0L
                                     var clipStartAtDownPx = 0f
+                                    var tapOnTrimmedFootage = false
                                     gestureClips.forEachIndexed { i, item ->
-                                        val widthPx = clipWidthPx(item) * density
+                                        // Trim mode renders the selected source at its full source width.
+                                        // Use that same width for hit testing so a tap on the visible
+                                        // footage is recognized even outside the retained IN/OUT range.
+                                        val widthPx = if (item.id == trimModeClipId) {
+                                            (item.sourceDurationMs / 1000f * pxPerSecond * zoomScale(item.id))
+                                                .coerceAtLeast((30f * zoomScale(item.id)).coerceAtLeast(8f)) * density
+                                        } else clipWidthPx(item) * density
                                         if (clipIndexAtDown == -1 && startX >= clipCursorPx && startX <= clipCursorPx + widthPx) {
                                             clipIndexAtDown = i
                                             clipStartAtDownMs = clipStartMs
                                             clipStartAtDownPx = clipCursorPx
+                                            tapOnTrimmedFootage = item.id == trimModeClipId
                                         }
                                         clipCursorPx += widthPx
                                         clipStartMs += item.durationMs
@@ -2892,6 +2900,16 @@ private fun TimelineEditor(
                                     trimPreviewEndMs = null
                                         trimModePlayheadMs = null
                                     }
+                                    // A single tap directly on the footage being trimmed exits Trim Mode.
+                                    // This is separate from handle dragging and does not change trim values.
+                                    if (!dragging && !longPressTriggered && tapOnTrimmedFootage &&
+                                        trimHandleClipIndex < 0) {
+                                        trimModeClipId = null
+                                        trimPreviewClipId = null
+                                        trimPreviewStartMs = null
+                                        trimPreviewEndMs = null
+                                        trimModePlayheadMs = null
+                                    }
                                     // Tapping empty timeline space also exits trim mode.
                                     if (!dragging && !longPressTriggered && trimModeClipId != null &&
                                         trimHandleClipIndex < 0 && clipIndexAtDown < 0) {
@@ -2901,7 +2919,7 @@ private fun TimelineEditor(
                                     trimPreviewEndMs = null
                                         trimModePlayheadMs = null
                                     }
-                                    if (!dragging && !longPressTriggered && pendingTransitionStyle == null && clipIndexAtDown >= 0) {
+                                    if (!dragging && !longPressTriggered && !tapOnTrimmedFootage && pendingTransitionStyle == null && clipIndexAtDown >= 0) {
                                         val targetClip = clips[clipIndexAtDown]
                                         onSelect(targetClip)
                                         val localMs = ((startX - clipStartAtDownPx) / density / clipWidthPx(targetClip) * shownDurationMs(targetClip)).toLong()
