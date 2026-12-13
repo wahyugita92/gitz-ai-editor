@@ -2413,12 +2413,7 @@ private fun TimelineEditor(
             val duration = clip.durationMs.coerceAtLeast(1L)
             if (remainingPx <= width) {
                 val fraction = (remainingPx / width).coerceIn(0f, 1f)
-                val localMs = if (clip.id == trimModeClipId) {
-                    (fraction * clip.sourceDurationMs - clip.trimStartMs)
-                        .toLong().coerceIn(0L, duration)
-                } else {
-                    (fraction * duration).toLong().coerceIn(0L, duration)
-                }
+                val localMs = (fraction * duration).toLong().coerceIn(0L, duration)
                 return (elapsedMs + localMs).coerceAtMost(displayedTimelineDuration)
             }
             remainingPx -= width
