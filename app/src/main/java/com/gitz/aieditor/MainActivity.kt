@@ -2817,7 +2817,8 @@ private fun TimelineEditor(
                                             // Capture the playhead's timeline X before the selected clip
                                             // expands to its full source width in Trim Mode.
                                             val normalPlayheadX = timelineTimeToPx(playheadPositionMs)
-                                            val sourceWidthDp = targetClip.sourceDurationMs / 1000f * pxPerSecond * zoomScale(targetClip.id)
+                                            val sourceWidthDp = (targetClip.sourceDurationMs / 1000f * pxPerSecond * zoomScale(targetClip.id))
+                                                .coerceAtLeast((30f * zoomScale(targetClip.id)).coerceAtLeast(8f))
                                             val compactWidthDp = clipWidthPx(targetClip)
                                             val clipStartDp = clipStartAtDownPx / density
                                             val clipEndTimelineMs = clipStartAtDownMs + targetClip.durationMs
