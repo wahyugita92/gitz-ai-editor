@@ -2651,7 +2651,12 @@ private fun TimelineEditor(
                                             .fillMaxHeight()
                                             .background(clipColor.copy(alpha = if (clip.id == selectedClipId) 1f else 0.95f))
                                     )
-                                    Column(Modifier.fillMaxSize().padding(horizontal = 5.dp, vertical = 4.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                                    Column(
+                                        Modifier.align(Alignment.CenterStart).offset(x = leftTrimWidth)
+                                            .width(activeWidth).fillMaxHeight()
+                                            .padding(horizontal = 5.dp, vertical = 4.dp),
+                                        verticalArrangement = Arrangement.SpaceBetween
+                                    ) {
                                         Text("${index + 1} · ${clip.label}", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                         Text("${clip.durationMs / 1000L}s", color = Color(0xFFC6D2E2), fontSize = 8.sp)
                                     }
