@@ -2627,9 +2627,7 @@ private fun TimelineEditor(
                                 .border(if (clip.id == selectedClipId) 2.dp else 1.dp, if (clip.id == selectedClipId) Color.White else clipColor, RoundedCornerShape(4.dp))
                             ) {
                                 if (isTrimming) {
-                                    // Previously excluded source ranges are never shown.
-                                    // Red is reserved only for the newly excluded segment in this live drag.
-                                    Box(Modifier.offset(x = leftTrimWidth).width(activeWidth).fillMaxHeight().background(clipColor.copy(alpha = 0.9f)))
+                                    // Entire source footage stays visually uniform while trimming.
                                     // Trim preview is intentionally not painted: excluded ranges remain visually identical.
                                     Column(Modifier.offset(x = leftTrimWidth).width(activeWidth).fillMaxHeight().padding(horizontal = 5.dp, vertical = 4.dp), verticalArrangement = Arrangement.SpaceBetween) {
                                         Text("${index + 1} · ${clip.label}", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
