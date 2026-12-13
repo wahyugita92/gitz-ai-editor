@@ -2780,18 +2780,9 @@ private fun TimelineEditor(
                                             val sourceWidthDp = (targetClip.sourceDurationMs / 1000f * pxPerSecond * zoomScale(targetClip.id))
                                                 .coerceAtLeast((30f * zoomScale(targetClip.id)).coerceAtLeast(8f))
                                             val compactWidthDp = clipWidthPx(targetClip)
-                                            val clipStartDp = clipStartAtDownPx / density
-                                            val clipEndTimelineMs = clipStartAtDownMs + targetClip.durationMs
-                                            val fixedPlayheadX = when {
-                                                playheadPositionMs < clipStartAtDownMs -> normalPlayheadX
-                                                playheadPositionMs > clipEndTimelineMs -> normalPlayheadX + sourceWidthDp - compactWidthDp
-                                                else -> {
-                                                    val sourcePlayheadMs = targetClip.trimStartMs +
-                                                        (playheadPositionMs - clipStartAtDownMs).coerceIn(0L, targetClip.durationMs)
-                                                    clipStartDp + (sourcePlayheadMs.toFloat() /
-                                                        targetClip.sourceDurationMs.coerceAtLeast(1L)) * sourceWidthDp
-                                                }
-                                            }
+                                            // Entering Trim Mode no longer changes the clip's width or position,
+                                            // so preserve the existing playhead X coordinate exactly.
+                                            val fixedPlayheadX = normalPlayheadX
                                             trimModeClipId = targetClip.id
                                             trimModePlayheadFixedX = fixedPlayheadX
                                             onTrimModeChange(true)
