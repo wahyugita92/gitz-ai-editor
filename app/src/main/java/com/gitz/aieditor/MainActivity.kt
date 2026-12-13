@@ -2369,6 +2369,10 @@ private fun TimelineEditor(
     var trimModePlayheadMs by remember { mutableStateOf<Long?>(null) }
     // Freeze the playhead's visual timeline coordinate while IN/OUT handles change the trim range.
     var trimModePlayheadFixedX by remember { mutableStateOf<Float?>(null) }
+    // Freeze ruler mapping for the entire trim session; handle movement must not remap time.
+    var trimModeRulerStartMs by remember { mutableStateOf<Long?>(null) }
+    var trimModeRulerClipDurationMs by remember { mutableStateOf<Long?>(null) }
+    var trimModeRulerTotalDurationMs by remember { mutableStateOf<Long?>(null) }
     var pendingDeleteClip by remember { mutableStateOf<FootageClip?>(null) }
     val appContext = LocalContext.current
     var dontShowDeleteConfirmation by remember {
@@ -2380,7 +2384,7 @@ private fun TimelineEditor(
     var rememberDeleteChoice by remember { mutableStateOf(false) }
     // The ruler always represents the edited timeline duration. Opening trim mode
     // must not stretch the playback clock to the full source duration.
-    val displayedTimelineDuration = totalDuration
+    val displayedTimelineDuration = trimModeRulerTotalDurationMs ?: totalDuration
     var clipZoomScales by remember { mutableStateOf<Map<String, Float>>(emptyMap()) }
     fun zoomScale(clipId: String): Float = clipZoomScales[clipId] ?: 1f
     fun shownDurationMs(clip: FootageClip): Long =
@@ -2394,13 +2398,13 @@ private fun TimelineEditor(
         var remaining = timeMs.coerceAtLeast(0L)
         var x = 0f
         clips.forEach { clip ->
-            val duration = clip.durationMs.coerceAtLeast(1L)
+            val frozenTrimClip = clip.id == trimModeClipId && trimModeRulerStartMs != null
+            val duration = (if (frozenTrimClip) trimModeRulerClipDurationMs else clip.durationMs)?.coerceAtLeast(1L) ?: clip.durationMs.coerceAtLeast(1L)
             val width = clipWidthPx(clip)
             if (remaining <= duration) {
-                // The timeline is drawn at source width in Trim Mode, while the playback
-                // clock still advances only through the retained IN..OUT duration.
-                val sourceTime = if (clip.id == trimModeClipId) clip.trimStartMs + remaining else remaining
-                val sourceDuration = if (clip.id == trimModeClipId) clip.sourceDurationMs.coerceAtLeast(1L) else duration
+                // Map ticks with the IN/duration captured at Trim Mode entry, not live handle values.
+                val sourceTime = if (frozenTrimClip) trimModeRulerStartMs!! + remaining else remaining
+                val sourceDuration = if (frozenTrimClip) clip.sourceDurationMs.coerceAtLeast(1L) else duration
                 return x + (sourceTime.toFloat() / sourceDuration).coerceIn(0f, 1f) * width
             }
             x += width
@@ -2412,12 +2416,13 @@ private fun TimelineEditor(
         var remainingPx = px.coerceAtLeast(0f)
         var elapsedMs = 0L
         clips.forEach { clip ->
+            val frozenTrimClip = clip.id == trimModeClipId && trimModeRulerStartMs != null
+            val duration = (if (frozenTrimClip) trimModeRulerClipDurationMs else clip.durationMs)?.coerceAtLeast(1L) ?: clip.durationMs.coerceAtLeast(1L)
             val width = clipWidthPx(clip).coerceAtLeast(1f)
-            val duration = clip.durationMs.coerceAtLeast(1L)
             if (remainingPx <= width) {
                 val fraction = (remainingPx / width).coerceIn(0f, 1f)
-                val localMs = if (clip.id == trimModeClipId) {
-                    (fraction * clip.sourceDurationMs - clip.trimStartMs).toLong().coerceIn(0L, duration)
+                val localMs = if (frozenTrimClip) {
+                    (fraction * clip.sourceDurationMs - trimModeRulerStartMs!!).toLong().coerceIn(0L, duration)
                 } else {
                     (fraction * duration).toLong().coerceIn(0L, duration)
                 }
@@ -2828,6 +2833,9 @@ private fun TimelineEditor(
                                                         targetClip.sourceDurationMs.coerceAtLeast(1L)) * sourceWidthDp
                                                 }
                                             }
+                                            trimModeRulerStartMs = targetClip.trimStartMs
+                                            trimModeRulerClipDurationMs = targetClip.durationMs
+                                            trimModeRulerTotalDurationMs = totalDuration
                                             trimModeClipId = targetClip.id
                                             trimModePlayheadFixedX = fixedPlayheadX
                                             onTrimModeChange(true)
@@ -2939,6 +2947,9 @@ private fun TimelineEditor(
                                     trimPreviewEndMs = null
                                         trimModePlayheadMs = null
                                         trimModePlayheadFixedX = null
+                                        trimModeRulerStartMs = null
+                                        trimModeRulerClipDurationMs = null
+                                        trimModeRulerTotalDurationMs = null
                                     }
                                     // A single tap directly on the footage being trimmed exits Trim Mode.
                                     // This is separate from handle dragging and does not change trim values.
@@ -2951,6 +2962,9 @@ private fun TimelineEditor(
                                         trimPreviewEndMs = null
                                         trimModePlayheadMs = null
                                         trimModePlayheadFixedX = null
+                                        trimModeRulerStartMs = null
+                                        trimModeRulerClipDurationMs = null
+                                        trimModeRulerTotalDurationMs = null
                                     }
                                     // Tapping empty timeline space also exits trim mode.
                                     if (!dragging && !longPressTriggered && trimModeClipId != null &&
@@ -2962,6 +2976,9 @@ private fun TimelineEditor(
                                     trimPreviewEndMs = null
                                         trimModePlayheadMs = null
                                         trimModePlayheadFixedX = null
+                                        trimModeRulerStartMs = null
+                                        trimModeRulerClipDurationMs = null
+                                        trimModeRulerTotalDurationMs = null
                                     }
                                     if (!dragging && !longPressTriggered && !tapOnTrimmedFootage && pendingTransitionStyle == null && clipIndexAtDown >= 0) {
                                         val targetClip = clips[clipIndexAtDown]
