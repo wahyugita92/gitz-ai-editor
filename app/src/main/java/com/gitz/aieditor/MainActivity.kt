@@ -2645,21 +2645,21 @@ private fun TimelineEditor(
                             val clipColor = footageColor(clip.colorIndex)
                             val displayWidth = if (isTrimming) sourceWidth else activeWidth
                             Box(Modifier.width(displayWidth).fillMaxHeight().clip(RoundedCornerShape(4.dp))
-                                .background(clipColor.copy(alpha = if (clip.id == selectedClipId || isTrimming) 1f else 0.78f))
-                                .border(if (clip.id == selectedClipId) 2.dp else 1.dp, if (clip.id == selectedClipId) Color.White else clipColor, RoundedCornerShape(4.dp))
+                                // In Trim Mode the source-sized container remains fixed, but only
+                                // the retained IN..OUT range is painted. Excluded source ranges are
+                                // transparent (not black/red) while either handle is dragged.
+                                .background(if (isTrimming) Color.Transparent else clipColor.copy(alpha = if (clip.id == selectedClipId) 1f else 0.78f))
+                                .border(
+                                    if (clip.id == selectedClipId && !isTrimming) 2.dp else 0.dp,
+                                    if (clip.id == selectedClipId && !isTrimming) Color.White else Color.Transparent,
+                                    RoundedCornerShape(4.dp)
+                                )
                             ) {
                                 if (isTrimming) {
-                                    // Previously excluded source ranges are never shown.
-                                    // Red is reserved only for the newly excluded segment in this live drag.
-                                    Box(Modifier.offset(x = leftTrimWidth).width(activeWidth).fillMaxHeight().background(clipColor.copy(alpha = 0.9f)))
-                                    val previewStart = trimPreviewStartMs
-                                    val previewEnd = trimPreviewEndMs
-                                    if (trimPreviewClipId == clip.id && previewStart != null && previewEnd != null && previewEnd > previewStart) {
-                                        val sourceDuration = clip.sourceDurationMs.coerceAtLeast(1L).toFloat()
-                                        val previewLeft = sourceWidth * (previewStart / sourceDuration)
-                                        val previewWidth = sourceWidth * ((previewEnd - previewStart) / sourceDuration)
-                                        Box(Modifier.offset(x = previewLeft).width(previewWidth).fillMaxHeight().background(Color(0xFFE53945)))
-                                    }
+                                    // Draw only the retained range; the full source-width layout
+                                    // stays anchored so IN and OUT handles move independently.
+                                    Box(Modifier.offset(x = leftTrimWidth).width(activeWidth).fillMaxHeight()
+                                        .background(clipColor.copy(alpha = 0.95f)))
                                     Column(Modifier.offset(x = leftTrimWidth).width(activeWidth).fillMaxHeight().padding(horizontal = 5.dp, vertical = 4.dp), verticalArrangement = Arrangement.SpaceBetween) {
                                         Text("${index + 1} · ${clip.label}", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                         Text("${clip.durationMs / 1000L}s", color = Color(0xFFC6D2E2), fontSize = 8.sp)
