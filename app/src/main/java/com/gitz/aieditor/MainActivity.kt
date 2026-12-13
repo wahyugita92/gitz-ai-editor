@@ -2397,18 +2397,10 @@ private fun TimelineEditor(
             val duration = clip.durationMs.coerceAtLeast(1L)
             val width = clipWidthPx(clip)
             if (remaining <= duration) {
-                // During trim mode the clip is drawn at source width, but the ruler
+                // The timeline is drawn at source width in Trim Mode, while the playback
                 // clock still advances only through the retained IN..OUT duration.
-                val sourceTime = if (clip.id == trimModeClipId) {
-                    clip.trimStartMs + remaining
-                } else {
-                    remaining
-                }
-                val sourceDuration = if (clip.id == trimModeClipId) {
-                    clip.sourceDurationMs.coerceAtLeast(1L)
-                } else {
-                    duration
-                }
+                val sourceTime = if (clip.id == trimModeClipId) clip.trimStartMs + remaining else remaining
+                val sourceDuration = if (clip.id == trimModeClipId) clip.sourceDurationMs.coerceAtLeast(1L) else duration
                 return x + (sourceTime.toFloat() / sourceDuration).coerceIn(0f, 1f) * width
             }
             x += width
@@ -2425,8 +2417,7 @@ private fun TimelineEditor(
             if (remainingPx <= width) {
                 val fraction = (remainingPx / width).coerceIn(0f, 1f)
                 val localMs = if (clip.id == trimModeClipId) {
-                    (fraction * clip.sourceDurationMs - clip.trimStartMs)
-                        .toLong().coerceIn(0L, duration)
+                    (fraction * clip.sourceDurationMs - clip.trimStartMs).toLong().coerceIn(0L, duration)
                 } else {
                     (fraction * duration).toLong().coerceIn(0L, duration)
                 }
@@ -2632,23 +2623,14 @@ private fun TimelineEditor(
                         clips.forEachIndexed { index, clip ->
                             val isTrimming = clip.id == trimModeClipId
                             val sourceWidth = (clip.sourceDurationMs / 1000f * pxPerSecond * zoomScale(clip.id)).coerceAtLeast((30f * zoomScale(clip.id)).coerceAtLeast(8f)).dp
-                            val leftTrimWidth = if (isTrimming) {
-                                sourceWidth * (clip.trimStartMs.toFloat() / clip.sourceDurationMs.coerceAtLeast(1L))
-                            } else 0.dp
-                            val activeWidth = if (isTrimming) {
-                                sourceWidth * (clip.durationMs.toFloat() / clip.sourceDurationMs.coerceAtLeast(1L))
-                            } else clipWidthPx(clip).coerceAtLeast(20f).dp
-                            // Keep the trim canvas anchored to the original source width.
-                            // Calculate the right excluded area as the remainder after IN + retained range,
-                            // so dragging OUT left always paints the newly excluded footage red.
-                            val rightTrimWidth = (sourceWidth - leftTrimWidth - activeWidth).coerceAtLeast(0.dp)
+                            val leftTrimWidth = if (isTrimming) sourceWidth * (clip.trimStartMs.toFloat() / clip.sourceDurationMs.coerceAtLeast(1L)) else 0.dp
+                            val activeWidth = if (isTrimming) sourceWidth * (clip.durationMs.toFloat() / clip.sourceDurationMs.coerceAtLeast(1L)) else clipWidthPx(clip).coerceAtLeast(20f).dp
                             val clipColor = footageColor(clip.colorIndex)
+                            // Keep the original footage block fixed at full source width.
+                            // Unused ranges are not drawn as separate black, red, or transparent regions.
                             val displayWidth = if (isTrimming) sourceWidth else activeWidth
                             Box(Modifier.width(displayWidth).fillMaxHeight().clip(RoundedCornerShape(4.dp))
-                                // In Trim Mode the source-sized container remains fixed, but only
-                                // the retained IN..OUT range is painted. Excluded source ranges are
-                                // transparent (not black/red) while either handle is dragged.
-                                .background(if (isTrimming) Color.Transparent else clipColor.copy(alpha = if (clip.id == selectedClipId) 1f else 0.78f))
+                                .background(clipColor.copy(alpha = if (clip.id == selectedClipId) 1f else 0.95f))
                                 .border(
                                     if (clip.id == selectedClipId && !isTrimming) 2.dp else 0.dp,
                                     if (clip.id == selectedClipId && !isTrimming) Color.White else Color.Transparent,
@@ -2656,11 +2638,9 @@ private fun TimelineEditor(
                                 )
                             ) {
                                 if (isTrimming) {
-                                    // Draw only the retained range; the full source-width layout
-                                    // stays anchored so IN and OUT handles move independently.
-                                    Box(Modifier.offset(x = leftTrimWidth).width(activeWidth).fillMaxHeight()
-                                        .background(clipColor.copy(alpha = 0.95f)))
-                                    Column(Modifier.offset(x = leftTrimWidth).width(activeWidth).fillMaxHeight().padding(horizontal = 5.dp, vertical = 4.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                                    // The source block stays fixed; only the IN/OUT boundary handles
+                                    // identify the retained range. No excluded-region overlay is drawn.
+                                    Column(Modifier.fillMaxSize().padding(horizontal = 5.dp, vertical = 4.dp), verticalArrangement = Arrangement.SpaceBetween) {
                                         Text("${index + 1} · ${clip.label}", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                         Text("${clip.durationMs / 1000L}s", color = Color(0xFFC6D2E2), fontSize = 8.sp)
                                     }
