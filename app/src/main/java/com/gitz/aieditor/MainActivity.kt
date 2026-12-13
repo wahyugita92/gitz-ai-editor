@@ -2383,10 +2383,11 @@ private fun TimelineEditor(
     val displayedTimelineDuration = totalDuration
     var clipZoomScales by remember { mutableStateOf<Map<String, Float>>(emptyMap()) }
     fun zoomScale(clipId: String): Float = clipZoomScales[clipId] ?: 1f
-    fun shownDurationMs(clip: FootageClip): Long =
-        if (clip.id == trimModeClipId) clip.sourceDurationMs else clip.durationMs
+    // The timeline always lays out the retained duration, including while trimming.
+    // The original source width is calculated separately only for source-time mapping.
+    fun shownDurationMs(clip: FootageClip): Long = clip.durationMs
     fun clipWidthPx(clip: FootageClip): Float =
-        (shownDurationMs(clip) / 1000f * pxPerSecond * zoomScale(clip.id))
+        (clip.durationMs / 1000f * pxPerSecond * zoomScale(clip.id))
             .coerceAtLeast(((if (clip.id == trimModeClipId) 30f else 20f) * zoomScale(clip.id)).coerceAtLeast(8f))
     fun timelineWidthPx(): Float = clips.sumOf { clipWidthPx(it).toDouble() }.toFloat() + 38f
     fun clipStartPx(index: Int): Float = clips.take(index).sumOf { clipWidthPx(it).toDouble() }.toFloat()
@@ -2397,19 +2398,9 @@ private fun TimelineEditor(
             val duration = clip.durationMs.coerceAtLeast(1L)
             val width = clipWidthPx(clip)
             if (remaining <= duration) {
-                // During trim mode the clip is drawn at source width, but the ruler
-                // clock still advances only through the retained IN..OUT duration.
-                val sourceTime = if (clip.id == trimModeClipId) {
-                    clip.trimStartMs + remaining
-                } else {
-                    remaining
-                }
-                val sourceDuration = if (clip.id == trimModeClipId) {
-                    clip.sourceDurationMs.coerceAtLeast(1L)
-                } else {
-                    duration
-                }
-                return x + (sourceTime.toFloat() / sourceDuration).coerceIn(0f, 1f) * width
+                // The visible trim block is compact: its left edge is IN and its
+                // right edge is OUT, so ruler time maps across the retained width.
+                return x + (remaining.toFloat() / duration).coerceIn(0f, 1f) * width
             }
             x += width
             remaining -= duration
@@ -2424,12 +2415,7 @@ private fun TimelineEditor(
             val duration = clip.durationMs.coerceAtLeast(1L)
             if (remainingPx <= width) {
                 val fraction = (remainingPx / width).coerceIn(0f, 1f)
-                val localMs = if (clip.id == trimModeClipId) {
-                    (fraction * clip.sourceDurationMs - clip.trimStartMs)
-                        .toLong().coerceIn(0L, duration)
-                } else {
-                    (fraction * duration).toLong().coerceIn(0L, duration)
-                }
+                val localMs = (fraction * duration).toLong().coerceIn(0L, duration)
                 return (elapsedMs + localMs).coerceAtMost(displayedTimelineDuration)
             }
             remainingPx -= width
@@ -2631,46 +2617,30 @@ private fun TimelineEditor(
                     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(0.dp)) {
                         clips.forEachIndexed { index, clip ->
                             val isTrimming = clip.id == trimModeClipId
-                            val sourceWidth = (clip.sourceDurationMs / 1000f * pxPerSecond * zoomScale(clip.id)).coerceAtLeast((30f * zoomScale(clip.id)).coerceAtLeast(8f)).dp
-                            val leftTrimWidth = if (isTrimming) {
-                                sourceWidth * (clip.trimStartMs.toFloat() / clip.sourceDurationMs.coerceAtLeast(1L))
-                            } else 0.dp
-                            val activeWidth = if (isTrimming) {
-                                sourceWidth * (clip.durationMs.toFloat() / clip.sourceDurationMs.coerceAtLeast(1L))
-                            } else clipWidthPx(clip).coerceAtLeast(20f).dp
-                            // Keep the trim canvas anchored to the original source width.
-                            // Calculate the right excluded area as the remainder after IN + retained range,
-                            // so dragging OUT left always paints the newly excluded footage red.
-                            val rightTrimWidth = (sourceWidth - leftTrimWidth - activeWidth).coerceAtLeast(0.dp)
+                            val sourceWidth = (clip.sourceDurationMs / 1000f * pxPerSecond * zoomScale(clip.id))
+                                .coerceAtLeast((30f * zoomScale(clip.id)).coerceAtLeast(8f)).dp
+                            // Render only the retained IN..OUT range. The excluded source
+                            // portions are not part of the visible block or timeline layout.
+                            val activeWidth = clipWidthPx(clip).coerceAtLeast(20f).dp
                             val clipColor = footageColor(clip.colorIndex)
-                            val displayWidth = if (isTrimming) sourceWidth else activeWidth
+                            val displayWidth = activeWidth
                             Box(Modifier.width(displayWidth).fillMaxHeight().clip(RoundedCornerShape(4.dp))
                                 .background(clipColor.copy(alpha = if (clip.id == selectedClipId || isTrimming) 1f else 0.78f))
                                 .border(if (clip.id == selectedClipId) 2.dp else 1.dp, if (clip.id == selectedClipId) Color.White else clipColor, RoundedCornerShape(4.dp))
                             ) {
                                 if (isTrimming) {
-                                    // Previously excluded source ranges are never shown.
-                                    // Red is reserved only for the newly excluded segment in this live drag.
-                                    Box(Modifier.offset(x = leftTrimWidth).width(activeWidth).fillMaxHeight().background(clipColor.copy(alpha = 0.9f)))
-                                    val previewStart = trimPreviewStartMs
-                                    val previewEnd = trimPreviewEndMs
-                                    if (trimPreviewClipId == clip.id && previewStart != null && previewEnd != null && previewEnd > previewStart) {
-                                        val sourceDuration = clip.sourceDurationMs.coerceAtLeast(1L).toFloat()
-                                        val previewLeft = sourceWidth * (previewStart / sourceDuration)
-                                        val previewWidth = sourceWidth * ((previewEnd - previewStart) / sourceDuration)
-                                        Box(Modifier.offset(x = previewLeft).width(previewWidth).fillMaxHeight().background(Color(0xFFE53945)))
-                                    }
-                                    Column(Modifier.offset(x = leftTrimWidth).width(activeWidth).fillMaxHeight().padding(horizontal = 5.dp, vertical = 4.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                                    Box(Modifier.fillMaxSize().background(clipColor.copy(alpha = 0.9f)))
+                                    Column(Modifier.fillMaxSize().padding(horizontal = 5.dp, vertical = 4.dp), verticalArrangement = Arrangement.SpaceBetween) {
                                         Text("${index + 1} · ${clip.label}", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                         Text("${clip.durationMs / 1000L}s", color = Color(0xFFC6D2E2), fontSize = 8.sp)
                                     }
                                     // Trim boundaries mark the exact retained IN and OUT edges.
-                                    Box(Modifier.align(Alignment.CenterStart).offset(x = leftTrimWidth - 1.dp).width(2.dp).fillMaxHeight().background(Color(0xFFFFD166)))
-                                    Box(Modifier.align(Alignment.CenterStart).offset(x = leftTrimWidth + activeWidth - 1.dp).width(2.dp).fillMaxHeight().background(Color(0xFFFFD166)))
-                                    Text("IN", Modifier.align(Alignment.TopStart).offset(x = leftTrimWidth + 2.dp, y = 2.dp), color = Color(0xFFFFE3A1), fontSize = 7.sp, fontWeight = FontWeight.Bold)
-                                    Text("OUT", Modifier.align(Alignment.TopStart).offset(x = leftTrimWidth + activeWidth - 22.dp, y = 2.dp), color = Color(0xFFFFE3A1), fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                                    Box(Modifier.align(Alignment.CenterStart).offset(x = -1.dp).width(2.dp).fillMaxHeight().background(Color(0xFFFFD166)))
+                                    Box(Modifier.align(Alignment.CenterStart).offset(x = activeWidth - 1.dp).width(2.dp).fillMaxHeight().background(Color(0xFFFFD166)))
+                                    Text("IN", Modifier.align(Alignment.TopStart).offset(x = 2.dp, y = 2.dp), color = Color(0xFFFFE3A1), fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                                    Text("OUT", Modifier.align(Alignment.TopStart).offset(x = activeWidth - 22.dp, y = 2.dp), color = Color(0xFFFFE3A1), fontSize = 7.sp, fontWeight = FontWeight.Bold)
                                     Box(
-                                        Modifier.align(Alignment.CenterStart).offset(x = leftTrimWidth - 6.dp)
+                                        Modifier.align(Alignment.CenterStart).offset(x = -6.dp)
                                             .width(12.dp).fillMaxHeight()
                                             .background(Color(0xFFFFD166), RoundedCornerShape(3.dp)),
                                         contentAlignment = Alignment.Center
@@ -2678,7 +2648,7 @@ private fun TimelineEditor(
                                         Box(Modifier.width(2.dp).height(20.dp).background(Color(0xFF382B18), RoundedCornerShape(2.dp)))
                                     }
                                     Box(
-                                        Modifier.align(Alignment.CenterStart).offset(x = leftTrimWidth + activeWidth - 6.dp)
+                                        Modifier.align(Alignment.CenterStart).offset(x = activeWidth - 6.dp)
                                             .width(12.dp).fillMaxHeight()
                                             .background(Color(0xFFFFD166), RoundedCornerShape(3.dp)),
                                         contentAlignment = Alignment.Center
@@ -2728,8 +2698,10 @@ private fun TimelineEditor(
                                     var clipStartPxForTrim = 0f
                                     gestureClips.forEach { item ->
                                         if (item.id == trimModeClipId) {
-                                            val inX = clipStartPxForTrim + (item.trimStartMs.toFloat() / item.sourceDurationMs.coerceAtLeast(1L)) * clipWidthPx(item) * density
-                                            val outX = clipStartPxForTrim + (item.trimEndMs.toFloat() / item.sourceDurationMs.coerceAtLeast(1L)) * clipWidthPx(item) * density
+                                            // In the compact trim view, IN is the block's left edge
+                                            // and OUT is its right edge.
+                                            val inX = clipStartPxForTrim
+                                            val outX = clipStartPxForTrim + clipWidthPx(item) * density
                                             val inDistance = kotlin.math.abs(startX - inX)
                                             val outDistance = kotlin.math.abs(startX - outX)
                                             if (inDistance <= hitSlop && inDistance < trimHandleDistance) {
@@ -2791,13 +2763,8 @@ private fun TimelineEditor(
                                     var clipStartAtDownPx = 0f
                                     var tapOnTrimmedFootage = false
                                     gestureClips.forEachIndexed { i, item ->
-                                        // Trim mode renders the selected source at its full source width.
-                                        // Use that same width for hit testing so a tap on the visible
-                                        // footage is recognized even outside the retained IN/OUT range.
-                                        val widthPx = if (item.id == trimModeClipId) {
-                                            (item.sourceDurationMs / 1000f * pxPerSecond * zoomScale(item.id))
-                                                .coerceAtLeast((30f * zoomScale(item.id)).coerceAtLeast(8f)) * density
-                                        } else clipWidthPx(item) * density
+                                        // Hit-test only the compact, visible retained footage block.
+                                        val widthPx = clipWidthPx(item) * density
                                         if (clipIndexAtDown == -1 && startX >= clipCursorPx && startX <= clipCursorPx + widthPx) {
                                             clipIndexAtDown = i
                                             clipStartAtDownMs = clipStartMs
@@ -2814,24 +2781,9 @@ private fun TimelineEditor(
                                         if (pointerStillDown && !dragging && enabled && clipIndexAtDown >= 0) {
                                             val targetClip = gestureClips[clipIndexAtDown]
                                             onSelect(targetClip)
-                                            // Capture the playhead's timeline X before the selected clip
-                                            // expands to its full source width in Trim Mode.
-                                            val normalPlayheadX = timelineTimeToPx(playheadPositionMs)
-                                            val sourceWidthDp = (targetClip.sourceDurationMs / 1000f * pxPerSecond * zoomScale(targetClip.id))
-                                                .coerceAtLeast((30f * zoomScale(targetClip.id)).coerceAtLeast(8f))
-                                            val compactWidthDp = clipWidthPx(targetClip)
-                                            val clipStartDp = clipStartAtDownPx / density
-                                            val clipEndTimelineMs = clipStartAtDownMs + targetClip.durationMs
-                                            val fixedPlayheadX = when {
-                                                playheadPositionMs < clipStartAtDownMs -> normalPlayheadX
-                                                playheadPositionMs > clipEndTimelineMs -> normalPlayheadX + sourceWidthDp - compactWidthDp
-                                                else -> {
-                                                    val sourcePlayheadMs = targetClip.trimStartMs +
-                                                        (playheadPositionMs - clipStartAtDownMs).coerceIn(0L, targetClip.durationMs)
-                                                    clipStartDp + (sourcePlayheadMs.toFloat() /
-                                                        targetClip.sourceDurationMs.coerceAtLeast(1L)) * sourceWidthDp
-                                                }
-                                            }
+                                            // Freeze the current timeline coordinate; the compact trim
+                                            // block can shrink underneath it as either handle moves.
+                                            val fixedPlayheadX = timelineTimeToPx(playheadPositionMs)
                                             trimModeClipId = targetClip.id
                                             trimModePlayheadFixedX = fixedPlayheadX
                                             onTrimModeChange(true)
@@ -2858,7 +2810,10 @@ private fun TimelineEditor(
                                         }
                                         if (dragging && trimHandleDragging && trimHandleClipIndex >= 0) {
                                             val trimClip = gestureClips[trimHandleClipIndex]
-                                            val deltaMs = (dx / density / clipWidthPx(trimClip) * trimClip.sourceDurationMs).toLong()
+                                            // Source-time movement uses the uncompressed source scale,
+                                            // independent of the compact visible block width.
+                                            val sourcePixelsPerSecond = pxPerSecond * zoomScale(trimClip.id)
+                                            val deltaMs = (dx / density / sourcePixelsPerSecond * 1000f).toLong()
                                             if (trimHandleMode == 1) {
                                                 val newStart = (initialTrimStartMs + deltaMs).coerceIn(0L, initialTrimEndMs - 500L)
                                                 if (newStart != initialTrimStartMs) {
