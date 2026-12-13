@@ -2630,7 +2630,10 @@ private fun TimelineEditor(
                             // Unused ranges are not drawn as separate black, red, or transparent regions.
                             val displayWidth = if (isTrimming) sourceWidth else activeWidth
                             Box(Modifier.width(displayWidth).fillMaxHeight().clip(RoundedCornerShape(4.dp))
-                                .background(clipColor.copy(alpha = if (clip.id == selectedClipId) 1f else 0.95f))
+                                // Keep the full source footprint fixed, but paint only the retained
+                                // IN..OUT portion. Excluded source ranges use the normal timeline
+                                // surface color, so no trimmed footage block/region is visible.
+                                .background(if (isTrimming) Color(0xFF101216) else clipColor.copy(alpha = if (clip.id == selectedClipId) 1f else 0.95f))
                                 .border(
                                     if (clip.id == selectedClipId && !isTrimming) 2.dp else 0.dp,
                                     if (clip.id == selectedClipId && !isTrimming) Color.White else Color.Transparent,
@@ -2638,8 +2641,16 @@ private fun TimelineEditor(
                                 )
                             ) {
                                 if (isTrimming) {
-                                    // The source block stays fixed; only the IN/OUT boundary handles
-                                    // identify the retained range. No excluded-region overlay is drawn.
+                                    // The outer timeline footprint and following clip positions stay fixed.
+                                    // Only the retained segment is painted; excluded IN/OUT ranges are
+                                    // indistinguishable from the ordinary timeline background.
+                                    Box(
+                                        Modifier.align(Alignment.CenterStart)
+                                            .offset(x = leftTrimWidth)
+                                            .width(activeWidth)
+                                            .fillMaxHeight()
+                                            .background(clipColor.copy(alpha = if (clip.id == selectedClipId) 1f else 0.95f))
+                                    )
                                     Column(Modifier.fillMaxSize().padding(horizontal = 5.dp, vertical = 4.dp), verticalArrangement = Arrangement.SpaceBetween) {
                                         Text("${index + 1} · ${clip.label}", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                         Text("${clip.durationMs / 1000L}s", color = Color(0xFFC6D2E2), fontSize = 8.sp)
