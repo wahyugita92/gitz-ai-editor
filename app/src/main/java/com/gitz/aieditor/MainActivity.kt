@@ -2435,6 +2435,15 @@ private fun TimelineEditor(
         }
     }
 
+    // In Trim Mode, ruler input is the sole manual playhead control.
+    // Update the displayed time and X together before requesting a paused preview frame.
+    fun seekTrimPlayhead(targetMs: Long) {
+        val boundedTarget = targetMs.coerceIn(0L, displayedTimelineDuration)
+        trimModePlayheadMs = boundedTarget
+        trimModePlayheadFixedX = timelineTimeToPx(boundedTarget)
+        onPlayheadSeek(boundedTarget)
+    }
+
     fun timelinePxToTime(px: Float): Long {
         var remainingPx = px.coerceAtLeast(0f)
         var elapsedMs = 0L
@@ -2559,10 +2568,9 @@ private fun TimelineEditor(
                                     if (enabled) {
                                         val target = timelinePxToTime(tap.x / density + timelineScroll.value / density).coerceIn(0L, displayedTimelineDuration)
                                         if (trimModeClipId != null) {
-                                            // In Trim Mode, ruler taps seek to a still frame; never start playback.
-                                            trimModePlayheadMs = target
-                                            trimModePlayheadFixedX = timelineTimeToPx(target)
-                                            onPlayheadSeek(target)
+                                            // A ruler tap moves the playhead to that exact timeline position
+                                            // and displays one paused frame. It never starts playback.
+                                            seekTrimPlayhead(target)
                                         } else {
                                             onTimelineTap(target)
                                         }
@@ -2577,16 +2585,18 @@ private fun TimelineEditor(
                                         onDragStart = { start ->
                                             dragTarget = timelinePxToTime(start.x / density + timelineScroll.value / density).coerceIn(0L, displayedTimelineDuration)
                                             if (trimModeClipId != null) {
-                                                trimModePlayheadMs = dragTarget
-                                                trimModePlayheadFixedX = timelineTimeToPx(dragTarget)
+                                                seekTrimPlayhead(dragTarget)
+                                            } else {
+                                                onPlayheadSeek(dragTarget)
                                             }
                                             lastSeekDispatchAt = android.os.SystemClock.uptimeMillis()
-                                            onPlayheadSeek(dragTarget)
                                         },
                                         onDrag = { change, amount ->
                                             change.consume()
                                             dragTarget = timelinePxToTime(change.position.x / density + timelineScroll.value / density).coerceIn(0L, displayedTimelineDuration)
                                             if (trimModeClipId != null) {
+                                                // Move the red indicator continuously with the finger.
+                                                // Preview seeks remain throttled to avoid decoder starvation.
                                                 trimModePlayheadMs = dragTarget
                                                 trimModePlayheadFixedX = timelineTimeToPx(dragTarget)
                                             }
@@ -2600,12 +2610,14 @@ private fun TimelineEditor(
                                             }
                                         },
                                         onDragEnd = {
-                                            // Always seek to the final finger position so the preview
-                                            // never remains on an older throttled frame.
-                                            onPlayheadSeek(dragTarget)
+                                            // Commit the exact final finger position. In Trim Mode this
+                                            // also keeps the ruler marker, footage marker, and preview in sync.
+                                            if (trimModeClipId != null) seekTrimPlayhead(dragTarget)
+                                            else onPlayheadSeek(dragTarget)
                                         },
                                         onDragCancel = {
-                                            onPlayheadSeek(dragTarget)
+                                            if (trimModeClipId != null) seekTrimPlayhead(dragTarget)
+                                            else onPlayheadSeek(dragTarget)
                                         }
                                     )
                                 }
