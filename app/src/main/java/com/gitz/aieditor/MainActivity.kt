@@ -2381,6 +2381,11 @@ private fun TimelineEditor(
     val pxPerSecond = timelineZoom
     val timelineScroll = rememberScrollState()
     var trimModeClipId by remember { mutableStateOf<String?>(null) }
+    // Remember the first tap so a second tap on the same footage can enter Trim Mode.
+    var lastFootageTapTimeMs by remember { mutableStateOf(0L) }
+    var lastFootageTapClipId by remember { mutableStateOf<String?>(null) }
+    var lastFootageTapX by remember { mutableStateOf(0f) }
+    var lastFootageTapY by remember { mutableStateOf(0f) }
     // Preserve the selected footage's exact horizontal timeline position for the whole trim session.
     var trimModeClipStartPx by remember { mutableStateOf<Float?>(null) }
     // Only the newly excluded segment from the current handle gesture may appear red.
@@ -2892,43 +2897,15 @@ private fun TimelineEditor(
                                         clipStartMs += item.durationMs
                                     }
                                     var pointerStillDown = true
-                                    var longPressTriggered = false
+                                    var movedBeyondSlop = false
+                                    var reorderArmed = false
                                     val longPressJob = trimLongPressScope.launch {
+                                        // A stationary hold arms footage reordering; it never enters Trim Mode.
                                         delay(viewConfiguration.longPressTimeoutMillis)
-                                        if (pointerStillDown && !dragging && enabled && clipIndexAtDown >= 0) {
-                                            val targetClip = gestureClips[clipIndexAtDown]
-                                            onSelect(targetClip)
-                                            // Place the playhead exactly where the user's finger held the footage.
-                                            // Map the touched point in the currently visible (compact) clip to
-                                            // its retained source range before the clip expands in Trim Mode.
-                                            val compactWidthDp = clipWidthPx(targetClip).coerceAtLeast(1f)
-                                            val touchFraction = ((startX / density - clipStartAtDownPx / density) /
-                                                compactWidthDp).coerceIn(0f, 1f)
-                                            val entryOffsetMs = (touchFraction * targetClip.durationMs).toLong()
-                                            val entryPlayheadMs = (clipStartAtDownMs + entryOffsetMs)
-                                                .coerceIn(0L, totalDuration)
-                                            val sourcePlayheadMs = targetClip.trimStartMs + entryOffsetMs
-                                            val sourceWidthDp = (targetClip.sourceDurationMs / 1000f * pxPerSecond * zoomScale(targetClip.id))
-                                                .coerceAtLeast((30f * zoomScale(targetClip.id)).coerceAtLeast(8f))
-                                            val clipStartDp = clipStartAtDownPx / density
-                                            val fixedPlayheadX = clipStartDp + (sourcePlayheadMs.toFloat() /
-                                                targetClip.sourceDurationMs.coerceAtLeast(1L)) * sourceWidthDp
-                                            // Snapshot the clip's left edge before entering Trim Mode. This applies
-                                            // equally to never-trimmed and previously-trimmed footage.
-                                            trimModeClipStartPx = clipStartAtDownPx / density
-                                            trimModeRulerStartMs = targetClip.trimStartMs
-                                            trimModeRulerClipDurationMs = targetClip.durationMs
-                                            trimModeRulerTotalDurationMs = totalDuration
-                                            trimModeClipId = targetClip.id
-                                            trimModePlayheadFixedX = fixedPlayheadX
-                                            trimModePlayheadMs = entryPlayheadMs
-                                            onTrimModeChange(true)
-                                            // Update the preview to the exact frame under the long-press.
-                                            onPlayheadSeek(entryPlayheadMs)
-                                            trimPreviewClipId = null
-                                            trimPreviewStartMs = null
-                                            trimPreviewEndMs = null
-                                            longPressTriggered = true
+                                        if (pointerStillDown && !dragging && enabled && clipIndexAtDown >= 0 &&
+                                            trimModeClipId == null && pendingTransitionStyle == null &&
+                                            chosenIndex < 0 && trimHandleClipIndex < 0) {
+                                            reorderArmed = true
                                         }
                                     }
                                     while (true) {
@@ -2938,17 +2915,20 @@ private fun TimelineEditor(
                                         val dy = change.position.y - startY
                                         latestPointerX = change.position.x
                                         if (!dragging && (kotlin.math.abs(dx) > touchSlop || kotlin.math.abs(dy) > touchSlop)) {
+                                            movedBeyondSlop = true
+                                            // Movement before the hold timeout cancels the reorder arm.
                                             longPressJob.cancel()
                                         }
                                         val canReorderFootage = clipIndexAtDown >= 0 &&
                                             trimModeClipId == null && pendingTransitionStyle == null &&
                                             chosenIndex < 0 && trimHandleClipIndex < 0
-                                        if (!dragging && (chosenIndex >= 0 || trimHandleClipIndex >= 0 || canReorderFootage) &&
+                                        if (!dragging &&
+                                            (chosenIndex >= 0 || trimHandleClipIndex >= 0 || (canReorderFootage && reorderArmed)) &&
                                             kotlin.math.abs(dx) > touchSlop &&
                                             kotlin.math.abs(dx) > kotlin.math.abs(dy)) {
                                             dragging = true
                                             trimHandleDragging = trimHandleClipIndex >= 0
-                                            reorderDragging = canReorderFootage
+                                            reorderDragging = canReorderFootage && reorderArmed
                                         }
                                         if (dragging && trimHandleDragging && trimHandleClipIndex >= 0) {
                                             val trimClip = gestureClips[trimHandleClipIndex]
@@ -3033,10 +3013,11 @@ private fun TimelineEditor(
                                     // active until the user taps a footage block.
                                     // A single tap on any footage exits Trim Mode. The tapped footage
                                     // becomes selected, but does not enter Trim Mode until held again.
-                                    if (!dragging && !longPressTriggered && pendingTransitionStyle == null &&
+                                    if (!dragging && !movedBeyondSlop && !reorderArmed && pendingTransitionStyle == null &&
                                         clipIndexAtDown >= 0 && trimHandleClipIndex < 0) {
-                                        val targetClip = clips[clipIndexAtDown]
+                                        val targetClip = gestureClips[clipIndexAtDown]
                                         if (trimModeClipId != null) {
+                                            // One tap on any footage exits Trim Mode immediately.
                                             trimModeClipId = null
                                             trimModeClipStartPx = null
                                             onTrimModeChange(false)
@@ -3048,9 +3029,52 @@ private fun TimelineEditor(
                                             trimModeRulerStartMs = null
                                             trimModeRulerClipDurationMs = null
                                             trimModeRulerTotalDurationMs = null
+                                            lastFootageTapTimeMs = 0L
+                                            lastFootageTapClipId = null
+                                            onSelect(targetClip)
+                                        } else {
+                                            val now = android.os.SystemClock.uptimeMillis()
+                                            val isDoubleTap = lastFootageTapClipId == targetClip.id &&
+                                                now - lastFootageTapTimeMs in 0L..viewConfiguration.doubleTapTimeoutMillis &&
+                                                kotlin.math.abs(startX - lastFootageTapX) <= touchSlop &&
+                                                kotlin.math.abs(startY - lastFootageTapY) <= touchSlop
+                                            onSelect(targetClip)
+                                            if (isDoubleTap) {
+                                                // Double-tap enters Trim Mode and seeks to the exact point tapped.
+                                                val compactWidthDp = clipWidthPx(targetClip).coerceAtLeast(1f)
+                                                val touchFraction = ((startX / density - clipStartAtDownPx / density) /
+                                                    compactWidthDp).coerceIn(0f, 1f)
+                                                val entryOffsetMs = (touchFraction * targetClip.durationMs).toLong()
+                                                val entryPlayheadMs = (clipStartAtDownMs + entryOffsetMs)
+                                                    .coerceIn(0L, totalDuration)
+                                                val sourcePlayheadMs = targetClip.trimStartMs + entryOffsetMs
+                                                val sourceWidthDp = (targetClip.sourceDurationMs / 1000f * pxPerSecond * zoomScale(targetClip.id))
+                                                    .coerceAtLeast((30f * zoomScale(targetClip.id)).coerceAtLeast(8f))
+                                                val clipStartDp = clipStartAtDownPx / density
+                                                val fixedPlayheadX = clipStartDp + (sourcePlayheadMs.toFloat() /
+                                                    targetClip.sourceDurationMs.coerceAtLeast(1L)) * sourceWidthDp
+                                                trimModeClipStartPx = clipStartAtDownPx / density
+                                                trimModeRulerStartMs = targetClip.trimStartMs
+                                                trimModeRulerClipDurationMs = targetClip.durationMs
+                                                trimModeRulerTotalDurationMs = totalDuration
+                                                trimModeClipId = targetClip.id
+                                                trimModePlayheadFixedX = fixedPlayheadX
+                                                trimModePlayheadMs = entryPlayheadMs
+                                                onTrimModeChange(true)
+                                                // Seeking through the preview callback pauses playback on this frame.
+                                                onPlayheadSeek(entryPlayheadMs)
+                                                trimPreviewClipId = null
+                                                trimPreviewStartMs = null
+                                                trimPreviewEndMs = null
+                                                lastFootageTapTimeMs = 0L
+                                                lastFootageTapClipId = null
+                                            } else {
+                                                lastFootageTapTimeMs = now
+                                                lastFootageTapClipId = targetClip.id
+                                                lastFootageTapX = startX
+                                                lastFootageTapY = startY
+                                            }
                                         }
-                                        // Selecting footage never seeks or moves the playhead.
-                                        onSelect(targetClip)
                                     }
                                     if (reorderDragging && clipIndexAtDown in gestureClips.indices) {
                                         val sourceClip = gestureClips[clipIndexAtDown]
