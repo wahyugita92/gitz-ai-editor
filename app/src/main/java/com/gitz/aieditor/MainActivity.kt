@@ -2415,6 +2415,7 @@ private fun TimelineEditor(
     var clipZoomScales by remember { mutableStateOf<Map<String, Float>>(emptyMap()) }
     var footageDropIndicatorX by remember { mutableStateOf<Float?>(null) }
     var footageDropIndicatorWidth by remember { mutableStateOf(0f) }
+    var footageDragHighlightClipId by remember { mutableStateOf<String?>(null) }
     fun zoomScale(clipId: String): Float = clipZoomScales[clipId] ?: 1f
     fun shownDurationMs(clip: FootageClip): Long =
         if (clip.id == trimModeClipId) clip.sourceDurationMs else clip.durationMs
@@ -2714,6 +2715,13 @@ private fun TimelineEditor(
                             val leftTrimWidth = if (isTrimming) sourceWidth * (clip.trimStartMs.toFloat() / clip.sourceDurationMs.coerceAtLeast(1L)) else 0.dp
                             val activeWidth = if (isTrimming) sourceWidth * (clip.durationMs.toFloat() / clip.sourceDurationMs.coerceAtLeast(1L)) else clipWidthPx(clip).coerceAtLeast(20f).dp
                             val clipColor = footageColor(clip.colorIndex)
+                            val isFootageDragHighlighted = clip.id == footageDragHighlightClipId
+                            val footageDisplayColor = if (isFootageDragHighlighted) Color(
+                                red = clipColor.red + (1f - clipColor.red) * 0.58f,
+                                green = clipColor.green + (1f - clipColor.green) * 0.58f,
+                                blue = clipColor.blue + (1f - clipColor.blue) * 0.58f,
+                                alpha = 1f
+                            ) else clipColor
                             // Keep the original footage block fixed at full source width.
                             // Unused ranges are not drawn as separate black, red, or transparent regions.
                             val displayWidth = if (isTrimming) sourceWidth else activeWidth
@@ -2724,10 +2732,10 @@ private fun TimelineEditor(
                                 // Keep the full source footprint fixed, but paint only the retained
                                 // IN..OUT portion. Excluded source ranges use the normal timeline
                                 // surface color, so no trimmed footage block/region is visible.
-                                .background(if (isTrimming) Color(0xFF101216) else clipColor.copy(alpha = if (clip.id == selectedClipId) 1f else 0.95f))
+                                .background(if (isTrimming) Color(0xFF101216) else footageDisplayColor.copy(alpha = if (clip.id == selectedClipId || isFootageDragHighlighted) 1f else 0.95f))
                                 .border(
-                                    if (clip.id == selectedClipId && !isTrimming) 2.dp else 0.dp,
-                                    if (clip.id == selectedClipId && !isTrimming) Color.White else Color.Transparent,
+                                    if ((clip.id == selectedClipId || isFootageDragHighlighted) && !isTrimming) 2.dp else 0.dp,
+                                    if (isFootageDragHighlighted && !isTrimming) Color(0xFFFFF4B8) else if (clip.id == selectedClipId && !isTrimming) Color.White else Color.Transparent,
                                     RoundedCornerShape(4.dp)
                                 )
                             ) {
@@ -2925,6 +2933,7 @@ private fun TimelineEditor(
                                             kotlin.math.abs(dx) > kotlin.math.abs(dy)) {
                                             footageDragStarted = true
                                             dragging = true
+                                            footageDragHighlightClipId = gestureClips.getOrNull(clipIndexAtDown)?.id
                                             change.consume()
                                         }
                                         if (footageDragStarted) {
@@ -3040,6 +3049,7 @@ private fun TimelineEditor(
                                             onMove(movedClip, finalIndex)
                                         }
                                     }
+                                    footageDragHighlightClipId = null
                                     // The red excluded-range preview is strictly gesture-scoped.
                                     // Never carry it into the next tap, hold, or trim session.
                                     trimPreviewClipId = null
