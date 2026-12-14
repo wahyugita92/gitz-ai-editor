@@ -850,7 +850,15 @@ private fun GitzHome() {
                         previewGeneration += 1L
                     }
                 },
-                onMove = { clip, index -> persistFootageTimeline(footageTimeline.move(clip.id, index)) },
+                onMove = { clip, index ->
+                    val previousClips = footageTimeline.clips
+                    val updated = footageTimeline.move(clip.id, index)
+                    val oldBoundaries = previousClips.zipWithNext().map { (left, right) -> "${left.id}|${right.id}" }.toSet()
+                    val newBoundaries = updated.clips.zipWithNext().map { (left, right) -> "${left.id}|${right.id}" }.toSet()
+                    val preservedBoundaries = oldBoundaries intersect newBoundaries
+                    transitionConfigs = transitionConfigs.filterKeys { it in preservedBoundaries }
+                    persistFootageTimeline(updated)
+                },
                 onDelete = { clip ->
                     val updated = footageTimeline.remove(clip.id)
                     persistFootageTimeline(updated)
@@ -2885,11 +2893,29 @@ private fun TimelineEditor(
                                         clipStartMs += item.durationMs
                                     }
                                     val tapUptimeMs = down.uptimeMillis
+                                    var footageDragStarted = false
+                                    var footageDragDropX = startX
                                     while (true) {
                                         val event = awaitPointerEvent()
                                         val change = event.changes.firstOrNull { it.id == pointerId } ?: break
                                         val dx = change.position.x - startX
                                         val dy = change.position.y - startY
+                                        footageDragDropX = change.position.x
+                                        // Footage reorder is a separate long-press-and-drag gesture.
+                                        // It is disabled in Trim Mode so all existing trim gestures stay intact.
+                                        if (!footageDragStarted && trimModeClipId == null &&
+                                            clipIndexAtDown >= 0 && chosenIndex < 0 && trimHandleClipIndex < 0 &&
+                                            change.pressed &&
+                                            change.uptimeMillis - tapUptimeMs >= viewConfiguration.longPressTimeoutMillis &&
+                                            kotlin.math.abs(dx) > touchSlop &&
+                                            kotlin.math.abs(dx) > kotlin.math.abs(dy)) {
+                                            footageDragStarted = true
+                                            dragging = true
+                                            change.consume()
+                                        }
+                                        if (footageDragStarted) {
+                                            change.consume()
+                                        }
                                         if (!dragging && (chosenIndex >= 0 || trimHandleClipIndex >= 0) &&
                                             kotlin.math.abs(dx) > touchSlop &&
                                             kotlin.math.abs(dx) > kotlin.math.abs(dy)) {
@@ -2961,6 +2987,27 @@ private fun TimelineEditor(
                                         }
                                         if (!change.pressed) {
                                             break
+                                        }
+                                    }
+                                    if (footageDragStarted && clipIndexAtDown in gestureClips.indices) {
+                                        val movedClip = gestureClips[clipIndexAtDown]
+                                        // Calculate the insertion slot from the center of each other
+                                        // footage block. Clip identity keeps its trim range and color.
+                                        var targetIndex = 0
+                                        var cursorX = 0f
+                                        gestureClips.forEachIndexed { index, item ->
+                                            if (index != clipIndexAtDown) {
+                                                val itemWidth = clipWidthPx(item) * density
+                                                if (footageDragDropX >= cursorX + itemWidth / 2f) targetIndex++
+                                                cursorX += itemWidth
+                                            } else {
+                                                cursorX += clipWidthPx(item) * density
+                                            }
+                                        }
+                                        val finalIndex = targetIndex.coerceIn(0, (gestureClips.size - 1).coerceAtLeast(0))
+                                        if (finalIndex != clipIndexAtDown) {
+                                            onSelect(movedClip)
+                                            onMove(movedClip, finalIndex)
                                         }
                                     }
                                     // The red excluded-range preview is strictly gesture-scoped.
