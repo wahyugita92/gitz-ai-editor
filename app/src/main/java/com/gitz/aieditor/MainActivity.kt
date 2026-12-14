@@ -2309,6 +2309,14 @@ private fun VideoPreview(
               onClick = {
                   if (player.isPlaying || player.playWhenReady) {
                       player.pause()
+                      crossfadePlayer.pause()
+                      isPlaying = false
+                  } else if (pauseForTrimMode) {
+                      // Resume at the exact current playlist position while Trim Mode is active.
+                      // ExoPlayer's playlist advances into subsequent footage automatically.
+                      player.playWhenReady = true
+                      player.play()
+                      isPlaying = true
                   } else {
                       val retainedClips = previewClips
                       val atEndOfAutoCut = !retainedClips.isNullOrEmpty() &&
@@ -2318,6 +2326,7 @@ private fun VideoPreview(
                       }
                       player.playWhenReady = true
                       player.play()
+                      isPlaying = true
                   }
               }
           )
