@@ -2551,6 +2551,7 @@ private fun TimelineEditor(
                             .pointerInput(displayedTimelineDuration, pxPerSecond, enabled, trimModeClipId) {
                                 if (enabled) {
                                     var dragTarget = rulerPlayheadMs
+                                    var lastSeekDispatchAt = 0L
                                     detectDragGestures(
                                         onDragStart = { start ->
                                             dragTarget = timelinePxToTime(start.x / density + timelineScroll.value / density).coerceIn(0L, displayedTimelineDuration)
@@ -2558,6 +2559,7 @@ private fun TimelineEditor(
                                                 trimModePlayheadMs = dragTarget
                                                 trimModePlayheadFixedX = timelineTimeToPx(dragTarget)
                                             }
+                                            lastSeekDispatchAt = android.os.SystemClock.uptimeMillis()
                                             onPlayheadSeek(dragTarget)
                                         },
                                         onDrag = { change, amount ->
@@ -2567,6 +2569,21 @@ private fun TimelineEditor(
                                                 trimModePlayheadMs = dragTarget
                                                 trimModePlayheadFixedX = timelineTimeToPx(dragTarget)
                                             }
+                                            // Avoid flooding ExoPlayer with overlapping seeks while the
+                                            // finger moves. Keep the ruler responsive and dispatch the
+                                            // latest position at a maximum of roughly 12 seeks/second.
+                                            val now = android.os.SystemClock.uptimeMillis()
+                                            if (now - lastSeekDispatchAt >= 80L) {
+                                                lastSeekDispatchAt = now
+                                                onPlayheadSeek(dragTarget)
+                                            }
+                                        },
+                                        onDragEnd = {
+                                            // Always seek to the final finger position so the preview
+                                            // never remains on an older throttled frame.
+                                            onPlayheadSeek(dragTarget)
+                                        },
+                                        onDragCancel = {
                                             onPlayheadSeek(dragTarget)
                                         }
                                     )
