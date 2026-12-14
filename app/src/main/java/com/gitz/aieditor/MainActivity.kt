@@ -3013,7 +3013,7 @@ private fun TimelineEditor(
                                     // active until the user taps a footage block.
                                     // A single tap on any footage exits Trim Mode. The tapped footage
                                     // becomes selected, but does not enter Trim Mode until held again.
-                                    if (!dragging && !movedBeyondSlop && pendingTransitionStyle == null &&
+                                    if (!dragging && !movedBeyondSlop && !reorderArmed && pendingTransitionStyle == null &&
                                         clipIndexAtDown >= 0 && trimHandleClipIndex < 0) {
                                         val targetClip = gestureClips[clipIndexAtDown]
                                         if (trimModeClipId != null) {
