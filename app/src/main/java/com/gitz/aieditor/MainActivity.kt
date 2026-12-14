@@ -805,6 +805,7 @@ private fun GitzHome() {
                 clips = footageTimeline.clips,
                 selectedClipId = selectedFootageClipId,
                 playheadPositionMs = previewPlayheadPositionMs,
+                isPlaying = isPlaying,
                 onTrimModeChange = { trimModeActive = it },
                 onPlayheadSeek = { target ->
                     previewPlayheadPositionMs = target
@@ -2344,6 +2345,7 @@ private fun TimelineEditor(
     clips: List<FootageClip>,
     selectedClipId: String?,
     playheadPositionMs: Long,
+    isPlaying: Boolean,
     onTrimModeChange: (Boolean) -> Unit,
     onPlayheadSeek: (Long) -> Unit,
     onTimelineTap: (Long) -> Unit,
@@ -2423,13 +2425,12 @@ private fun TimelineEditor(
         }
         return x
     }
-    // While Trim Mode is paused, the playhead coordinate stays frozen during IN/OUT handle drags.
-    // When playback or ruler scrubbing changes the actual timeline position, follow that position
-    // instead of keeping the entry-time X coordinate locked.
-    // Only follow real playhead-position changes. Entering Trim Mode must not
-    // recalculate the playhead from the trim clip's expanded timeline geometry.
-    LaunchedEffect(playheadPositionMs) {
-        if (trimModeClipId != null) {
+    // Only follow the preview clock while playback is actively running.
+    // Selecting footage to enter Trim Mode can rebuild the preview player and emit
+    // a temporary position; while paused, that must never overwrite the playhead
+    // position captured at Trim Mode entry or a manual ruler seek.
+    LaunchedEffect(playheadPositionMs, isPlaying, trimModeClipId) {
+        if (trimModeClipId != null && isPlaying) {
             trimModePlayheadMs = playheadPositionMs
             trimModePlayheadFixedX = timelineTimeToPx(playheadPositionMs)
         }
