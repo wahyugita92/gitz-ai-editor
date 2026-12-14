@@ -251,6 +251,7 @@ private fun GitzHome() {
     var trimEndDraftMs by remember { mutableStateOf(1L) }
     var selectedFootageClipId by remember { mutableStateOf(footageTimeline.clips.firstOrNull()?.id) }
     var previewPlayheadPositionMs by remember { mutableStateOf(0L) }
+    var previewIsPlaying by remember { mutableStateOf(false) }
     var previewSeekRequestMs by remember { mutableStateOf(0L) }
     var previewSeekRequestToken by remember { mutableStateOf(0L) }
     var previewAutoPlaySeekToken by remember { mutableStateOf(0L) }
@@ -793,6 +794,7 @@ private fun GitzHome() {
                     autoPlaySeekRequestToken = previewAutoPlaySeekToken,
                     pauseForTrimMode = trimModeActive,
                     onPositionChange = { previewPlayheadPositionMs = it },
+                    onPlaybackStateChange = { previewIsPlaying = it },
                     onCaptionPositionChange = { x, y -> captionStyle = captionStyle.copy(offsetX = x, offsetY = y) },
                     onCaptionFontSizeChange = { size -> captionStyle = captionStyle.copy(fontSizeSp = size.coerceIn(12f, 48f)) },
                     onRenderClick = renderAction, onResetClick = { resetEditDialogOpen = true },
@@ -805,7 +807,7 @@ private fun GitzHome() {
                 clips = footageTimeline.clips,
                 selectedClipId = selectedFootageClipId,
                 playheadPositionMs = previewPlayheadPositionMs,
-                isPlaying = isPlaying,
+                isPlaying = previewIsPlaying,
                 onTrimModeChange = { trimModeActive = it },
                 onPlayheadSeek = { target ->
                     previewPlayheadPositionMs = target
@@ -1906,6 +1908,7 @@ private fun VideoPreview(
     autoPlaySeekRequestToken: Long,
     pauseForTrimMode: Boolean,
     onPositionChange: (Long) -> Unit,
+    onPlaybackStateChange: (Boolean) -> Unit,
     onCaptionPositionChange: (Float, Float) -> Unit,
     onCaptionFontSizeChange: (Float) -> Unit,
     onRenderClick: () -> Unit,
@@ -1952,6 +1955,7 @@ private fun VideoPreview(
     var positionMs by remember(playlistUris) { mutableStateOf(0L) }
     var durationMs by remember(playlistUris) { mutableStateOf(totalPlaylistDuration) }
     var isPlaying by remember(playlistUris) { mutableStateOf(true) }
+    LaunchedEffect(isPlaying) { onPlaybackStateChange(isPlaying) }
     var activeClipIndex by remember(playlistUris) { mutableStateOf(0) }
     var sourceAspectRatio by remember(playlistUris) { mutableStateOf(16f / 9f) }
     var fillPreviewToScreen by remember(playlistUris) { mutableStateOf(false) }
