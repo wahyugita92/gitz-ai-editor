@@ -2423,6 +2423,16 @@ private fun TimelineEditor(
         }
         return x
     }
+    // While Trim Mode is paused, the playhead coordinate stays frozen during IN/OUT handle drags.
+    // When playback or ruler scrubbing changes the actual timeline position, follow that position
+    // instead of keeping the entry-time X coordinate locked.
+    LaunchedEffect(playheadPositionMs, trimModeClipId) {
+        if (trimModeClipId != null) {
+            trimModePlayheadMs = playheadPositionMs
+            trimModePlayheadFixedX = timelineTimeToPx(playheadPositionMs)
+        }
+    }
+
     fun timelinePxToTime(px: Float): Long {
         var remainingPx = px.coerceAtLeast(0f)
         var elapsedMs = 0L
