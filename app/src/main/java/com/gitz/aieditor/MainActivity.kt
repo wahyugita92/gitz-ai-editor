@@ -2885,24 +2885,21 @@ private fun TimelineEditor(
                                         if (pointerStillDown && !dragging && enabled && clipIndexAtDown >= 0) {
                                             val targetClip = gestureClips[clipIndexAtDown]
                                             onSelect(targetClip)
-                                            // Capture the playhead's timeline X before the selected clip
-                                            // expands to its full source width in Trim Mode.
-                                            val normalPlayheadX = timelineTimeToPx(playheadPositionMs)
+                                            // Place the playhead exactly where the user's finger held the footage.
+                                            // Map the touched point in the currently visible (compact) clip to
+                                            // its retained source range before the clip expands in Trim Mode.
+                                            val compactWidthDp = clipWidthPx(targetClip).coerceAtLeast(1f)
+                                            val touchFraction = ((startX / density - clipStartAtDownPx / density) /
+                                                compactWidthDp).coerceIn(0f, 1f)
+                                            val entryOffsetMs = (touchFraction * targetClip.durationMs).toLong()
+                                            val entryPlayheadMs = (clipStartAtDownMs + entryOffsetMs)
+                                                .coerceIn(0L, totalDuration)
+                                            val sourcePlayheadMs = targetClip.trimStartMs + entryOffsetMs
                                             val sourceWidthDp = (targetClip.sourceDurationMs / 1000f * pxPerSecond * zoomScale(targetClip.id))
                                                 .coerceAtLeast((30f * zoomScale(targetClip.id)).coerceAtLeast(8f))
-                                            val compactWidthDp = clipWidthPx(targetClip)
                                             val clipStartDp = clipStartAtDownPx / density
-                                            val clipEndTimelineMs = clipStartAtDownMs + targetClip.durationMs
-                                            val fixedPlayheadX = when {
-                                                playheadPositionMs < clipStartAtDownMs -> normalPlayheadX
-                                                playheadPositionMs > clipEndTimelineMs -> normalPlayheadX + sourceWidthDp - compactWidthDp
-                                                else -> {
-                                                    val sourcePlayheadMs = targetClip.trimStartMs +
-                                                        (playheadPositionMs - clipStartAtDownMs).coerceIn(0L, targetClip.durationMs)
-                                                    clipStartDp + (sourcePlayheadMs.toFloat() /
-                                                        targetClip.sourceDurationMs.coerceAtLeast(1L)) * sourceWidthDp
-                                                }
-                                            }
+                                            val fixedPlayheadX = clipStartDp + (sourcePlayheadMs.toFloat() /
+                                                targetClip.sourceDurationMs.coerceAtLeast(1L)) * sourceWidthDp
                                             // Snapshot the clip's left edge before entering Trim Mode. This applies
                                             // equally to never-trimmed and previously-trimmed footage.
                                             trimModeClipStartPx = clipStartAtDownPx / density
@@ -2911,11 +2908,13 @@ private fun TimelineEditor(
                                             trimModeRulerTotalDurationMs = totalDuration
                                             trimModeClipId = targetClip.id
                                             trimModePlayheadFixedX = fixedPlayheadX
+                                            trimModePlayheadMs = entryPlayheadMs
                                             onTrimModeChange(true)
+                                            // Update the preview to the exact frame under the long-press.
+                                            onPlayheadSeek(entryPlayheadMs)
                                             trimPreviewClipId = null
-                                    trimPreviewStartMs = null
-                                    trimPreviewEndMs = null
-                                            trimModePlayheadMs = playheadPositionMs
+                                            trimPreviewStartMs = null
+                                            trimPreviewEndMs = null
                                             longPressTriggered = true
                                         }
                                     }
