@@ -2413,6 +2413,8 @@ private fun TimelineEditor(
     // must not stretch the playback clock to the full source duration.
     val displayedTimelineDuration = trimModeRulerTotalDurationMs ?: totalDuration
     var clipZoomScales by remember { mutableStateOf<Map<String, Float>>(emptyMap()) }
+    var footageDropIndicatorX by remember { mutableStateOf<Float?>(null) }
+    var footageDropIndicatorWidth by remember { mutableStateOf(0f) }
     fun zoomScale(clipId: String): Float = clipZoomScales[clipId] ?: 1f
     fun shownDurationMs(clip: FootageClip): Long =
         if (clip.id == trimModeClipId) clip.sourceDurationMs else clip.durationMs
@@ -2779,6 +2781,18 @@ private fun TimelineEditor(
                             }
                         }
                     }
+                    // Translucent insertion ghost: shows the exact slot where the dragged footage will land.
+                    footageDropIndicatorX?.let { indicatorX ->
+                        Box(
+                            Modifier.offset(x = (indicatorX / density).dp)
+                                .width((footageDropIndicatorWidth / density).coerceAtLeast(20f).dp)
+                                .height(54.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(Color(0x6657D9FF))
+                                .border(2.dp, Color(0xFF70E5FF), RoundedCornerShape(4.dp))
+                                .zIndex(2f)
+                        )
+                    }
                     // Read the latest configs/callback without restarting the parent gesture detector mid-drag.
                     val latestTransitionConfigs by rememberUpdatedState(transitionConfigs)
                     val latestTransitionChange by rememberUpdatedState(onTransitionChange)
@@ -2914,6 +2928,20 @@ private fun TimelineEditor(
                                             change.consume()
                                         }
                                         if (footageDragStarted) {
+                                            val moving = gestureClips.getOrNull(clipIndexAtDown)
+                                            if (moving != null) {
+                                                val remaining = gestureClips.filterNot { it.id == moving.id }
+                                                var slot = 0
+                                                var scanX = 0f
+                                                remaining.forEach { item ->
+                                                    val w = clipWidthPx(item) * density
+                                                    if (change.position.x >= scanX + w / 2f) slot++
+                                                    scanX += w
+                                                }
+                                                val boundedSlot = slot.coerceIn(0, remaining.size)
+                                                footageDropIndicatorX = remaining.take(boundedSlot).sumOf { (clipWidthPx(it) * density).toDouble() }.toFloat()
+                                                footageDropIndicatorWidth = clipWidthPx(moving) * density
+                                            }
                                             change.consume()
                                         }
                                         if (!dragging && (chosenIndex >= 0 || trimHandleClipIndex >= 0) &&
@@ -2990,6 +3018,8 @@ private fun TimelineEditor(
                                         }
                                     }
                                     if (footageDragStarted && clipIndexAtDown in gestureClips.indices) {
+                                        footageDropIndicatorX = null
+                                        footageDropIndicatorWidth = 0f
                                         val movedClip = gestureClips[clipIndexAtDown]
                                         // Calculate the insertion slot from the center of each other
                                         // footage block. Clip identity keeps its trim range and color.
