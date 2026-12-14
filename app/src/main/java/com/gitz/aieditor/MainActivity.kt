@@ -2973,57 +2973,27 @@ private fun TimelineEditor(
                                     trimPreviewClipId = null
                                     trimPreviewStartMs = null
                                     trimPreviewEndMs = null
-                                    // Once an IN/OUT drag is released, commit the non-destructive trim
-                                    // to the compact timeline: excluded source ranges disappear from
-                                    // the active timeline and following clips close the gap. The saved
-                                    // source IN/OUT values remain intact and can be adjusted again by
-                                    // long-pressing this clip to reopen its full source trim view.
-                                    if (trimHandleDragging && trimModeClipId != null) {
-                                        trimModeClipId = null
-                                        trimModeClipStartPx = null
-                                        onTrimModeChange(false)
-                                        trimPreviewClipId = null
-                                    trimPreviewStartMs = null
-                                    trimPreviewEndMs = null
-                                        trimModePlayheadMs = null
-                                        trimModePlayheadFixedX = null
-                                        trimModeRulerStartMs = null
-                                        trimModeRulerClipDurationMs = null
-                                        trimModeRulerTotalDurationMs = null
-                                    }
-                                    // A single tap directly on the footage being trimmed exits Trim Mode.
-                                    // This is separate from handle dragging and does not change trim values.
-                                    if (!dragging && !longPressTriggered && tapOnTrimmedFootage &&
-                                        trimHandleClipIndex < 0) {
-                                        trimModeClipId = null
-                                        onTrimModeChange(false)
-                                        trimPreviewClipId = null
-                                        trimPreviewStartMs = null
-                                        trimPreviewEndMs = null
-                                        trimModePlayheadMs = null
-                                        trimModePlayheadFixedX = null
-                                        trimModeRulerStartMs = null
-                                        trimModeRulerClipDurationMs = null
-                                        trimModeRulerTotalDurationMs = null
-                                    }
-                                    // Tapping empty timeline space also exits trim mode.
-                                    if (!dragging && !longPressTriggered && trimModeClipId != null &&
-                                        trimHandleClipIndex < 0 && clipIndexAtDown < 0) {
-                                        trimModeClipId = null
-                                        onTrimModeChange(false)
-                                        trimPreviewClipId = null
-                                    trimPreviewStartMs = null
-                                    trimPreviewEndMs = null
-                                        trimModePlayheadMs = null
-                                        trimModePlayheadFixedX = null
-                                        trimModeRulerStartMs = null
-                                        trimModeRulerClipDurationMs = null
-                                        trimModeRulerTotalDurationMs = null
-                                    }
-                                    if (!dragging && !longPressTriggered && !tapOnTrimmedFootage && pendingTransitionStyle == null && clipIndexAtDown >= 0) {
+                                    // Releasing an IN/OUT handle only ends that drag. Trim Mode stays
+                                    // active until the user taps a footage block.
+                                    // A single tap on any footage exits Trim Mode. The tapped footage
+                                    // becomes selected, but does not enter Trim Mode until held again.
+                                    if (!dragging && !longPressTriggered && pendingTransitionStyle == null &&
+                                        clipIndexAtDown >= 0 && trimHandleClipIndex < 0) {
                                         val targetClip = clips[clipIndexAtDown]
-                                        // Footage taps select the clip only. Playhead seeking is reserved
-                                        // for the ruler so touching a clip cannot move playback position.
+                                        if (trimModeClipId != null) {
+                                            trimModeClipId = null
+                                            trimModeClipStartPx = null
+                                            onTrimModeChange(false)
+                                            trimPreviewClipId = null
+                                            trimPreviewStartMs = null
+                                            trimPreviewEndMs = null
+                                            trimModePlayheadMs = null
+                                            trimModePlayheadFixedX = null
+                                            trimModeRulerStartMs = null
+                                            trimModeRulerClipDurationMs = null
+                                            trimModeRulerTotalDurationMs = null
+                                        }
+                                        // Selecting footage never seeks or moves the playhead.
                                         onSelect(targetClip)
                                     }
                                     if (!dragging && pendingTransitionStyle != null) {
