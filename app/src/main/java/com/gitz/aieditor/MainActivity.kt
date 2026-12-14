@@ -850,7 +850,14 @@ private fun GitzHome() {
                         previewGeneration += 1L
                     }
                 },
-                onMove = { clip, index -> persistFootageTimeline(footageTimeline.move(clip.id, index)) },
+                onMove = { clip, index ->
+                    val reordered = footageTimeline.move(clip.id, index)
+                    val stillAdjacent = reordered.clips.zipWithNext().map { (left, right) -> "${left.id}|${right.id}" }.toSet()
+                    persistFootageTimeline(reordered)
+                    // A transition belongs to one exact ordered pair. Keep it only if that
+                    // same pair remains adjacent after reordering; unrelated seams survive.
+                    transitionConfigs = transitionConfigs.filterKeys { it in stillAdjacent }
+                },
                 onDelete = { clip ->
                     val updated = footageTimeline.remove(clip.id)
                     persistFootageTimeline(updated)
@@ -2860,6 +2867,8 @@ private fun TimelineEditor(
                                     // footage long-press here as well, without moving the existing
                                     // transition gesture detector or changing the timeline layout.
                                     var clipIndexAtDown = -1
+                                    var reorderDragging = false
+                                    var latestPointerX = startX
                                     var clipStartAtDownMs = 0L
                                     var clipCursorPx = 0f
                                     var clipStartMs = 0L
@@ -2927,14 +2936,19 @@ private fun TimelineEditor(
                                         val change = event.changes.firstOrNull { it.id == pointerId } ?: break
                                         val dx = change.position.x - startX
                                         val dy = change.position.y - startY
+                                        latestPointerX = change.position.x
                                         if (!dragging && (kotlin.math.abs(dx) > touchSlop || kotlin.math.abs(dy) > touchSlop)) {
                                             longPressJob.cancel()
                                         }
-                                        if (!dragging && (chosenIndex >= 0 || trimHandleClipIndex >= 0) &&
+                                        val canReorderFootage = clipIndexAtDown >= 0 &&
+                                            trimModeClipId == null && pendingTransitionStyle == null &&
+                                            chosenIndex < 0 && trimHandleClipIndex < 0
+                                        if (!dragging && (chosenIndex >= 0 || trimHandleClipIndex >= 0 || canReorderFootage) &&
                                             kotlin.math.abs(dx) > touchSlop &&
                                             kotlin.math.abs(dx) > kotlin.math.abs(dy)) {
                                             dragging = true
                                             trimHandleDragging = trimHandleClipIndex >= 0
+                                            reorderDragging = canReorderFootage
                                         }
                                         if (dragging && trimHandleDragging && trimHandleClipIndex >= 0) {
                                             val trimClip = gestureClips[trimHandleClipIndex]
@@ -2968,6 +2982,11 @@ private fun TimelineEditor(
                                                     latestTrimRangeChange(trimClip, initialTrimStartMs, newEnd)
                                                 }
                                             }
+                                            change.consume()
+                                        }
+                                        if (dragging && reorderDragging) {
+                                            // Reordering is handled on release so the clip list and
+                                            // transition seam geometry never change mid-gesture.
                                             change.consume()
                                         }
                                         if (dragging && chosenIndex >= 0 && !trimHandleDragging) {
@@ -3032,6 +3051,22 @@ private fun TimelineEditor(
                                         }
                                         // Selecting footage never seeks or moves the playhead.
                                         onSelect(targetClip)
+                                    }
+                                    if (reorderDragging && clipIndexAtDown in gestureClips.indices) {
+                                        val sourceClip = gestureClips[clipIndexAtDown]
+                                        var cursorX = 0f
+                                        var destinationIndex = gestureClips.lastIndex
+                                        gestureClips.forEachIndexed { i, item ->
+                                            val width = clipWidthPx(item) * density
+                                            if (destinationIndex == gestureClips.lastIndex &&
+                                                latestPointerX < cursorX + width / 2f) {
+                                                destinationIndex = i
+                                            }
+                                            cursorX += width
+                                        }
+                                        if (destinationIndex != clipIndexAtDown) {
+                                            onMove(sourceClip, destinationIndex)
+                                        }
                                     }
                                     if (!dragging && pendingTransitionStyle != null) {
                                         val nearestSeam = (0 until clips.lastIndex).minByOrNull { i ->
@@ -3232,8 +3267,7 @@ private fun TimelineEditor(
                             pendingDeleteClip = selectedClip
                         }
                     })
-                    TextAction("←", enabled = enabled && selectedIndex > 0, onClick = { onMove(selectedClip, selectedIndex - 1) })
-                    TextAction("→", enabled = enabled && selectedIndex < clips.lastIndex, onClick = { onMove(selectedClip, selectedIndex + 1) })
+                    Text("Tekan lalu geser untuk mengatur urutan", color = Muted, fontSize = 8.sp, maxLines = 1)
                 }
             }
         }
