@@ -74,7 +74,7 @@ class CrossDissolveEngineTest {
     }
 
     @Test
-    fun videoLayerAlphaUsesIndependentIncomingAndOutgoingRamps() {
+    fun videoLayerKeepsOutgoingClipOpaqueWhileIncomingClipFadesIn() {
         val layer = CrossDissolveVideoLayer(
             startMs = 2_000L,
             durationMs = 10_000L,
@@ -86,8 +86,8 @@ class CrossDissolveEngineTest {
         assertEquals(0.5f, layer.alphaAt(3_000L), 0.0001f)
         assertEquals(1f, layer.alphaAt(4_000L), 0.0001f)
         assertEquals(1f, layer.alphaAt(10_000L), 0.0001f)
-        assertEquals(0.5f, layer.alphaAt(11_000L), 0.0001f)
-        assertEquals(0f, layer.alphaAt(12_000L), 0.0001f)
+        assertEquals(1f, layer.alphaAt(11_000L), 0.0001f)
+        assertEquals(1f, layer.alphaAt(12_000L), 0.0001f)
     }
 
 }
