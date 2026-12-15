@@ -26,6 +26,7 @@ class ClipLightBurnOverlay(
         val effectDuration = effectDurationUs.coerceAtLeast(1L).coerceAtMost(clipDuration)
         val time = presentationTimeUs.coerceIn(0L, clipDuration)
         val start = effectStartUs.coerceIn(0L, clipDuration)
+        if (incoming && time < start) return
         val elapsed = (time - start).coerceAtLeast(0L)
         val progress = if (incoming) {
             (1f - elapsed.toFloat() / effectDuration.toFloat()).coerceIn(0f, 1f)
