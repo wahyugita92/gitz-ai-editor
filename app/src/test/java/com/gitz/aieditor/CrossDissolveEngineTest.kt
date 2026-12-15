@@ -74,22 +74,28 @@ class CrossDissolveEngineTest {
     }
 
     @Test
-    fun videoLayerFadesInAndOutAtExpectedTimes() {
-        val layer = CrossDissolveVideoLayer(
+    fun incomingLayerUsesSmoothstepAndOutgoingLayerStaysOpaqueUnderIt() {
+        val incoming = CrossDissolveVideoLayer(
             startMs = 2_000L,
             durationMs = 10_000L,
             fadeInMs = 2_000L,
+            fadeOutMs = 0L
+        )
+        val outgoing = CrossDissolveVideoLayer(
+            startMs = 0L,
+            durationMs = 10_000L,
+            fadeInMs = 0L,
             fadeOutMs = 2_000L
         )
 
-        assertEquals(0f, layer.alphaAt(1_999L), 0.0001f)
-        assertEquals(0f, layer.alphaAt(2_000L), 0.0001f)
-        assertEquals(0.5f, layer.alphaAt(3_000L), 0.0001f)
-        assertEquals(1f, layer.alphaAt(4_000L), 0.0001f)
-        assertEquals(1f, layer.alphaAt(9_999L), 0.0001f)
-        assertEquals(1f, layer.alphaAt(10_000L), 0.0001f)
-        assertEquals(0.5f, layer.alphaAt(11_000L), 0.0001f)
-        assertEquals(0f, layer.alphaAt(12_000L), 0.0001f)
+        assertEquals(0f, incoming.alphaAt(1_999L), 0.0001f)
+        assertEquals(0f, incoming.alphaAt(2_000L), 0.0001f)
+        assertEquals(0.5f, incoming.alphaAt(3_000L), 0.0001f)
+        assertEquals(1f, incoming.alphaAt(4_000L), 0.0001f)
+        assertEquals(1f, outgoing.alphaAt(8_000L), 0.0001f)
+        assertEquals(1f, outgoing.alphaAt(9_000L), 0.0001f)
+        assertEquals(1f, outgoing.alphaAt(9_999L), 0.0001f)
+        assertEquals(0f, outgoing.alphaAt(10_000L), 0.0001f)
     }
 
 }
