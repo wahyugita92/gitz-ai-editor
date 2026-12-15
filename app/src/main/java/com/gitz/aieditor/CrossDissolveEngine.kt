@@ -28,9 +28,67 @@ data class CrossDissolvePlan(
     }
 }
 
+
+data class CrossDissolveTimelinePlan(
+    val videoLayers: List<CrossDissolveVideoLayer>,
+    val outputDurationMs: Long
+)
+
 object CrossDissolveEngine {
     const val DEFAULT_DURATION_MS = 2_000
     const val MAX_DURATION_MS = 6_000
+
+    /**
+     * Builds output-time layer positions for a multi-clip composition.
+     * Only Cross Dissolve boundaries shorten the timeline; other transition
+     * styles retain their existing timing and rendering path.
+     */
+    fun createTimelinePlan(
+        footage: List<FootageClip>,
+        transitionConfigs: Map<String, ClipTransitionConfig>
+    ): CrossDissolveTimelinePlan {
+        require(footage.isNotEmpty()) { "Tambahkan minimal satu footage." }
+        val layers = ArrayList<CrossDissolveVideoLayer>(footage.size)
+        var outputStartMs = 0L
+
+        footage.forEachIndexed { index, clip ->
+            val incoming = if (index > 0) {
+                transitionConfigs["${footage[index - 1].id}|${clip.id}"]
+                    ?.takeIf { it.style == "Cross Dissolve" && it.durationMs > 0 }
+                    ?.durationMs?.toLong() ?: 0L
+            } else 0L
+            val outgoing = if (index < footage.lastIndex) {
+                transitionConfigs["${clip.id}|${footage[index + 1].id}"]
+                    ?.takeIf { it.style == "Cross Dissolve" && it.durationMs > 0 }
+                    ?.durationMs?.toLong() ?: 0L
+            } else 0L
+
+            require(incoming <= MAX_DURATION_MS && outgoing <= MAX_DURATION_MS) {
+                "Durasi Cross Dissolve melebihi batas maksimum."
+            }
+            require(incoming <= clip.durationMs && outgoing <= clip.durationMs) {
+                "Footage terlalu pendek untuk Cross Dissolve."
+            }
+            require(incoming + outgoing <= clip.durationMs) {
+                "Dua Cross Dissolve pada footage yang sama saling bertabrakan."
+            }
+
+            layers.add(
+                CrossDissolveVideoLayer(
+                    startMs = outputStartMs,
+                    durationMs = clip.durationMs,
+                    fadeInMs = incoming,
+                    fadeOutMs = outgoing
+                )
+            )
+            outputStartMs += clip.durationMs - outgoing
+        }
+
+        return CrossDissolveTimelinePlan(
+            videoLayers = layers,
+            outputDurationMs = outputStartMs
+        )
+    }
 
     /**
      * The transition interval begins D milliseconds before the original cut.
