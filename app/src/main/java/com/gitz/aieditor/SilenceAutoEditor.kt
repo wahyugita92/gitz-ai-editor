@@ -393,7 +393,8 @@ object SilenceAutoEditor {
                         clipDurationUs = (endMs - startMs).coerceAtLeast(0L) * 1_000L,
                         effectDurationUs = edgeFadeInDurationMs.toLong() * 1_000L,
                         style = edgeLightBurnInStyle,
-                        incoming = true
+                        incoming = true,
+                        effectStartUs = edgeFadeInStartMs.toLong() * 1_000L
                     ))
                 }
                 if (edgeLightBurnOutStyle != null && edgeFadeOutDurationMs > 0) {
@@ -401,7 +402,8 @@ object SilenceAutoEditor {
                         clipDurationUs = (endMs - startMs).coerceAtLeast(0L) * 1_000L,
                         effectDurationUs = edgeFadeOutDurationMs.toLong() * 1_000L,
                         style = edgeLightBurnOutStyle,
-                        incoming = false
+                        incoming = false,
+                        effectStartUs = edgeFadeOutStartMs.toLong() * 1_000L
                     ))
                 }
             }
