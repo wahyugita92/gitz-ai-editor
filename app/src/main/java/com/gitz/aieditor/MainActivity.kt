@@ -2124,6 +2124,31 @@ DisposableEffect(player) {
         strongestAlpha
     }
 
+    val activeLightBurn = run {
+        var elapsedBeforeClip = 0L
+        var strongest: Pair<String, Float>? = null
+        for (index in 0 until playlist.lastIndex) {
+            elapsedBeforeClip += playlist[index].durationMs
+            val config = transitionConfigs["${playlist[index].id}|${playlist[index + 1].id}"]
+            val duration = config?.durationMs?.coerceIn(0, 6000) ?: 0
+            val style = config?.style
+            if (style != null && (style.startsWith("Light Leak") || style.startsWith("Film Burn")) && duration > 0) {
+                val start = elapsedBeforeClip + config.startOffsetMs
+                val end = start + duration
+                val plan = TransitionEdgeFadePlan.create(config.startOffsetMs, duration, Int.MAX_VALUE)
+                val alpha = when {
+                    positionMs in start..elapsedBeforeClip && plan.fadeOutDurationMs > 0 ->
+                        ((positionMs - start).toFloat() / plan.fadeOutDurationMs.toFloat()).coerceIn(0f, 1f) * 0.72f
+                    positionMs > elapsedBeforeClip && positionMs in elapsedBeforeClip..end && plan.fadeInDurationMs > 0 ->
+                        ((end - positionMs).toFloat() / plan.fadeInDurationMs.toFloat()).coerceIn(0f, 1f) * 0.72f
+                    else -> 0f
+                }
+                if (alpha > (strongest?.second ?: 0f)) strongest = style to alpha
+            }
+        }
+        strongest
+    }
+
     DisposableEffect(player, previewClips, zoomKeyframes, autoZoomEnabled) {
         val handler = Handler(Looper.getMainLooper())
         val ticker = object : Runnable {
@@ -2246,6 +2271,19 @@ DisposableEffect(player) {
             Box(
                 modifier = Modifier.fillMaxSize()
                     .background(Color.White.copy(alpha = activeFlashAlpha))
+            )
+        }
+        activeLightBurn?.takeIf { it.second > 0f }?.let { (style, alpha) ->
+            val colors = when (style) {
+                "Film Burn 1" -> listOf(Color(0x00FFB347), Color(0xD9FF7A24), Color(0xBFFF3B20), Color(0x00A31F16))
+                "Film Burn 2" -> listOf(Color(0x00FFF1B8), Color(0xE8FFD36A), Color(0xCFFF5A24), Color(0x009A1D22))
+                "Light Leak 1" -> listOf(Color(0x00FFF2A8), Color(0xA8FFB347), Color(0x88FF6B35), Color(0x00FF3D2E))
+                else -> listOf(Color(0x00B7E8FF), Color(0xA8F472B6), Color(0x887A8CFF), Color(0x003A6EA5))
+            }
+            Box(
+                modifier = Modifier.fillMaxSize().background(
+                    Brush.linearGradient(colors.map { it.copy(alpha = it.alpha() * alpha) })
+                )
             )
         }
         CaptionPreviewOverlay(
