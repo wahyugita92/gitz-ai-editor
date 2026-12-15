@@ -3194,7 +3194,8 @@ private fun TimelineEditor(
                                                 val style = pendingTransitionStyle
                                                 if (style == "Cut") latestTransitionChange(boundary, ClipTransitionConfig())
                                                 else {
-                                                    val d = 1000.coerceAtMost(TransitionEngine.maxCenteredDurationMs(leftClip, rightClip).coerceAtLeast(100))
+                                                    val requestedDefaultDuration = if (style == "Cross Dissolve") 2000 else 1000
+                                                    val d = requestedDefaultDuration.coerceAtMost(TransitionEngine.maxCenteredDurationMs(leftClip, rightClip).coerceAtLeast(100))
                                                     latestTransitionChange(boundary, ClipTransitionConfig(style = style, durationMs = d, startOffsetMs = -(d / 2)))
                                                 }
                                                 onTransitionDropComplete()
