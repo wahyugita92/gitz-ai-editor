@@ -2092,9 +2092,13 @@ private fun VideoPreview(
                 val transitionEnd = transitionStart + duration
                 // The edit point is the fixed peak of a dip. The left and right
                 // handles control their own fade lengths independently.
-                val leftDuration = (-((config?.startOffsetMs ?: -(duration / 2)).toLong()))
-                    .coerceAtLeast(0L).coerceAtMost(duration.toLong())
-                val rightDuration = (duration.toLong() - leftDuration).coerceAtLeast(0L)
+                val fadePlan = TransitionEdgeFadePlan.create(
+                    config?.startOffsetMs ?: -(duration / 2),
+                    duration,
+                    Int.MAX_VALUE
+                )
+                val leftDuration = fadePlan.fadeOutDurationMs.toLong()
+                val rightDuration = fadePlan.fadeInDurationMs.toLong()
                 val alpha = if (positionMs in transitionStart..transitionEnd) {
                     if (positionMs <= elapsedBeforeClip) {
                         if (leftDuration > 0L) {
