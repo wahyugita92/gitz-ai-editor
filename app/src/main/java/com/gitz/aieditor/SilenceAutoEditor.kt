@@ -215,17 +215,16 @@ object SilenceAutoEditor {
                 "Dip to White" -> android.graphics.Color.WHITE
                 else -> null
             }
-            val previousStart = previousTransition?.startOffsetMs ?: 0
-            val previousEnd = previousStart + (previousTransition?.durationMs ?: 0)
-            val edgeFadeInStartMs = maxOf(previousStart, 0)
-            val edgeFadeInDurationMs = (previousEnd - edgeFadeInStartMs).coerceAtLeast(0)
-                .coerceAtMost(clip.durationMs.toInt().coerceAtLeast(0))
-            val nextStart = nextTransition?.startOffsetMs ?: 0
-            val nextEnd = nextStart + (nextTransition?.durationMs ?: 0)
-            val outgoingEnd = minOf(nextEnd, 0)
-            val edgeFadeOutDurationMs = (outgoingEnd - nextStart).coerceAtLeast(0)
-                .coerceAtMost(clip.durationMs.toInt().coerceAtLeast(0))
-            val edgeFadeOutStartMs = clip.durationMs.toInt().coerceAtLeast(0) - edgeFadeOutDurationMs
+            val previousFadePlan = previousTransition?.let {
+                TransitionEdgeFadePlan.create(it.startOffsetMs, it.durationMs, clip.durationMs.toInt())
+            }
+            val edgeFadeInStartMs = previousFadePlan?.fadeInStartMs ?: 0
+            val edgeFadeInDurationMs = previousFadePlan?.fadeInDurationMs ?: 0
+            val nextFadePlan = nextTransition?.let {
+                TransitionEdgeFadePlan.create(it.startOffsetMs, it.durationMs, clip.durationMs.toInt())
+            }
+            val edgeFadeOutDurationMs = nextFadePlan?.fadeOutDurationMs ?: 0
+            val edgeFadeOutStartMs = nextFadePlan?.fadeOutStartMs ?: clip.durationMs.toInt().coerceAtLeast(0)
             val items = createEditedItems(
                 context = context,
                 uri = Uri.parse(clip.sourceUri),
