@@ -71,3 +71,34 @@ object TransitionEngine {
         )
     }
 }
+
+/**
+ * Per-clip overlay timing for a transition interval positioned around a cut.
+ * The left and right sides are calculated independently so moving one handle
+ * never changes the other side's duration.
+ */
+data class TransitionEdgeFadePlan(
+    val fadeInStartMs: Int,
+    val fadeInDurationMs: Int,
+    val fadeOutStartMs: Int,
+    val fadeOutDurationMs: Int
+) {
+    companion object {
+        fun create(startOffsetMs: Int, durationMs: Int, clipDurationMs: Int): TransitionEdgeFadePlan {
+            val duration = durationMs.coerceAtLeast(0)
+            val clipDuration = clipDurationMs.coerceAtLeast(0)
+            val end = startOffsetMs.toLong() + duration.toLong()
+            val incomingStart = maxOf(startOffsetMs.toLong(), 0L)
+            val incomingDuration = (end - incomingStart).coerceAtLeast(0L)
+                .coerceAtMost(clipDuration.toLong()).toInt()
+            val outgoingDuration = (minOf(end, 0L) - startOffsetMs.toLong())
+                .coerceAtLeast(0L).coerceAtMost(clipDuration.toLong()).toInt()
+            return TransitionEdgeFadePlan(
+                fadeInStartMs = incomingStart.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                fadeInDurationMs = incomingDuration,
+                fadeOutStartMs = clipDuration - outgoingDuration,
+                fadeOutDurationMs = outgoingDuration
+            )
+        }
+    }
+}
