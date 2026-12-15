@@ -51,7 +51,7 @@ class CrossDissolveVideoCompositorSettings(
         require(layers.isNotEmpty()) { "At least one video layer is required." }
     }
 
-    override fun getOutputSize(inputSizes: List<Size>): Size {
+    override fun getOutputSize(inputSizes: MutableList<Size>): Size {
         require(inputSizes.isNotEmpty()) { "Video compositor received no input sizes." }
         return inputSizes.maxByOrNull { it.width.toLong() * it.height.toLong() }!!
     }
