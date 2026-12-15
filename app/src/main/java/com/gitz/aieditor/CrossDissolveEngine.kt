@@ -43,11 +43,13 @@ data class CrossDissolveVideoLayer(
         val endMs = startMs + durationMs
         if (presentationTimeMs < startMs || presentationTimeMs >= endMs) return 0f
 
+        // Keep the outgoing/base layer fully opaque. Only the incoming
+        // layer fades in above it; fading both layers would attenuate the
+        // composite twice and create a brightness dip in the middle.
         if (fadeInMs > 0L && presentationTimeMs < startMs + fadeInMs) {
-            return ((presentationTimeMs - startMs).toFloat() / fadeInMs.toFloat()).coerceIn(0f, 1f)
-        }
-        if (fadeOutMs > 0L && presentationTimeMs >= endMs - fadeOutMs) {
-            return ((endMs - presentationTimeMs).toFloat() / fadeOutMs.toFloat()).coerceIn(0f, 1f)
+            val linear = ((presentationTimeMs - startMs).toFloat() / fadeInMs.toFloat()).coerceIn(0f, 1f)
+            // Smoothstep eases the opacity at both ends without changing duration.
+            return linear * linear * (3f - 2f * linear)
         }
         return 1f
     }
