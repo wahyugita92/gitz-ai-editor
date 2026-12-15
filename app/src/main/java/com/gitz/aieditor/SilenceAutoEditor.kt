@@ -184,7 +184,7 @@ object SilenceAutoEditor {
             .filter { it.durationMs > 0 && it.style !in setOf("Dip to Black", "Dip to White", "Flash") }
             .map { it.style }.distinct()
         require(unsupportedTransitions.isEmpty()) {
-            "Efek ${unsupportedTransitions.joinToString(", ")} belum tersedia untuk render. Pilih Dip to Black, Dip to White, atau Cut dulu."
+            "Efek ${unsupportedTransitions.joinToString(", ")} belum tersedia untuk render. Pilih Dip to Black, Dip to White, Flash, atau Cut dulu."
         }
         var timelineOffsetMs = 0L
         return footage.mapIndexed { index, clip ->
