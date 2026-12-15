@@ -27,15 +27,14 @@ data class CrossDissolveVideoLayer(
         val localMs = outputTimeMs - startMs
         if (localMs < 0L || localMs > durationMs) return 0f
 
-        var alpha = 1f
+        // Later sequences are composited above earlier sequences. Keep the
+        // outgoing layer fully opaque; fading it as well as the incoming layer
+        // would blend both against transparency and create an unintended dip.
+        // The incoming layer alone ramps from transparent to opaque.
         if (fadeInMs > 0L && localMs < fadeInMs) {
-            alpha = minOf(alpha, localMs.toFloat() / fadeInMs.toFloat())
+            return (localMs.toFloat() / fadeInMs.toFloat()).coerceIn(0f, 1f)
         }
-        val fadeOutStartMs = durationMs - fadeOutMs
-        if (fadeOutMs > 0L && localMs > fadeOutStartMs) {
-            alpha = minOf(alpha, (durationMs - localMs).toFloat() / fadeOutMs.toFloat())
-        }
-        return alpha.coerceIn(0f, 1f)
+        return 1f
     }
 }
 
