@@ -248,7 +248,9 @@ object SilenceAutoEditor {
                 edgeFadeInStartMs = edgeFadeInStartMs,
                 edgeFadeOutStartMs = edgeFadeOutStartMs,
                 edgeFlashInDurationMs = if (previousTransition?.style == "Flash") edgeFadeInDurationMs else 0,
-                edgeFlashOutDurationMs = if (nextTransition?.style == "Flash") edgeFadeOutDurationMs else 0
+                edgeFlashOutDurationMs = if (nextTransition?.style == "Flash") edgeFadeOutDurationMs else 0,
+                edgeLightBurnInStyle = previousTransition?.style?.takeIf { it.startsWith("Light Leak") || it.startsWith("Film Burn") },
+                edgeLightBurnOutStyle = nextTransition?.style?.takeIf { it.startsWith("Light Leak") || it.startsWith("Film Burn") }
             )
             timelineOffsetMs = clipEndOnTimeline
             items
@@ -278,7 +280,9 @@ object SilenceAutoEditor {
         edgeFadeInStartMs: Int = 0,
         edgeFadeOutStartMs: Int = 0,
         edgeFlashInDurationMs: Int = 0,
-        edgeFlashOutDurationMs: Int = 0
+        edgeFlashOutDurationMs: Int = 0,
+        edgeLightBurnInStyle: String? = null,
+        edgeLightBurnOutStyle: String? = null
     ): List<EditedMediaItem> {
         var sequenceStartMs = 0L
         return clips.mapIndexed { index, (startMs, endMs) ->
@@ -381,6 +385,22 @@ object SilenceAutoEditor {
                     overlays.add(ClipFlashEdgeOverlay(
                         clipDurationUs = (endMs - startMs).coerceAtLeast(0L) * 1_000L,
                         flashDurationUs = edgeFlashOutDurationMs.toLong() * 1_000L,
+                        incoming = false
+                    ))
+                }
+                if (edgeLightBurnInStyle != null && edgeFadeInDurationMs > 0) {
+                    overlays.add(ClipLightBurnOverlay(
+                        clipDurationUs = (endMs - startMs).coerceAtLeast(0L) * 1_000L,
+                        effectDurationUs = edgeFadeInDurationMs.toLong() * 1_000L,
+                        style = edgeLightBurnInStyle,
+                        incoming = true
+                    ))
+                }
+                if (edgeLightBurnOutStyle != null && edgeFadeOutDurationMs > 0) {
+                    overlays.add(ClipLightBurnOverlay(
+                        clipDurationUs = (endMs - startMs).coerceAtLeast(0L) * 1_000L,
+                        effectDurationUs = edgeFadeOutDurationMs.toLong() * 1_000L,
+                        style = edgeLightBurnOutStyle,
                         incoming = false
                     ))
                 }
