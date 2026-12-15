@@ -98,9 +98,9 @@ class TransitionEngineTest {
     @Test
     fun movingLeftHandleChangesOnlyOutgoingFadeLength() {
         val centered = TransitionEdgeFadePlan.create(-500, 1_000, 5_000)
-        val shifted = TransitionEdgeFadePlan.create(-800, 1_000, 5_000)
+        val shifted = TransitionEdgeFadePlan.create(-800, 1_300, 5_000)
         assertEquals(centered.fadeInStartMs, shifted.fadeInStartMs)
-        assertEquals(centered.fadeInDurationMs - 300, shifted.fadeInDurationMs)
+        assertEquals(centered.fadeInDurationMs, shifted.fadeInDurationMs)
         assertEquals(4_200, shifted.fadeOutStartMs)
         assertEquals(centered.fadeOutDurationMs + 300, shifted.fadeOutDurationMs)
     }
@@ -108,10 +108,10 @@ class TransitionEngineTest {
     @Test
     fun movingRightHandleChangesOnlyIncomingFadeLength() {
         val centered = TransitionEdgeFadePlan.create(-500, 1_000, 5_000)
-        val shifted = TransitionEdgeFadePlan.create(-200, 1_000, 5_000)
+        val shifted = TransitionEdgeFadePlan.create(-500, 1_300, 5_000)
         assertEquals(centered.fadeInDurationMs + 300, shifted.fadeInDurationMs)
-        assertEquals(centered.fadeOutDurationMs - 300, shifted.fadeOutDurationMs)
-        assertEquals(4_800, shifted.fadeOutStartMs)
+        assertEquals(centered.fadeOutDurationMs, shifted.fadeOutDurationMs)
+        assertEquals(centered.fadeOutStartMs, shifted.fadeOutStartMs)
     }
 
     @Test
