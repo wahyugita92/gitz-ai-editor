@@ -85,4 +85,48 @@ class TransitionEngineTest {
         assertEquals(1_200L, plan.rightSourceEndMs)
     }
 
+
+    @Test
+    fun centeredDipSplitsFadeEvenlyAcrossTheCut() {
+        val plan = TransitionEdgeFadePlan.create(-500, 1_000, 5_000)
+        assertEquals(0, plan.fadeInStartMs)
+        assertEquals(500, plan.fadeInDurationMs)
+        assertEquals(4_500, plan.fadeOutStartMs)
+        assertEquals(500, plan.fadeOutDurationMs)
+    }
+
+    @Test
+    fun movingLeftHandleChangesOnlyOutgoingFadeLength() {
+        val centered = TransitionEdgeFadePlan.create(-500, 1_000, 5_000)
+        val shifted = TransitionEdgeFadePlan.create(-800, 1_000, 5_000)
+        assertEquals(centered.fadeInStartMs, shifted.fadeInStartMs)
+        assertEquals(centered.fadeInDurationMs, shifted.fadeInDurationMs - 300)
+        assertEquals(4_200, shifted.fadeOutStartMs)
+        assertEquals(800, shifted.fadeOutDurationMs)
+    }
+
+    @Test
+    fun movingRightHandleChangesOnlyIncomingFadeLength() {
+        val centered = TransitionEdgeFadePlan.create(-500, 1_000, 5_000)
+        val shifted = TransitionEdgeFadePlan.create(-200, 1_000, 5_000)
+        assertEquals(200, shifted.fadeInDurationMs)
+        assertEquals(centered.fadeOutDurationMs - 300, shifted.fadeOutDurationMs)
+        assertEquals(4_800, shifted.fadeOutStartMs)
+    }
+
+    @Test
+    fun transitionEntirelyAfterCutUsesOnlyIncomingFade() {
+        val plan = TransitionEdgeFadePlan.create(0, 800, 5_000)
+        assertEquals(0, plan.fadeOutDurationMs)
+        assertEquals(0, plan.fadeInStartMs)
+        assertEquals(800, plan.fadeInDurationMs)
+    }
+
+    @Test
+    fun transitionEntirelyBeforeCutUsesOnlyOutgoingFade() {
+        val plan = TransitionEdgeFadePlan.create(-800, 800, 5_000)
+        assertEquals(800, plan.fadeOutDurationMs)
+        assertEquals(4_200, plan.fadeOutStartMs)
+        assertEquals(0, plan.fadeInDurationMs)
+    }
 }
