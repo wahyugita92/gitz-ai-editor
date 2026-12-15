@@ -1942,9 +1942,6 @@ private fun VideoPreview(
     val playlistDurations = remember(playlist) { playlist.map { it.durationMs.coerceAtLeast(1L) } }
     val totalPlaylistDuration = playlistDurations.sum().coerceAtLeast(1L)
     val player = remember(playlistUris) { ExoPlayer.Builder(context).build() }
-    // A muted second decoder is layered over the primary preview only while a
-    // Cross Dissolve boundary is active.
-    val crossfadePlayer = remember(playlistUris) { ExoPlayer.Builder(context).build() }
     // Prefer Media3's resolved clipped-window durations when available. Metadata
     // durations remain the fallback while a source window is still unresolved.
     fun currentPlaybackDurations(): List<Long> {
@@ -1958,8 +1955,6 @@ private fun VideoPreview(
             } else playlistDurations[clipIndex]
         }
     }
-    var crossfadeTargetIndex by remember(playlistUris) { mutableStateOf(-1) }
-    var crossfadeAlpha by remember(playlistUris) { mutableStateOf(0f) }
     var positionMs by remember(playlistUris) { mutableStateOf(0L) }
     var durationMs by remember(playlistUris) { mutableStateOf(totalPlaylistDuration) }
     var isPlaying by remember(playlistUris) { mutableStateOf(true) }
@@ -1986,17 +1981,13 @@ private fun VideoPreview(
         positionMs = targetMs.coerceIn(0L, totalDuration)
     }
 
-    DisposableEffect(player, crossfadePlayer) {
-        onDispose {
-            player.release()
-            crossfadePlayer.release()
-        }
+DisposableEffect(player) {
+        onDispose { player.release() }
     }
     LaunchedEffect(pauseForTrimMode) {
         if (pauseForTrimMode) {
             player.pause()
             player.playWhenReady = false
-            crossfadePlayer.pause()
             isPlaying = false
         }
     }
@@ -2015,17 +2006,6 @@ private fun VideoPreview(
             player.play()
             isPlaying = true
             onPositionChange(seekRequestMs.coerceIn(0L, totalPlaylistDuration))
-        }
-    }
-    LaunchedEffect(crossfadeTargetIndex, playlistItems) {
-        if (crossfadeTargetIndex in playlistItems.indices) {
-            crossfadePlayer.pause()
-            crossfadePlayer.volume = 0f
-            crossfadePlayer.setMediaItem(playlistItems[crossfadeTargetIndex])
-            crossfadePlayer.prepare()
-            crossfadePlayer.seekTo(0L)
-        } else {
-            crossfadePlayer.pause()
         }
     }
     DisposableEffect(player, playlistItems, previewClips, outputFormat, previewGeneration, selectedClipId) {
@@ -2058,7 +2038,6 @@ private fun VideoPreview(
         if (pauseForTrimMode) {
             player.pause()
             player.playWhenReady = false
-            crossfadePlayer.pause()
             isPlaying = false
         } else {
             player.playWhenReady = true
@@ -2145,7 +2124,7 @@ private fun VideoPreview(
         strongestAlpha
     }
 
-    DisposableEffect(player, previewClips, zoomKeyframes, autoZoomEnabled, transitionConfigs, crossfadePlayer) {
+    DisposableEffect(player, previewClips, zoomKeyframes, autoZoomEnabled) {
         val handler = Handler(Looper.getMainLooper())
         val ticker = object : Runnable {
             override fun run() {
@@ -2155,45 +2134,6 @@ private fun VideoPreview(
                 val localPosition = player.currentPosition.coerceAtLeast(0L)
                 val offset = playbackDurations.take(index).sum()
                 var currentPosition = offset + localPosition
-                var nextCrossfadeIndex = -1
-                var nextCrossfadeAlpha = 0f
-                var boundaryStart = 0L
-                for (boundaryIndex in 0 until playlist.lastIndex) {
-                    boundaryStart += playbackDurations[boundaryIndex]
-                    val transition = transitionConfigs["${playlist[boundaryIndex].id}|${playlist[boundaryIndex + 1].id}"]
-                    if (transition?.style == "Cross Dissolve" && transition.durationMs > 0) {
-                        val windowStart = boundaryStart + transition.startOffsetMs
-                        val windowEnd = windowStart + transition.durationMs
-                        if (currentPosition in (windowStart - 1500L)..windowEnd) {
-                            nextCrossfadeIndex = boundaryIndex + 1
-                        }
-                        if (currentPosition in windowStart..windowEnd) {
-                            nextCrossfadeAlpha = ((currentPosition - windowStart).toFloat() /
-                                (windowEnd - windowStart).coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
-                        }
-                    }
-                }
-                if (nextCrossfadeIndex != crossfadeTargetIndex) {
-                    crossfadeTargetIndex = nextCrossfadeIndex
-                }
-                crossfadeAlpha = nextCrossfadeAlpha
-                if (nextCrossfadeIndex in playlist.indices &&
-                    nextCrossfadeAlpha > 0f && crossfadePlayer.playbackState == Player.STATE_READY
-                ) {
-                    // Hold the incoming first frame until the main playlist reaches
-                    // the cut, then keep both players on the same incoming timestamp.
-                    val incomingPosition = if (index >= nextCrossfadeIndex) localPosition else 0L
-                    if (kotlin.math.abs(crossfadePlayer.currentPosition - incomingPosition) > 180L) {
-                        crossfadePlayer.seekTo(incomingPosition.coerceAtLeast(0L))
-                    }
-                    if (index >= nextCrossfadeIndex) {
-                        if (!crossfadePlayer.isPlaying) crossfadePlayer.play()
-                    } else {
-                        crossfadePlayer.pause()
-                    }
-                } else {
-                    crossfadePlayer.pause()
-                }
                 if (!previewClips.isNullOrEmpty() && playlist.size <= 1) {
                     // Silence/Manual Cut ranges are stored on the original source
                     // timeline. Convert the clipped player's local position back to
@@ -2308,24 +2248,6 @@ private fun VideoPreview(
                     .background(Color.White.copy(alpha = activeFlashAlpha))
             )
         }
-        if (crossfadeAlpha > 0f && crossfadeTargetIndex in playlist.indices) {
-            AndroidView(
-                factory = { viewContext ->
-                    (android.view.LayoutInflater.from(viewContext)
-                        .inflate(R.layout.player_preview, null, false) as PlayerView).apply {
-                        this.player = crossfadePlayer
-                        useController = false
-                        resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
-                    }
-                },
-                update = {
-                    it.player = crossfadePlayer
-                    it.useController = false
-                    it.resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
-                },
-                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = crossfadeAlpha }
-            )
-        }
         CaptionPreviewOverlay(
             line = captionLines.getOrNull(activeLineIndex),
             positionMs = positionMs,
@@ -2369,7 +2291,6 @@ private fun VideoPreview(
               onClick = {
                   if (player.isPlaying || player.playWhenReady) {
                       player.pause()
-                      crossfadePlayer.pause()
                       isPlaying = false
                   } else if (pauseForTrimMode) {
                       // Resume at the exact current playlist position while Trim Mode is active.
