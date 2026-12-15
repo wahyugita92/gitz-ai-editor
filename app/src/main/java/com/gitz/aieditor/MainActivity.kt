@@ -2812,6 +2812,7 @@ private fun TimelineEditor(
                         Modifier.fillMaxSize().pointerInput(enabled, pxPerSecond, trimModeClipId, pendingTransitionStyle, clipZoomScales) {
                             if (enabled) {
                                 awaitEachGesture {
+                                    try {
                                     val gestureClips = latestTimelineClips
                                     val down = awaitFirstDown(requireUnconsumed = false)
                                     // Clear any stale excluded-range overlay at the start of every new touch.
@@ -3144,6 +3145,12 @@ private fun TimelineEditor(
                                                 onTransitionDropComplete()
                                             }
                                         }
+                                    }
+                                    } finally {
+                                        // Always clear transient drag visuals, including when the pointer gesture is cancelled.
+                                        footageDragHighlightClipId = null
+                                        footageDropIndicatorX = null
+                                        footageDropIndicatorWidth = 0f
                                     }
                                 }
                             }
