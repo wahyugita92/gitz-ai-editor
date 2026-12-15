@@ -2118,6 +2118,32 @@ private fun VideoPreview(
         }
         if (strongestAlpha > 0f && overlayColor != null) overlayColor to strongestAlpha else null
     }
+    // Preview the Flash preset as a white pulse around the cut, using the same
+    // independently positioned left/right transition durations as the export.
+    val activeFlashAlpha = run {
+        var elapsedBeforeClip = 0L
+        var strongestAlpha = 0f
+        for (index in 0 until playlist.lastIndex) {
+            elapsedBeforeClip += playlist[index].durationMs
+            val config = transitionConfigs["${playlist[index].id}|${playlist[index + 1].id}"]
+            val duration = config?.durationMs?.coerceIn(0, 6000) ?: 0
+            if (config?.style == "Flash" && duration > 0) {
+                val startOffset = config.startOffsetMs
+                val transitionStart = elapsedBeforeClip + startOffset
+                val transitionEnd = transitionStart + duration
+                val fadePlan = TransitionEdgeFadePlan.create(startOffset, duration, Int.MAX_VALUE)
+                val alpha = when {
+                    positionMs in transitionStart..elapsedBeforeClip && fadePlan.fadeOutDurationMs > 0 ->
+                        ((positionMs - transitionStart).toFloat() / fadePlan.fadeOutDurationMs.toFloat()).coerceIn(0f, 1f) * 0.78f
+                    positionMs > elapsedBeforeClip && positionMs in elapsedBeforeClip..transitionEnd && fadePlan.fadeInDurationMs > 0 ->
+                        ((transitionEnd - positionMs).toFloat() / fadePlan.fadeInDurationMs.toFloat()).coerceIn(0f, 1f) * 0.78f
+                    else -> 0f
+                }
+                strongestAlpha = maxOf(strongestAlpha, alpha)
+            }
+        }
+        strongestAlpha
+    }
 
     DisposableEffect(player, previewClips, zoomKeyframes, autoZoomEnabled, transitionConfigs, crossfadePlayer) {
         val handler = Handler(Looper.getMainLooper())
@@ -2274,6 +2300,12 @@ private fun VideoPreview(
             Box(
                 modifier = Modifier.fillMaxSize()
                     .background(color.copy(alpha = alpha))
+            )
+        }
+        if (activeFlashAlpha > 0f) {
+            Box(
+                modifier = Modifier.fillMaxSize()
+                    .background(Color.White.copy(alpha = activeFlashAlpha))
             )
         }
         if (crossfadeAlpha > 0f && crossfadeTargetIndex in playlist.indices) {
