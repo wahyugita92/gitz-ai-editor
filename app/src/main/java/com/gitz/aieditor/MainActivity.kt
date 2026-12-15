@@ -2090,10 +2090,21 @@ private fun VideoPreview(
             if (color != null && duration > 0) {
                 val transitionStart = elapsedBeforeClip + (config?.startOffsetMs ?: -(duration / 2))
                 val transitionEnd = transitionStart + duration
-                val half = duration / 2f
-                val progress = ((positionMs - transitionStart).toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+                // The edit point is the fixed peak of a dip. The left and right
+                // handles control their own fade lengths independently.
+                val leftDuration = (-((config?.startOffsetMs ?: -(duration / 2)).toLong()))
+                    .coerceAtLeast(0L).coerceAtMost(duration)
+                val rightDuration = (duration - leftDuration).coerceAtLeast(0L)
                 val alpha = if (positionMs in transitionStart..transitionEnd) {
-                    (if (progress <= 0.5f) progress * 2f else (1f - progress) * 2f).coerceIn(0f, 1f)
+                    if (positionMs <= elapsedBeforeClip) {
+                        if (leftDuration > 0L) {
+                            ((positionMs - transitionStart).toFloat() / leftDuration.toFloat()).coerceIn(0f, 1f)
+                        } else 1f
+                    } else {
+                        if (rightDuration > 0L) {
+                            ((transitionEnd - positionMs).toFloat() / rightDuration.toFloat()).coerceIn(0f, 1f)
+                        } else 1f
+                    }
                 } else 0f
                 if (alpha > strongestAlpha) {
                     strongestAlpha = alpha
