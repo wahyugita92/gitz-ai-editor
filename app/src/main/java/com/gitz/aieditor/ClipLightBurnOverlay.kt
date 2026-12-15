@@ -16,7 +16,8 @@ class ClipLightBurnOverlay(
     private val clipDurationUs: Long,
     private val effectDurationUs: Long,
     private val style: String,
-    private val incoming: Boolean
+    private val incoming: Boolean,
+    private val effectStartUs: Long
 ) : CanvasOverlay(true) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
@@ -24,11 +25,12 @@ class ClipLightBurnOverlay(
         val clipDuration = clipDurationUs.coerceAtLeast(1L)
         val effectDuration = effectDurationUs.coerceAtLeast(1L).coerceAtMost(clipDuration)
         val time = presentationTimeUs.coerceIn(0L, clipDuration)
+        val start = effectStartUs.coerceIn(0L, clipDuration)
+        val elapsed = (time - start).coerceAtLeast(0L)
         val progress = if (incoming) {
-            (1f - time.toFloat() / effectDuration.toFloat()).coerceIn(0f, 1f)
+            (1f - elapsed.toFloat() / effectDuration.toFloat()).coerceIn(0f, 1f)
         } else {
-            val start = (clipDuration - effectDuration).coerceAtLeast(0L)
-            ((time - start).toFloat() / effectDuration.toFloat()).coerceIn(0f, 1f)
+            (elapsed.toFloat() / effectDuration.toFloat()).coerceIn(0f, 1f)
         }
         if (progress <= 0f || canvas.width <= 0 || canvas.height <= 0) return
 
