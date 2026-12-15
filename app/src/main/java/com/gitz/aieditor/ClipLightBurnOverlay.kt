@@ -1,0 +1,49 @@
+package com.gitz.aieditor
+
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.CanvasOverlay
+
+/**
+ * Lightweight animated color wash used by the two Light Leak and two Film Burn presets.
+ * The incoming side fades the wash away; the outgoing side builds it toward the edit point.
+ */
+@UnstableApi
+class ClipLightBurnOverlay(
+    private val clipDurationUs: Long,
+    private val effectDurationUs: Long,
+    private val style: String,
+    private val incoming: Boolean
+) : CanvasOverlay(true) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    override fun onDraw(canvas: Canvas, presentationTimeUs: Long) {
+        val clipDuration = clipDurationUs.coerceAtLeast(1L)
+        val effectDuration = effectDurationUs.coerceAtLeast(1L).coerceAtMost(clipDuration)
+        val time = presentationTimeUs.coerceIn(0L, clipDuration)
+        val progress = if (incoming) {
+            (1f - time.toFloat() / effectDuration.toFloat()).coerceIn(0f, 1f)
+        } else {
+            val start = (clipDuration - effectDuration).coerceAtLeast(0L)
+            ((time - start).toFloat() / effectDuration.toFloat()).coerceIn(0f, 1f)
+        }
+        if (progress <= 0f || canvas.width <= 0 || canvas.height <= 0) return
+
+        val colors = when (style) {
+            "Film Burn 1" -> intArrayOf(0x00FFB347, 0xD9FF7A24.toInt(), 0xBFFF3B20.toInt(), 0x00A31F16)
+            "Film Burn 2" -> intArrayOf(0x00FFF1B8, 0xE8FFD36A.toInt(), 0xCFFF5A24.toInt(), 0x009A1D22)
+            "Light Leak 1" -> intArrayOf(0x00FFF2A8, 0xA8FFB347.toInt(), 0x88FF6B35.toInt(), 0x00FF3D2E)
+            else -> intArrayOf(0x00B7E8FF, 0xA8F472B6.toInt(), 0x887A8CFF.toInt(), 0x003A6EA5)
+        }
+        paint.shader = LinearGradient(
+            0f, 0f, canvas.width.toFloat(), canvas.height.toFloat(),
+            colors, null, Shader.TileMode.CLAMP
+        )
+        paint.alpha = (255f * progress.coerceIn(0f, 1f)).toInt().coerceIn(0, 255)
+        canvas.drawRect(0f, 0f, canvas.width.toFloat(), canvas.height.toFloat(), paint)
+        paint.shader = null
+    }
+}
