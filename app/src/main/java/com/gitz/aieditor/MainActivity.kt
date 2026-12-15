@@ -2139,7 +2139,7 @@ DisposableEffect(player) {
                 val alpha = when {
                     positionMs in start..elapsedBeforeClip && plan.fadeOutDurationMs > 0 ->
                         ((positionMs - start).toFloat() / plan.fadeOutDurationMs.toFloat()).coerceIn(0f, 1f) * 0.72f
-                    positionMs > elapsedBeforeClip && positionMs in elapsedBeforeClip..end && plan.fadeInDurationMs > 0 ->
+                    positionMs > elapsedBeforeClip && positionMs in start..end && plan.fadeInDurationMs > 0 ->
                         ((end - positionMs).toFloat() / plan.fadeInDurationMs.toFloat()).coerceIn(0f, 1f) * 0.72f
                     else -> 0f
                 }
