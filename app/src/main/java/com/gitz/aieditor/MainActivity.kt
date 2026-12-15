@@ -2909,6 +2909,24 @@ private fun TimelineEditor(
                                     val tapUptimeMs = down.uptimeMillis
                                     var footageDragStarted = false
                                     var footageDragDropX = startX
+                                    // Cache the remaining clip widths and their prefix positions once per
+                                    // gesture. This avoids rebuilding lists and summing widths on every
+                                    // pointer event while the transparent insertion placeholder moves.
+                                    val movingFootage = gestureClips.getOrNull(clipIndexAtDown)
+                                    val movingFootageWidthPx = movingFootage?.let { clipWidthPx(it) * density } ?: 0f
+                                    val remainingFootageWidthsPx = FloatArray((gestureClips.size - 1).coerceAtLeast(0))
+                                    var remainingWidthIndex = 0
+                                    gestureClips.forEachIndexed { index, item ->
+                                        if (index != clipIndexAtDown) {
+                                            remainingFootageWidthsPx[remainingWidthIndex++] = clipWidthPx(item) * density
+                                        }
+                                    }
+                                    val remainingFootagePrefixPx = FloatArray(remainingFootageWidthsPx.size + 1)
+                                    for (i in remainingFootageWidthsPx.indices) {
+                                        remainingFootagePrefixPx[i + 1] = remainingFootagePrefixPx[i] + remainingFootageWidthsPx[i]
+                                    }
+                                    var lastPlaceholderSlot = -1
+                                    val footageDragStartTimeoutMs = minOf(viewConfiguration.longPressTimeoutMillis, 400L)
                                     while (true) {
                                         val event = awaitPointerEvent()
                                         val change = event.changes.firstOrNull { it.id == pointerId } ?: break
@@ -2920,27 +2938,28 @@ private fun TimelineEditor(
                                         if (!footageDragStarted && trimModeClipId == null &&
                                             clipIndexAtDown >= 0 && chosenIndex < 0 && trimHandleClipIndex < 0 &&
                                             change.pressed &&
-                                            change.uptimeMillis - tapUptimeMs >= viewConfiguration.longPressTimeoutMillis &&
+                                            change.uptimeMillis - tapUptimeMs >= footageDragStartTimeoutMs &&
                                             kotlin.math.abs(dx) > touchSlop &&
                                             kotlin.math.abs(dx) > kotlin.math.abs(dy)) {
                                             footageDragStarted = true
                                             dragging = true
+                                            footageDropIndicatorWidth = movingFootageWidthPx
                                             change.consume()
                                         }
                                         if (footageDragStarted) {
-                                            val moving = gestureClips.getOrNull(clipIndexAtDown)
-                                            if (moving != null) {
-                                                val remaining = gestureClips.filterNot { it.id == moving.id }
-                                                var slot = 0
-                                                var scanX = 0f
-                                                remaining.forEach { item ->
-                                                    val w = clipWidthPx(item) * density
-                                                    if (change.position.x >= scanX + w / 2f) slot++
-                                                    scanX += w
-                                                }
-                                                val boundedSlot = slot.coerceIn(0, remaining.size)
-                                                footageDropIndicatorX = remaining.take(boundedSlot).sumOf { (clipWidthPx(it) * density).toDouble() }.toFloat()
-                                                footageDropIndicatorWidth = clipWidthPx(moving) * density
+                                            // Binary-search the insertion slot using cached clip centers.
+                                            // Only publish state when the slot changes, reducing recompositions.
+                                            var low = 0
+                                            var high = remainingFootageWidthsPx.size
+                                            while (low < high) {
+                                                val mid = (low + high) ushr 1
+                                                val centerX = remainingFootagePrefixPx[mid] + remainingFootageWidthsPx[mid] / 2f
+                                                if (change.position.x >= centerX) low = mid + 1 else high = mid
+                                            }
+                                            val boundedSlot = low
+                                            if (boundedSlot != lastPlaceholderSlot) {
+                                                footageDropIndicatorX = remainingFootagePrefixPx[boundedSlot]
+                                                lastPlaceholderSlot = boundedSlot
                                             }
                                             change.consume()
                                         }
