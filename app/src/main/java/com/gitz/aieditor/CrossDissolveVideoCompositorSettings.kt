@@ -1,10 +1,10 @@
 package com.gitz.aieditor
 
 import android.util.Size
+import androidx.media3.common.OverlaySettings
+import androidx.media3.common.VideoCompositorSettings
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.effect.OverlaySettings
 import androidx.media3.effect.StaticOverlaySettings
-import androidx.media3.transformer.VideoCompositorSettings
 
 /**
  * One video layer in the final composition. Times are expressed on the output
