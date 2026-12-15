@@ -181,7 +181,7 @@ object SilenceAutoEditor {
     ): List<EditedMediaItem> {
         require(footage.isNotEmpty()) { "Tambahkan minimal satu footage." }
         val unsupportedTransitions = transitionConfigs.values
-            .filter { it.durationMs > 0 && it.style !in setOf("Dip to Black", "Dip to White") }
+            .filter { it.durationMs > 0 && it.style !in setOf("Dip to Black", "Dip to White", "Flash") }
             .map { it.style }.distinct()
         require(unsupportedTransitions.isEmpty()) {
             "Efek ${unsupportedTransitions.joinToString(", ")} belum tersedia untuk render. Pilih Dip to Black, Dip to White, atau Cut dulu."
@@ -364,6 +364,22 @@ object SilenceAutoEditor {
                     fadeOutEnabled = true,
                     fadeOutStartUs = edgeFadeOutStartMs.toLong() * 1_000L
                 ))
+            }
+            if (transitionStyle == "Flash" && clips.size == 1) {
+                if (edgeFadeInDurationMs > 0) {
+                    overlays.add(ClipFlashEdgeOverlay(
+                        clipDurationUs = (endMs - startMs).coerceAtLeast(0L) * 1_000L,
+                        flashDurationUs = edgeFadeInDurationMs.toLong() * 1_000L,
+                        incoming = true
+                    ))
+                }
+                if (edgeFadeOutDurationMs > 0) {
+                    overlays.add(ClipFlashEdgeOverlay(
+                        clipDurationUs = (endMs - startMs).coerceAtLeast(0L) * 1_000L,
+                        flashDurationUs = edgeFadeOutDurationMs.toLong() * 1_000L,
+                        incoming = false
+                    ))
+                }
             }
             if ((transitionStyle == "Fade through black" || transitionStyle == "Fade through white") && clips.size > 1) {
                 overlays.add(ClipFadeOverlay(
