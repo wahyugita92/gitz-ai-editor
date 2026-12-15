@@ -1,3 +1,4 @@
+// Media3 1.9.4 is required for layered video sequences with timed gaps.
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
