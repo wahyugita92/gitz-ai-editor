@@ -246,7 +246,9 @@ object SilenceAutoEditor {
                 edgeFadeInDurationMs = edgeFadeInDurationMs,
                 edgeFadeOutDurationMs = edgeFadeOutDurationMs,
                 edgeFadeInStartMs = edgeFadeInStartMs,
-                edgeFadeOutStartMs = edgeFadeOutStartMs
+                edgeFadeOutStartMs = edgeFadeOutStartMs,
+                edgeFlashInDurationMs = if (previousTransition?.style == "Flash") edgeFadeInDurationMs else 0,
+                edgeFlashOutDurationMs = if (nextTransition?.style == "Flash") edgeFadeOutDurationMs else 0
             )
             timelineOffsetMs = clipEndOnTimeline
             items
@@ -274,7 +276,9 @@ object SilenceAutoEditor {
         edgeFadeInDurationMs: Int = 0,
         edgeFadeOutDurationMs: Int = 0,
         edgeFadeInStartMs: Int = 0,
-        edgeFadeOutStartMs: Int = 0
+        edgeFadeOutStartMs: Int = 0,
+        edgeFlashInDurationMs: Int = 0,
+        edgeFlashOutDurationMs: Int = 0
     ): List<EditedMediaItem> {
         var sequenceStartMs = 0L
         return clips.mapIndexed { index, (startMs, endMs) ->
@@ -365,18 +369,18 @@ object SilenceAutoEditor {
                     fadeOutStartUs = edgeFadeOutStartMs.toLong() * 1_000L
                 ))
             }
-            if (transitionStyle == "Flash" && clips.size == 1) {
-                if (edgeFadeInDurationMs > 0) {
+            if (clips.size == 1) {
+                if (edgeFlashInDurationMs > 0) {
                     overlays.add(ClipFlashEdgeOverlay(
                         clipDurationUs = (endMs - startMs).coerceAtLeast(0L) * 1_000L,
-                        flashDurationUs = edgeFadeInDurationMs.toLong() * 1_000L,
+                        flashDurationUs = edgeFlashInDurationMs.toLong() * 1_000L,
                         incoming = true
                     ))
                 }
-                if (edgeFadeOutDurationMs > 0) {
+                if (edgeFlashOutDurationMs > 0) {
                     overlays.add(ClipFlashEdgeOverlay(
                         clipDurationUs = (endMs - startMs).coerceAtLeast(0L) * 1_000L,
-                        flashDurationUs = edgeFadeOutDurationMs.toLong() * 1_000L,
+                        flashDurationUs = edgeFlashOutDurationMs.toLong() * 1_000L,
                         incoming = false
                     ))
                 }
