@@ -1,0 +1,41 @@
+package com.gitz.aieditor
+
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.CanvasOverlay
+
+/**
+ * A short white flash attached to one side of a timeline cut.
+ * Incoming footage fades down from a flash; outgoing footage flashes up to the cut.
+ */
+@UnstableApi
+class ClipFlashEdgeOverlay(
+    private val clipDurationUs: Long,
+    private val flashDurationUs: Long,
+    private val incoming: Boolean,
+    private val maxAlpha: Int = 200
+) : CanvasOverlay(true) {
+    private val paint = Paint().apply {
+        color = Color.WHITE
+        style = Paint.Style.FILL
+        isAntiAlias = false
+    }
+
+    override fun onDraw(canvas: Canvas, presentationTimeUs: Long) {
+        val clipDuration = clipDurationUs.coerceAtLeast(1L)
+        val duration = flashDurationUs.coerceAtLeast(1L).coerceAtMost(clipDuration)
+        val time = presentationTimeUs.coerceIn(0L, clipDuration)
+        val progress = if (incoming) {
+            (1f - time.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+        } else {
+            val start = (clipDuration - duration).coerceAtLeast(0L)
+            ((time - start).toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+        }
+        paint.alpha = (maxAlpha.coerceIn(0, 255) * progress).toInt()
+        if (paint.alpha > 0) {
+            canvas.drawRect(0f, 0f, canvas.width.toFloat(), canvas.height.toFloat(), paint)
+        }
+    }
+}
