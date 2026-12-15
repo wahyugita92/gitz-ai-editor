@@ -74,7 +74,7 @@ class CrossDissolveEngineTest {
     }
 
     @Test
-    fun videoLayerKeepsOutgoingClipOpaqueWhileIncomingClipFadesIn() {
+    fun videoLayerFadesInAndOutAtExpectedTimes() {
         val layer = CrossDissolveVideoLayer(
             startMs = 2_000L,
             durationMs = 10_000L,
@@ -82,12 +82,14 @@ class CrossDissolveEngineTest {
             fadeOutMs = 2_000L
         )
 
+        assertEquals(0f, layer.alphaAt(1_999L), 0.0001f)
         assertEquals(0f, layer.alphaAt(2_000L), 0.0001f)
         assertEquals(0.5f, layer.alphaAt(3_000L), 0.0001f)
         assertEquals(1f, layer.alphaAt(4_000L), 0.0001f)
+        assertEquals(1f, layer.alphaAt(9_999L), 0.0001f)
         assertEquals(1f, layer.alphaAt(10_000L), 0.0001f)
-        assertEquals(1f, layer.alphaAt(11_000L), 0.0001f)
-        assertEquals(1f, layer.alphaAt(12_000L), 0.0001f)
+        assertEquals(0.5f, layer.alphaAt(11_000L), 0.0001f)
+        assertEquals(0f, layer.alphaAt(12_000L), 0.0001f)
     }
 
 }
