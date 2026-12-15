@@ -43,4 +43,51 @@ class CrossDissolveEngineTest {
     fun shortClipIsNotSilentlySlowedToFillTheDissolve() {
         CrossDissolveEngine.createPlan(clip("left", duration = 1_000L), clip("right"), 10_000L, 2_000)
     }
+
+    @Test
+    fun timelinePlanShortensOutputOnlyByCrossDissolveOverlaps() {
+        val clips = listOf(clip("a"), clip("b"), clip("c"))
+        val transitions = mapOf(
+            "a|b" to ClipTransitionConfig("Cross Dissolve", 2_000),
+            "b|c" to ClipTransitionConfig("Cut", 0)
+        )
+
+        val plan = CrossDissolveEngine.createTimelinePlan(clips, transitions)
+
+        assertEquals(28_000L, plan.outputDurationMs)
+        assertEquals(0L, plan.videoLayers[0].startMs)
+        assertEquals(8_000L, plan.videoLayers[1].startMs)
+        assertEquals(18_000L, plan.videoLayers[2].startMs)
+        assertEquals(2_000L, plan.videoLayers[0].fadeOutMs)
+        assertEquals(2_000L, plan.videoLayers[1].fadeInMs)
+        assertEquals(0L, plan.videoLayers[1].fadeOutMs)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun timelinePlanRejectsOverlappingTransitionsThatConsumeMiddleClip() {
+        val clips = listOf(clip("a", duration = 3_000L), clip("b", duration = 3_000L), clip("c", duration = 3_000L))
+        val transitions = mapOf(
+            "a|b" to ClipTransitionConfig("Cross Dissolve", 2_000),
+            "b|c" to ClipTransitionConfig("Cross Dissolve", 2_000)
+        )
+        CrossDissolveEngine.createTimelinePlan(clips, transitions)
+    }
+
+    @Test
+    fun videoLayerAlphaUsesIndependentIncomingAndOutgoingRamps() {
+        val layer = CrossDissolveVideoLayer(
+            startMs = 2_000L,
+            durationMs = 10_000L,
+            fadeInMs = 2_000L,
+            fadeOutMs = 2_000L
+        )
+
+        assertEquals(0f, layer.alphaAt(2_000L), 0.0001f)
+        assertEquals(0.5f, layer.alphaAt(3_000L), 0.0001f)
+        assertEquals(1f, layer.alphaAt(4_000L), 0.0001f)
+        assertEquals(1f, layer.alphaAt(10_000L), 0.0001f)
+        assertEquals(0.5f, layer.alphaAt(11_000L), 0.0001f)
+        assertEquals(0f, layer.alphaAt(12_000L), 0.0001f)
+    }
+
 }
