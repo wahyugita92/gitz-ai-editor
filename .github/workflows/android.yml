@@ -3,7 +3,7 @@ name: Build Gitz AI Editor APK
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "fix/transitions-safe-phase-a" ]
   workflow_dispatch:
 
 jobs:
