@@ -652,14 +652,7 @@ private fun GitzHome() {
                             } else {
                                 // For multiple sources, keep each clip intact and preserve timeline order.
                                 // Auto Cut is deliberately not applied across unrelated source files.
-                                val hasCrossDissolve = transitionConfigs.values.any {
-                                    it.style == "Cross Dissolve" && it.durationMs > 0
-                                }
-                                totalDurationMs = if (hasCrossDissolve) {
-                                    CrossDissolveEngine.createTimelinePlan(renderTimeline, transitionConfigs).outputDurationMs
-                                } else {
-                                    renderTimeline.sumOf { it.durationMs }
-                                }
+                                totalDurationMs = renderTimeline.sumOf { it.durationMs }
                                 removedDurationMs = 0L
                                 outputClipCount = renderTimeline.size
                                 SilenceAutoEditor.createTimelineEditedItems(
@@ -689,19 +682,8 @@ private fun GitzHome() {
 
                             transformerHandler.post {
                                 try {
-                                    val hasCrossDissolve = renderTimeline.size > 1 && transitionConfigs.values.any {
-                                        it.style == "Cross Dissolve" && it.durationMs > 0
-                                    }
-                                    val composition = if (hasCrossDissolve) {
-                                        SilenceAutoEditor.createCrossDissolveComposition(
-                                            renderTimeline,
-                                            editedItems,
-                                            transitionConfigs
-                                        )
-                                    } else {
-                                        val videoSequence = EditedMediaItemSequence.Builder(editedItems).build()
-                                        Composition.Builder(listOf(videoSequence)).build()
-                                    }
+                                    val videoSequence = EditedMediaItemSequence.Builder(editedItems).build()
+                                    val composition = Composition.Builder(listOf(videoSequence)).build()
                                     val transformer = Transformer.Builder(context)
                                         .addListener(object : Transformer.Listener {
                                             override fun onCompleted(composition: Composition, exportResult: ExportResult) {
@@ -1397,9 +1379,9 @@ private fun GitzHome() {
                 text = {
                     val transitionFolders = listOf("Dasar", "Film Burn", "Light Leak")
                     val transitionLibrary = mapOf(
-                        "Dasar" to listOf("Cross Dissolve" to "◐", "Dip to Black" to "◒", "Dip to White" to "◓", "Film Dissolve" to "▧", "Push" to "⇥", "Slide" to "⇆", "Wipe" to "◧", "Cut" to "✂", "Zoom" to "⌕", "Spin" to "⟳", "Blur" to "◌", "Flash" to "✦"),
-                        "Film Burn" to listOf("Classic Film Burn" to "🔥", "Red Burn" to "🟥", "White Burn" to "☀", "Edge Burn" to "▧", "Center Burn" to "✺", "Vertical Burn" to "↕", "Horizontal Burn" to "↔", "Random Burn" to "✴", "Film Burn Reveal" to "◉"),
-                        "Light Leak" to listOf("Orange Light Leak" to "☀", "Red Light Leak" to "🔴", "Yellow Light Leak" to "✦", "Blue Light Leak" to "🔵", "Purple Light Leak" to "🟣", "Rainbow Leak" to "🌈", "Edge Leak" to "▧", "Lens Leak" to "◉", "Moving Leak" to "↗", "Soft Leak" to "☼")
+                        "Dasar" to listOf("Dip to Black" to "◒", "Dip to White" to "◓", "Flash" to "✦"),
+                        "Film Burn" to listOf("Film Burn 1" to "🔥", "Film Burn 2" to "▧"),
+                        "Light Leak" to listOf("Light Leak 1" to "☀", "Light Leak 2" to "✦")
                     )
                     val effects = transitionLibrary[selectedTransitionFolder].orEmpty()
                     Column(
@@ -3212,7 +3194,7 @@ private fun TimelineEditor(
                                                 val style = pendingTransitionStyle
                                                 if (style == "Cut") latestTransitionChange(boundary, ClipTransitionConfig())
                                                 else {
-                                                    val requestedDefaultDuration = if (style == "Cross Dissolve") 2000 else 1000
+                                                    val requestedDefaultDuration = 1000
                                                     val d = requestedDefaultDuration.coerceAtMost(TransitionEngine.maxCenteredDurationMs(leftClip, rightClip).coerceAtLeast(100))
                                                     latestTransitionChange(boundary, ClipTransitionConfig(style = style, durationMs = d, startOffsetMs = -(d / 2)))
                                                 }
@@ -3249,13 +3231,8 @@ private fun TimelineEditor(
                                             if (effect == "Cut") {
                                                 onTransitionChange(boundaryId, ClipTransitionConfig())
                                             } else {
-                                                val maxDuration = if (effect == "Cross Dissolve") {
-                                                    minOf(clip.durationMs, nextClip.durationMs, CrossDissolveEngine.MAX_DURATION_MS.toLong()).toInt()
-                                                } else {
-                                                    TransitionEngine.maxCenteredDurationMs(clip, nextClip).coerceAtLeast(100)
-                                                }
-                                                val requestedDuration = if (effect == "Cross Dissolve") CrossDissolveEngine.DEFAULT_DURATION_MS else 1000
-                                                val duration = requestedDuration.coerceAtMost(maxDuration)
+                                                val maxDuration = TransitionEngine.maxCenteredDurationMs(clip, nextClip).coerceAtLeast(100)
+                                                val duration = 1000.coerceAtMost(maxDuration)
                                                 onTransitionChange(
                                                     boundaryId,
                                                     ClipTransitionConfig(
