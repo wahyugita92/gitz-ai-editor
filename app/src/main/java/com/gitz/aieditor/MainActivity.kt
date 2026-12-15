@@ -3231,7 +3231,11 @@ private fun TimelineEditor(
                                             if (effect == "Cut") {
                                                 onTransitionChange(boundaryId, ClipTransitionConfig())
                                             } else {
-                                                val maxDuration = TransitionEngine.maxCenteredDurationMs(clip, nextClip).coerceAtLeast(100)
+                                                val maxDuration = if (effect == "Cross Dissolve") {
+                                                    minOf(clip.durationMs, nextClip.durationMs, CrossDissolveEngine.MAX_DURATION_MS.toLong()).toInt()
+                                                } else {
+                                                    TransitionEngine.maxCenteredDurationMs(clip, nextClip).coerceAtLeast(100)
+                                                }
                                                 val requestedDuration = if (effect == "Cross Dissolve") CrossDissolveEngine.DEFAULT_DURATION_MS else 1000
                                                 val duration = requestedDuration.coerceAtMost(maxDuration)
                                                 onTransitionChange(
