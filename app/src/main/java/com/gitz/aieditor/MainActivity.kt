@@ -652,7 +652,14 @@ private fun GitzHome() {
                             } else {
                                 // For multiple sources, keep each clip intact and preserve timeline order.
                                 // Auto Cut is deliberately not applied across unrelated source files.
-                                totalDurationMs = renderTimeline.sumOf { it.durationMs }
+                                val hasCrossDissolve = transitionConfigs.values.any {
+                                    it.style == "Cross Dissolve" && it.durationMs > 0
+                                }
+                                totalDurationMs = if (hasCrossDissolve) {
+                                    CrossDissolveEngine.createTimelinePlan(renderTimeline, transitionConfigs).outputDurationMs
+                                } else {
+                                    renderTimeline.sumOf { it.durationMs }
+                                }
                                 removedDurationMs = 0L
                                 outputClipCount = renderTimeline.size
                                 SilenceAutoEditor.createTimelineEditedItems(
@@ -682,8 +689,19 @@ private fun GitzHome() {
 
                             transformerHandler.post {
                                 try {
-                                    val videoSequence = EditedMediaItemSequence.Builder(editedItems).build()
-                                    val composition = Composition.Builder(listOf(videoSequence)).build()
+                                    val hasCrossDissolve = renderTimeline.size > 1 && transitionConfigs.values.any {
+                                        it.style == "Cross Dissolve" && it.durationMs > 0
+                                    }
+                                    val composition = if (hasCrossDissolve) {
+                                        SilenceAutoEditor.createCrossDissolveComposition(
+                                            renderTimeline,
+                                            editedItems,
+                                            transitionConfigs
+                                        )
+                                    } else {
+                                        val videoSequence = EditedMediaItemSequence.Builder(editedItems).build()
+                                        Composition.Builder(listOf(videoSequence)).build()
+                                    }
                                     val transformer = Transformer.Builder(context)
                                         .addListener(object : Transformer.Listener {
                                             override fun onCompleted(composition: Composition, exportResult: ExportResult) {
