@@ -7,9 +7,12 @@ import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.media3.transformer.Effects
 import androidx.media3.effect.Presentation
 import androidx.media3.effect.OverlayEffect
@@ -181,7 +184,7 @@ object SilenceAutoEditor {
     ): List<EditedMediaItem> {
         require(footage.isNotEmpty()) { "Tambahkan minimal satu footage." }
         val unsupportedTransitions = transitionConfigs.values
-            .filter { it.durationMs > 0 && it.style !in setOf("Dip to Black", "Dip to White", "Flash") }
+            .filter { it.durationMs > 0 && it.style !in setOf("Dip to Black", "Dip to White", "Flash", "Cross Dissolve") }
             .map { it.style }.distinct()
         require(unsupportedTransitions.isEmpty()) {
             "Efek ${unsupportedTransitions.joinToString(", ")} belum tersedia untuk render. Pilih Dip to Black, Dip to White, Flash, atau Cut dulu."
@@ -253,6 +256,61 @@ object SilenceAutoEditor {
             timelineOffsetMs = clipEndOnTimeline
             items
         }.flatten()
+    }
+
+    /**
+     * Builds layered video sequences for Cross Dissolve and a separate
+     * sequential audio track. Audio cuts occur at each visual dissolve midpoint.
+     */
+    fun createCrossDissolveComposition(
+        footage: List<FootageClip>,
+        editedItems: List<EditedMediaItem>,
+        transitionConfigs: Map<String, ClipTransitionConfig>
+    ): Composition {
+        require(footage.isNotEmpty()) { "Tambahkan minimal satu footage." }
+        require(footage.size == editedItems.size) {
+            "Jumlah item render tidak cocok dengan jumlah footage."
+        }
+        val timelinePlan = CrossDissolveEngine.createTimelinePlan(footage, transitionConfigs)
+        val videoSequences = timelinePlan.videoLayers.mapIndexed { index, layer ->
+            val videoItem = editedItems[index].buildUpon().setRemoveAudio(true).build()
+            val builder = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_VIDEO))
+            if (layer.startMs > 0L) builder.addGap(layer.startMs * 1_000L)
+            builder.addItem(videoItem)
+            builder.build()
+        }
+
+        val audioItems = footage.mapIndexed { index, clip ->
+            val previous = if (index > 0) transitionConfigs["${footage[index - 1].id}|${clip.id}"] else null
+            val next = if (index < footage.lastIndex) transitionConfigs["${clip.id}|${footage[index + 1].id}"] else null
+            val incomingTrimMs = if (previous?.style == "Cross Dissolve") previous.durationMs.toLong() / 2L else 0L
+            val outgoingTrimMs = if (next?.style == "Cross Dissolve") next.durationMs.toLong() / 2L else 0L
+            val audioStartMs = clip.trimStartMs + incomingTrimMs
+            val audioEndMs = clip.trimEndMs - outgoingTrimMs
+            require(audioEndMs > audioStartMs) {
+                "Durasi audio footage ${clip.label} habis setelah penyesuaian Cross Dissolve."
+            }
+            val clipping = MediaItem.ClippingConfiguration.Builder()
+                .setStartPositionMs(audioStartMs)
+                .setEndPositionMs(audioEndMs)
+                .build()
+            val audioMediaItem = MediaItem.Builder()
+                .setUri(Uri.parse(clip.sourceUri))
+                .setClippingConfiguration(clipping)
+                .build()
+            val audioEffects = Effects(editedItems[index].effects.audioProcessors, emptyList())
+            EditedMediaItem.Builder(audioMediaItem)
+                .setEffects(audioEffects)
+                .setRemoveVideo(true)
+                .build()
+        }
+        val audioSequence = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO))
+            .addItems(audioItems)
+            .build()
+
+        return Composition.Builder(videoSequences + audioSequence)
+            .setVideoCompositorSettings(CrossDissolveVideoCompositorSettings(timelinePlan.videoLayers))
+            .build()
     }
 
     fun createEditedItems(
