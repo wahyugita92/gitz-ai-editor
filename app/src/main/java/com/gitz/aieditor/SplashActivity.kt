@@ -1,23 +1,29 @@
 package com.gitz.aieditor
 
+import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
-import androidx.activity.ComponentActivity
+import android.widget.TextView
 
 /**
- * Lightweight native splash screen.
- * Avoids initializing Compose before the main editor is opened, which is
- * especially helpful on older Android devices.
+ * Minimal framework-only launcher activity.
+ * Keep AndroidX/Compose initialization out of the first screen on Android 8.1.
  */
-class SplashActivity : ComponentActivity() {
+class SplashActivity : Activity() {
     private val mainHandler = Handler(Looper.getMainLooper())
-    private var launchMainRunnable: Runnable? = null
+    private val launchMainRunnable = Runnable {
+        if (!isFinishing) {
+            startActivity(Intent(this, MainActivity::class.java))
+            finish()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -29,29 +35,44 @@ class SplashActivity : ComponentActivity() {
             setBackgroundColor(Color.rgb(9, 11, 16))
         }
 
-        val logo = ImageView(this).apply {
-            setImageResource(R.drawable.gitz_logo_mark)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            contentDescription = "Gitz AI Editor logo"
+        // Add a safe text fallback first so drawable inflation cannot leave
+        // the launcher with an empty screen.
+        val fallback = TextView(this).apply {
+            text = "GITZ"
+            textSize = 34f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
         }
-
-        val logoSize = (154f * resources.displayMetrics.density).toInt()
-        val params = FrameLayout.LayoutParams(logoSize, logoSize, Gravity.CENTER)
-        root.addView(logo, params)
+        root.addView(
+            fallback,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER
+            )
+        )
         setContentView(root)
 
-        launchMainRunnable = Runnable {
-            if (!isFinishing && !isDestroyed) {
-                startActivity(Intent(this, MainActivity::class.java))
-                finish()
+        runCatching {
+            ImageView(this).apply {
+                setImageResource(R.drawable.gitz_logo_mark)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                contentDescription = "Gitz AI Editor logo"
             }
+        }.onSuccess { logo ->
+            val logoSize = (154f * resources.displayMetrics.density).toInt()
+            root.removeView(fallback)
+            root.addView(
+                logo,
+                FrameLayout.LayoutParams(logoSize, logoSize, Gravity.CENTER)
+            )
         }
-        mainHandler.postDelayed(launchMainRunnable!!, 1200L)
+
+        mainHandler.postDelayed(launchMainRunnable, 1200L)
     }
 
     override fun onDestroy() {
-        launchMainRunnable?.let(mainHandler::removeCallbacks)
-        launchMainRunnable = null
+        mainHandler.removeCallbacks(launchMainRunnable)
         super.onDestroy()
     }
 }
