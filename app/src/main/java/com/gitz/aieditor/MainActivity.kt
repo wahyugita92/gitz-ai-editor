@@ -2282,7 +2282,7 @@ DisposableEffect(player) {
             }
             Box(
                 modifier = Modifier.fillMaxSize().background(
-                    Brush.linearGradient(colors.map { it.copy(alpha = it.alpha() * alpha) })
+                    Brush.linearGradient(colors.map { it.copy(alpha = it.alpha * alpha) })
                 )
             )
         }
