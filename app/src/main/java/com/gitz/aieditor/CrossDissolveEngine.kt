@@ -29,6 +29,30 @@ data class CrossDissolvePlan(
 }
 
 
+/**
+ * One clip's position and opacity envelope in the composed output timeline.
+ * All times are milliseconds on the final, overlapped timeline.
+ */
+data class CrossDissolveVideoLayer(
+    val startMs: Long,
+    val durationMs: Long,
+    val fadeInMs: Long,
+    val fadeOutMs: Long
+) {
+    fun alphaAt(presentationTimeMs: Long): Float {
+        val endMs = startMs + durationMs
+        if (presentationTimeMs < startMs || presentationTimeMs >= endMs) return 0f
+
+        if (fadeInMs > 0L && presentationTimeMs < startMs + fadeInMs) {
+            return ((presentationTimeMs - startMs).toFloat() / fadeInMs.toFloat()).coerceIn(0f, 1f)
+        }
+        if (fadeOutMs > 0L && presentationTimeMs >= endMs - fadeOutMs) {
+            return ((endMs - presentationTimeMs).toFloat() / fadeOutMs.toFloat()).coerceIn(0f, 1f)
+        }
+        return 1f
+    }
+}
+
 data class CrossDissolveTimelinePlan(
     val videoLayers: List<CrossDissolveVideoLayer>,
     val outputDurationMs: Long
