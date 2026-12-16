@@ -798,7 +798,7 @@ private fun GitzHome() {
                 onClick = { toolDialog = "audio" }, onLongClick = { toolDialog = "audio" }, modifier = Modifier.weight(1f))
             CompactTool("Style", captionStyle.font.displayName, enabled = true,
                 onClick = { toolDialog = "caption" }, onLongClick = { toolDialog = "caption" }, modifier = Modifier.weight(1f))
-            CompactTool("Format", format, enabled = videoUri != null,
+            CompactTool("Canvas", format, enabled = videoUri != null,
                 onClick = { toolDialog = "format" }, onLongClick = { toolDialog = "format" }, modifier = Modifier.weight(1f))
             CompactTool("Transisi", "Pengaturan", enabled = videoUri != null,
                 onClick = { toolDialog = "transition" }, onLongClick = { toolDialog = "transition" }, modifier = Modifier.weight(1f))
