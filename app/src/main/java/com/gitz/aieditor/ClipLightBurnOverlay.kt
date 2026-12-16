@@ -1,6 +1,8 @@
 package com.gitz.aieditor
 
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.PorterDuff
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
@@ -23,6 +25,8 @@ class ClipLightBurnOverlay(
     private var firstPresentationTimeUs: Long? = null
 
     override fun onDraw(canvas: Canvas, presentationTimeUs: Long) {
+        // CanvasOverlay reuses its bitmap; clear the previous frame before drawing this one.
+        canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
         val origin = firstPresentationTimeUs ?: presentationTimeUs.also {
             firstPresentationTimeUs = it
         }
