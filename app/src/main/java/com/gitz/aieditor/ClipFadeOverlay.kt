@@ -3,6 +3,7 @@ package com.gitz.aieditor
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.PorterDuff
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.CanvasOverlay
 
@@ -25,6 +26,8 @@ class ClipFadeOverlay(
     private var firstPresentationTimeUs: Long? = null
 
     override fun onDraw(canvas: Canvas, presentationTimeUs: Long) {
+        // CanvasOverlay reuses its bitmap; clear the previous frame before drawing this one.
+        canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
         // Normalize timestamps to this clipped item's first frame. Some export paths
         // retain the source PTS after clipping instead of restarting at zero.
         val origin = firstPresentationTimeUs ?: presentationTimeUs.also {
