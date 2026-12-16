@@ -53,7 +53,8 @@ class ClipLightBurnOverlay(
             0f, 0f, canvas.width.toFloat(), canvas.height.toFloat(),
             colors, null, Shader.TileMode.CLAMP
         )
-        paint.alpha = (255f * progress.coerceIn(0f, 1f)).toInt().coerceIn(0, 255)
+        // Match preview's 0.72 peak opacity; the same cubic curve is shared above.
+        paint.alpha = (255f * 0.72f * progress.coerceIn(0f, 1f)).toInt().coerceIn(0, 255)
         canvas.drawRect(0f, 0f, canvas.width.toFloat(), canvas.height.toFloat(), paint)
         paint.shader = null
     }
