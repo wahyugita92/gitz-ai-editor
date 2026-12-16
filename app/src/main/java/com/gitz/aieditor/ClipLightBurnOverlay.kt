@@ -36,11 +36,10 @@ class ClipLightBurnOverlay(
         val start = effectStartUs.coerceIn(0L, clipDuration)
         if (incoming && time < start) return
         val elapsed = (time - start).coerceAtLeast(0L)
-        val progress = if (incoming) {
-            (1f - smoothRenderTransitionProgress(elapsed.toFloat() / effectDuration.toFloat())).coerceIn(0f, 1f)
-        } else {
-            smoothRenderTransitionProgress(elapsed.toFloat() / effectDuration.toFloat()).coerceIn(0f, 1f)
-        }
+        // Light Leak / Film Burn preview uses a linear intensity envelope.
+        // Keep export linear as well so its timing and peak match the preview exactly.
+        val linearProgress = (elapsed.toFloat() / effectDuration.toFloat()).coerceIn(0f, 1f)
+        val progress = if (incoming) 1f - linearProgress else linearProgress
         if (progress <= 0f || canvas.width <= 0 || canvas.height <= 0) return
 
         val colors = when (style) {
@@ -53,7 +52,7 @@ class ClipLightBurnOverlay(
             0f, 0f, canvas.width.toFloat(), canvas.height.toFloat(),
             colors, null, Shader.TileMode.CLAMP
         )
-        // Match preview's 0.72 peak opacity; the same cubic curve is shared above.
+        // Match preview's 0.72 peak opacity.
         paint.alpha = (255f * 0.72f * progress.coerceIn(0f, 1f)).toInt().coerceIn(0, 255)
         canvas.drawRect(0f, 0f, canvas.width.toFloat(), canvas.height.toFloat(), paint)
         paint.shader = null
