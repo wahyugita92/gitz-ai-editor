@@ -12,6 +12,24 @@ class TransitionEngineTest {
     ) = FootageClip(id, "content://$id", duration, start, end, id)
 
     @Test
+    fun exportedTransitionEasingMatchesPreviewAtEverySample() {
+        val samples = listOf(0f, 0.1f, 0.25f, 0.5f, 0.75f, 0.9f, 1f)
+        samples.forEach { progress ->
+            assertEquals(
+                smoothTransitionProgress(progress),
+                smoothRenderTransitionProgress(progress),
+                0f
+            )
+        }
+    }
+
+    @Test
+    fun sharedTransitionEasingClampsProgressToZeroAndOne() {
+        assertEquals(0f, smoothRenderTransitionProgress(-0.5f), 0f)
+        assertEquals(1f, smoothRenderTransitionProgress(1.5f), 0f)
+    }
+
+    @Test
     fun transitionUsesVisibleTailAndHeadAtTheCut() {
         val left = clip("left", start = 0L, end = 9_000L)
         val right = clip("right", start = 1_000L, end = 10_000L)
