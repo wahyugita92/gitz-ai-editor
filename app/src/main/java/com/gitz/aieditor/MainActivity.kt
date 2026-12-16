@@ -2235,7 +2235,7 @@ DisposableEffect(player) {
           val frameWidth = frameHeight * previewRatio
           Box(
               modifier = Modifier.width(frameWidth).height(frameHeight)
-                  .clip(RoundedCornerShape(18.dp))
+                  .clip(RoundedCornerShape(0.dp))
           ) {
         AndroidView(
             factory = { viewContext ->
