@@ -109,8 +109,6 @@ internal fun smoothTransitionProgress(progress: Float): Float {
     return t * t * (3f - 2f * t)
 }
 
-/** Quintic easing for exported transition overlays; leaves preview timing untouched. */
-internal fun smoothRenderTransitionProgress(progress: Float): Float {
-    val t = progress.coerceIn(0f, 1f)
-    return t * t * t * (t * (t * 6f - 15f) + 10f)
-}
+/** Export uses the exact same easing curve as the live preview. */
+internal fun smoothRenderTransitionProgress(progress: Float): Float =
+    smoothTransitionProgress(progress)
