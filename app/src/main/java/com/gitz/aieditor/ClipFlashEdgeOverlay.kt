@@ -15,8 +15,7 @@ import androidx.media3.effect.CanvasOverlay
 class ClipFlashEdgeOverlay(
     private val clipDurationUs: Long,
     private val flashDurationUs: Long,
-    private val incoming: Boolean,
-    private val maxAlpha: Int = 200
+    private val incoming: Boolean
 ) : CanvasOverlay(true) {
     private val paint = Paint().apply {
         color = Color.WHITE
@@ -40,7 +39,8 @@ class ClipFlashEdgeOverlay(
             val start = (clipDuration - duration).coerceAtLeast(0L)
             smoothRenderTransitionProgress((time - start).toFloat() / duration.toFloat()).coerceIn(0f, 1f)
         }
-        paint.alpha = (maxAlpha.coerceIn(0, 255) * progress).toInt()
+        // Match preview's fixed 0.78 white-flash opacity exactly.
+        paint.alpha = (255f * 0.78f * progress).toInt()
         if (paint.alpha > 0) {
             canvas.drawRect(0f, 0f, canvas.width.toFloat(), canvas.height.toFloat(), paint)
         }
