@@ -32,7 +32,7 @@ class ClipFadeOverlay(
         } else 0
         val fadeOutEnd = fadeOutStartUs + duration
         val fadeOutAlpha = if (fadeOutEnabled && time in fadeOutStartUs until fadeOutEnd) {
-            (255f * smoothTransitionProgress((time - fadeOutStartUs).toFloat() / duration.toFloat())).toInt()
+            (255f * smoothRenderTransitionProgress((time - fadeOutStartUs).toFloat() / duration.toFloat())).toInt()
         } else 0
         paint.alpha = maxOf(fadeInAlpha, fadeOutAlpha).coerceIn(0, 255)
         if (paint.alpha > 0) {
