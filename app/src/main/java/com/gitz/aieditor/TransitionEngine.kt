@@ -102,3 +102,9 @@ data class TransitionEdgeFadePlan(
         }
     }
 }
+
+/** Cubic smoothstep easing shared by transition preview and export. */
+internal fun smoothTransitionProgress(progress: Float): Float {
+    val t = progress.coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
+}
