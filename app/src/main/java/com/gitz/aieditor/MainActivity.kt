@@ -2081,11 +2081,11 @@ DisposableEffect(player) {
                 val alpha = if (positionMs in transitionStart..transitionEnd) {
                     if (positionMs <= elapsedBeforeClip) {
                         if (leftDuration > 0L) {
-                            ((positionMs - transitionStart).toFloat() / leftDuration.toFloat()).coerceIn(0f, 1f)
+                            smoothTransitionProgress((positionMs - transitionStart).toFloat() / leftDuration.toFloat())
                         } else 1f
                     } else {
                         if (rightDuration > 0L) {
-                            ((transitionEnd - positionMs).toFloat() / rightDuration.toFloat()).coerceIn(0f, 1f)
+                            smoothTransitionProgress((transitionEnd - positionMs).toFloat() / rightDuration.toFloat())
                         } else 1f
                     }
                 } else 0f
@@ -2113,9 +2113,9 @@ DisposableEffect(player) {
                 val fadePlan = TransitionEdgeFadePlan.create(startOffset, duration, Int.MAX_VALUE)
                 val alpha = when {
                     positionMs in transitionStart..elapsedBeforeClip && fadePlan.fadeOutDurationMs > 0 ->
-                        ((positionMs - transitionStart).toFloat() / fadePlan.fadeOutDurationMs.toFloat()).coerceIn(0f, 1f) * 0.78f
+                        smoothTransitionProgress((positionMs - transitionStart).toFloat() / fadePlan.fadeOutDurationMs.toFloat()) * 0.78f
                     positionMs > elapsedBeforeClip && positionMs in elapsedBeforeClip..transitionEnd && fadePlan.fadeInDurationMs > 0 ->
-                        ((transitionEnd - positionMs).toFloat() / fadePlan.fadeInDurationMs.toFloat()).coerceIn(0f, 1f) * 0.78f
+                        smoothTransitionProgress((transitionEnd - positionMs).toFloat() / fadePlan.fadeInDurationMs.toFloat()) * 0.78f
                     else -> 0f
                 }
                 strongestAlpha = maxOf(strongestAlpha, alpha)
