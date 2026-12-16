@@ -22,11 +22,15 @@ class ClipFlashEdgeOverlay(
         style = Paint.Style.FILL
         isAntiAlias = false
     }
+    private var firstPresentationTimeUs: Long? = null
 
     override fun onDraw(canvas: Canvas, presentationTimeUs: Long) {
+        val origin = firstPresentationTimeUs ?: presentationTimeUs.also {
+            firstPresentationTimeUs = it
+        }
         val clipDuration = clipDurationUs.coerceAtLeast(1L)
         val duration = flashDurationUs.coerceAtLeast(1L).coerceAtMost(clipDuration)
-        val time = presentationTimeUs.coerceIn(0L, clipDuration)
+        val time = (presentationTimeUs - origin).coerceIn(0L, clipDuration)
         val progress = if (incoming) {
             (1f - smoothRenderTransitionProgress(time.toFloat() / duration.toFloat())).coerceIn(0f, 1f)
         } else {
