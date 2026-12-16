@@ -28,10 +28,10 @@ class ClipFlashEdgeOverlay(
         val duration = flashDurationUs.coerceAtLeast(1L).coerceAtMost(clipDuration)
         val time = presentationTimeUs.coerceIn(0L, clipDuration)
         val progress = if (incoming) {
-            (1f - time.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+            (1f - smoothTransitionProgress(time.toFloat() / duration.toFloat())).coerceIn(0f, 1f)
         } else {
             val start = (clipDuration - duration).coerceAtLeast(0L)
-            ((time - start).toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+            smoothTransitionProgress((time - start).toFloat() / duration.toFloat()).coerceIn(0f, 1f)
         }
         paint.alpha = (maxAlpha.coerceIn(0, 255) * progress).toInt()
         if (paint.alpha > 0) {
