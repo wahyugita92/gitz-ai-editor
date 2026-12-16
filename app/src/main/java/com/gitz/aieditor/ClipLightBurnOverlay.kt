@@ -29,7 +29,7 @@ class ClipLightBurnOverlay(
         if (incoming && time < start) return
         val elapsed = (time - start).coerceAtLeast(0L)
         val progress = if (incoming) {
-            (1f - elapsed.toFloat() / effectDuration.toFloat()).coerceIn(0f, 1f)
+            (1f - smoothRenderTransitionProgress(elapsed.toFloat() / effectDuration.toFloat())).coerceIn(0f, 1f)
         } else {
             (elapsed.toFloat() / effectDuration.toFloat()).coerceIn(0f, 1f)
         }
