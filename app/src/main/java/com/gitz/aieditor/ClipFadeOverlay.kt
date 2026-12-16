@@ -28,11 +28,11 @@ class ClipFadeOverlay(
         val time = presentationTimeUs.coerceAtLeast(0L)
         val fadeInEnd = fadeInStartUs + duration
         val fadeInAlpha = if (fadeInEnabled && time in fadeInStartUs until fadeInEnd) {
-            (255f * (1f - (time - fadeInStartUs).toFloat() / duration.toFloat())).toInt()
+            (255f * (1f - smoothTransitionProgress((time - fadeInStartUs).toFloat() / duration.toFloat()))).toInt()
         } else 0
         val fadeOutEnd = fadeOutStartUs + duration
         val fadeOutAlpha = if (fadeOutEnabled && time in fadeOutStartUs until fadeOutEnd) {
-            (255f * ((time - fadeOutStartUs).toFloat() / duration.toFloat())).toInt()
+            (255f * smoothTransitionProgress((time - fadeOutStartUs).toFloat() / duration.toFloat())).toInt()
         } else 0
         paint.alpha = maxOf(fadeInAlpha, fadeOutAlpha).coerceIn(0, 255)
         if (paint.alpha > 0) {
