@@ -2711,7 +2711,7 @@ private fun TimelineEditor(
                     }
                     // The single editing timeline starts with footage; the preview above is not a second editor timeline.
                     Box(
-                        Modifier.width(timelineWidthPx().coerceAtLeast(42f).dp).height(54.dp)
+                        Modifier.width(timelineWidthPx().coerceAtLeast(42f).dp).height(40.dp)
                     ) {
                     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(0.dp)) {
                         clips.forEachIndexed { index, clip ->
@@ -2792,7 +2792,7 @@ private fun TimelineEditor(
                         Box(
                             Modifier.offset(x = (indicatorX / density).dp)
                                 .width((footageDropIndicatorWidth / density).coerceAtLeast(20f).dp)
-                                .height(54.dp)
+                                .height(40.dp)
                                 .clip(RoundedCornerShape(4.dp))
                                 .background(Color(0x6657D9FF))
                                 .border(2.dp, Color(0xFF70E5FF), RoundedCornerShape(4.dp))
@@ -3306,7 +3306,7 @@ private fun TimelineEditor(
                     // The add control occupies only the trailing gutter; footage positions and durations stay unchanged.
                     val addX = clips.sumOf { clipWidthPx(it).toDouble() }.toFloat().coerceAtLeast(42f).dp
                     Box(
-                        Modifier.offset(x = addX + 3.dp, y = 12.dp).size(28.dp)
+                        Modifier.offset(x = addX + 3.dp, y = 6.dp).size(28.dp)
                             .clip(CircleShape).background(if (enabled) Color(0xFF238B57) else Color(0xFF46515F))
                             .clickable(enabled = enabled, onClick = onAdd),
                         contentAlignment = Alignment.Center
@@ -3323,9 +3323,9 @@ private fun TimelineEditor(
                     // All seeking gestures are handled exclusively by the ruler above.
                     Box(
                         Modifier.offset(x = (playheadX - 12.dp).coerceAtLeast(0.dp))
-                            .width(24.dp).height(54.dp)
+                            .width(24.dp).height(40.dp)
                     )
-                    Box(Modifier.offset(x = (playheadX - 1.dp).coerceAtLeast(0.dp)).width(2.dp).height(54.dp).background(Color(0xFFFF5252)))
+                    Box(Modifier.offset(x = (playheadX - 1.dp).coerceAtLeast(0.dp)).width(2.dp).height(40.dp).background(Color(0xFFFF5252)))
                     Box(Modifier.offset(x = (playheadX - 4.dp).coerceAtLeast(0.dp)).width(8.dp).height(7.dp).clip(RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp)).background(Color(0xFFFF5252)))
                     }
                 }
