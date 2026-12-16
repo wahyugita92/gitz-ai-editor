@@ -741,6 +741,7 @@ private fun GitzHome() {
                 Text("GITZ AI EDITOR", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.7.sp)
                 Text(if (activeProjectId != null) "Project aktif" else "AI video workspace", fontSize = 10.sp, color = Muted)
             }
+            TextAction("Render", enabled = !isExporting && videoUri != null, accent = true, onClick = renderAction)
             TextAction("Undo", enabled = undoHistory.isNotEmpty(), onClick = { undoEdit() })
             TextAction("Redo", enabled = redoHistory.isNotEmpty(), onClick = { redoEdit() })
             TextAction("Proyek", onClick = { projectDialogOpen = true })
@@ -797,8 +798,8 @@ private fun GitzHome() {
                     onPlaybackStateChange = { previewIsPlaying = it },
                     onCaptionPositionChange = { x, y -> captionStyle = captionStyle.copy(offsetX = x, offsetY = y) },
                     onCaptionFontSizeChange = { size -> captionStyle = captionStyle.copy(fontSizeSp = size.coerceIn(12f, 48f)) },
-                    onRenderClick = renderAction, onResetClick = { resetEditDialogOpen = true },
-                    renderEnabled = !isExporting, isExporting = isExporting)
+                    onResetClick = { resetEditDialogOpen = true },
+                    isExporting = isExporting)
             }
         }
 
@@ -1919,9 +1920,7 @@ private fun VideoPreview(
     onPlaybackStateChange: (Boolean) -> Unit,
     onCaptionPositionChange: (Float, Float) -> Unit,
     onCaptionFontSizeChange: (Float) -> Unit,
-    onRenderClick: () -> Unit,
     onResetClick: () -> Unit,
-    renderEnabled: Boolean,
     isExporting: Boolean
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -2210,8 +2209,8 @@ DisposableEffect(player) {
     Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
       Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
       androidx.compose.foundation.layout.BoxWithConstraints(
-          modifier = Modifier.weight(1f),
-          contentAlignment = Alignment.CenterStart
+          modifier = Modifier.fillMaxWidth(),
+          contentAlignment = Alignment.Center
       ) {
           val previewRatio = when (outputFormat) {
               "9:16" -> 9f / 16f
@@ -2300,23 +2299,6 @@ DisposableEffect(player) {
         }
           }
       }
-      Column(
-          modifier = Modifier.width(40.dp),
-          horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)
-      ) {
-          TextAction(
-              label = if (isExporting) "Proses" else "Render",
-              enabled = renderEnabled,
-              accent = true,
-              onClick = onRenderClick
-          )
-          TextAction(
-              label = "Reset",
-              enabled = !isExporting,
-              onClick = onResetClick
-          )
-      }
       }
       Row(
           modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
@@ -2353,6 +2335,8 @@ DisposableEffect(player) {
           TextAction("Fit", onClick = { fillPreviewToScreen = false })
           Spacer(Modifier.width(8.dp))
           TextAction("Fill", onClick = { fillPreviewToScreen = true })
+          Spacer(Modifier.width(8.dp))
+          TextAction("Reset", enabled = !isExporting, onClick = onResetClick)
       }
     }
 }
