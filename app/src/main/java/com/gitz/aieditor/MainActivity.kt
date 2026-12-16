@@ -786,7 +786,7 @@ private fun GitzHome() {
                     }
                 }
             } else {
-                Box(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                Box(Modifier.fillMaxWidth()) {
                 VideoPreview(playlist = footageTimeline.clips.ifEmpty { listOf(FootageClip("single", videoUri!!.toString(), 1L, label = "Footage")) }, selectedClipId = selectedFootageClipId, words = captionWords, captionStyle = captionStyle, clips = if (footageTimeline.clips.size <= 1) previewClips else null,
                     previewGeneration = previewGeneration, autoZoomEnabled = autoZoomEnabled, outputFormat = format,
                     editingStyle = "Standard", zoomKeyframes = zoomKeyframes,
@@ -2223,7 +2223,7 @@ DisposableEffect(player) {
           // controls, and timeline. Previously only 8dp was reserved, so the
           // preview frame consumed the entire weighted parent and clipped the
           // playback controls on compact phones (including Android 8 devices).
-          val controlRoom = 142.dp
+          val controlRoom = 96.dp
           val availablePreviewHeight = (maxHeight - controlRoom).coerceAtLeast(120.dp)
           val frameHeight = minOf(520.dp, maxWidth / previewRatio, availablePreviewHeight)
           val frameWidth = frameHeight * previewRatio
