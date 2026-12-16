@@ -31,7 +31,7 @@ class ClipFlashEdgeOverlay(
             (1f - smoothRenderTransitionProgress(time.toFloat() / duration.toFloat())).coerceIn(0f, 1f)
         } else {
             val start = (clipDuration - duration).coerceAtLeast(0L)
-            smoothTransitionProgress((time - start).toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+            smoothRenderTransitionProgress((time - start).toFloat() / duration.toFloat()).coerceIn(0f, 1f)
         }
         paint.alpha = (maxAlpha.coerceIn(0, 255) * progress).toInt()
         if (paint.alpha > 0) {
