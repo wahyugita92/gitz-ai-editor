@@ -22,10 +22,16 @@ class ClipFadeOverlay(
         style = Paint.Style.FILL
         isAntiAlias = false
     }
+    private var firstPresentationTimeUs: Long? = null
 
     override fun onDraw(canvas: Canvas, presentationTimeUs: Long) {
+        // Normalize timestamps to this clipped item's first frame. Some export paths
+        // retain the source PTS after clipping instead of restarting at zero.
+        val origin = firstPresentationTimeUs ?: presentationTimeUs.also {
+            firstPresentationTimeUs = it
+        }
+        val time = (presentationTimeUs - origin).coerceIn(0L, clipDurationUs.coerceAtLeast(1L))
         val duration = fadeDurationUs.coerceAtLeast(1L).coerceAtMost(clipDurationUs.coerceAtLeast(1L))
-        val time = presentationTimeUs.coerceAtLeast(0L)
         val fadeInEnd = fadeInStartUs + duration
         val fadeInAlpha = if (fadeInEnabled && time in fadeInStartUs until fadeInEnd) {
             (255f * (1f - smoothRenderTransitionProgress((time - fadeInStartUs).toFloat() / duration.toFloat()))).toInt()
