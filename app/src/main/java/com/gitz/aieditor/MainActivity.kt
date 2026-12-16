@@ -770,7 +770,7 @@ private fun GitzHome() {
         }
 
 
-        Box(modifier = Modifier.weight(1f, fill = true).fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.weight(1f, fill = true).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             if (videoUri == null) {
                 Box(
                     modifier = Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(16.dp))
@@ -2481,7 +2481,7 @@ private fun TimelineEditor(
         }
         return 1f
     }
-    Column(Modifier.fillMaxWidth().padding(top = 5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text("TIMELINE", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
