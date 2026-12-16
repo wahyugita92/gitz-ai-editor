@@ -786,6 +786,7 @@ private fun GitzHome() {
                     }
                 }
             } else {
+                Box(Modifier.fillMaxWidth().padding(top = 12.dp)) {
                 VideoPreview(playlist = footageTimeline.clips.ifEmpty { listOf(FootageClip("single", videoUri!!.toString(), 1L, label = "Footage")) }, selectedClipId = selectedFootageClipId, words = captionWords, captionStyle = captionStyle, clips = if (footageTimeline.clips.size <= 1) previewClips else null,
                     previewGeneration = previewGeneration, autoZoomEnabled = autoZoomEnabled, outputFormat = format,
                     editingStyle = "Standard", zoomKeyframes = zoomKeyframes,
@@ -800,6 +801,7 @@ private fun GitzHome() {
                     onCaptionFontSizeChange = { size -> captionStyle = captionStyle.copy(fontSizeSp = size.coerceIn(12f, 48f)) },
                     onResetClick = { resetEditDialogOpen = true },
                     isExporting = isExporting)
+                }
             }
         }
 
@@ -2481,7 +2483,7 @@ private fun TimelineEditor(
         }
         return 1f
     }
-    Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text("TIMELINE", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
