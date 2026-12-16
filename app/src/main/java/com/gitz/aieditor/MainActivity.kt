@@ -2214,10 +2214,16 @@ DisposableEffect(player) {
           modifier = Modifier.fillMaxWidth(),
           contentAlignment = Alignment.Center
       ) {
-          val previewRatio = when (outputFormat) {
-              "9:16" -> 9f / 16f
-              "16:9" -> 16f / 9f
-              else -> sourceAspectRatio.coerceIn(0.35f, 3f)
+          // Landscape source footage gets a full-width preview frame, even when
+          // the selected export format is portrait. The export format itself is unchanged.
+          val previewRatio = if (sourceAspectRatio > 1f) {
+              sourceAspectRatio.coerceIn(1f, 3f)
+          } else {
+              when (outputFormat) {
+                  "9:16" -> 9f / 16f
+                  "16:9" -> 16f / 9f
+                  else -> sourceAspectRatio.coerceIn(0.35f, 3f)
+              }
           }
           // Reserve enough vertical space for the PLAY/PAUSE row, fit/fill
           // controls, and timeline. Previously only 8dp was reserved, so the
