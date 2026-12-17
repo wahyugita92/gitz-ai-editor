@@ -12,6 +12,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.Effects
 import androidx.media3.effect.Presentation
+import androidx.media3.effect.MatrixTransformation
 import androidx.media3.effect.OverlayEffect
 import java.nio.ByteOrder
 import kotlin.math.sqrt
@@ -177,7 +178,8 @@ object SilenceAutoEditor {
         voiceEnhancementStrength: Float,
         transitionStyle: String,
         transitionDurationMs: Int,
-        transitionConfigs: Map<String, ClipTransitionConfig> = emptyMap()
+        transitionConfigs: Map<String, ClipTransitionConfig> = emptyMap(),
+        canvasFillMode: Boolean = false
     ): List<EditedMediaItem> {
         require(footage.isNotEmpty()) { "Tambahkan minimal satu footage." }
         val unsupportedTransitions = transitionConfigs.values
@@ -250,7 +252,11 @@ object SilenceAutoEditor {
                 edgeFlashInDurationMs = if (previousTransition?.style == "Flash") edgeFadeInDurationMs else 0,
                 edgeFlashOutDurationMs = if (nextTransition?.style == "Flash") edgeFadeOutDurationMs else 0,
                 edgeLightBurnInStyle = previousTransition?.style?.takeIf { it.startsWith("Light Leak") || it.startsWith("Film Burn") },
-                edgeLightBurnOutStyle = nextTransition?.style?.takeIf { it.startsWith("Light Leak") || it.startsWith("Film Burn") }
+                edgeLightBurnOutStyle = nextTransition?.style?.takeIf { it.startsWith("Light Leak") || it.startsWith("Film Burn") },
+                canvasScale = clip.canvasScale,
+                canvasOffsetX = clip.canvasOffsetX,
+                canvasOffsetY = clip.canvasOffsetY,
+                canvasFillMode = canvasFillMode
             )
             timelineOffsetMs = clipEndOnTimeline
             items
@@ -282,7 +288,11 @@ object SilenceAutoEditor {
         edgeFlashInDurationMs: Int = 0,
         edgeFlashOutDurationMs: Int = 0,
         edgeLightBurnInStyle: String? = null,
-        edgeLightBurnOutStyle: String? = null
+        edgeLightBurnOutStyle: String? = null,
+        canvasScale: Float = 1f,
+        canvasOffsetX: Float = 0f,
+        canvasOffsetY: Float = 0f,
+        canvasFillMode: Boolean = false
     ): List<EditedMediaItem> {
         var sequenceStartMs = 0L
         return clips.mapIndexed { index, (startMs, endMs) ->
@@ -308,8 +318,21 @@ object SilenceAutoEditor {
             if (targetAspectRatio != null) {
                 videoEffects.add(Presentation.createForAspectRatio(
                     targetAspectRatio,
-                    Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
+                    if (canvasFillMode) Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
+                    else Presentation.LAYOUT_SCALE_TO_FIT
                 ))
+            }
+
+            val safeCanvasScale = canvasScale.coerceIn(0.5f, 4f)
+            val safeCanvasOffsetX = canvasOffsetX.coerceIn(-1f, 1f)
+            val safeCanvasOffsetY = canvasOffsetY.coerceIn(-1f, 1f)
+            if (safeCanvasScale != 1f || safeCanvasOffsetX != 0f || safeCanvasOffsetY != 0f) {
+                videoEffects.add(MatrixTransformation { _ ->
+                    android.graphics.Matrix().apply {
+                        setScale(safeCanvasScale, safeCanvasScale)
+                        postTranslate(safeCanvasOffsetX * 2f, safeCanvasOffsetY * 2f)
+                    }
+                })
             }
 
             if (clips.size > 1 && transitionStyle in setOf("Slide Left", "Slide Right", "Whip Pan Left", "Whip Pan Right")) {
