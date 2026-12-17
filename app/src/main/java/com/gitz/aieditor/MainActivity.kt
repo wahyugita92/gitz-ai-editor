@@ -1068,6 +1068,11 @@ private fun GitzHome() {
                     captionWords = emptyList()
                     captionStyle = CaptionStyleConfig()
                     format = "9:16"
+                    canvasFillMode = false
+                    savedPreferences.edit().putBoolean("canvas_fill_mode", false).apply()
+                    persistFootageTimeline(footageTimeline.copy(clips = footageTimeline.clips.map { clip ->
+                        clip.copy(canvasScale = 1f, canvasOffsetX = 0f, canvasOffsetY = 0f)
+                    }))
                     autoZoomEnabled = true
                     voiceEnhancementStrength = 0.8f
                     zoomKeyframes = emptyList()
@@ -2001,12 +2006,15 @@ private fun VideoPreview(
     var previewZoomY by remember(playlistUris) { mutableStateOf(0f) }
     // Manual Canvas position is stored by clip identity, so changing the active footage
     // does not carry the previous footage position into the next one.
-    val manualCanvasOffsets = remember(playlist.map { it.id }) {
+    val canvasTransformKey = remember(playlist) {
+        playlist.map { listOf(it.id, it.canvasScale, it.canvasOffsetX, it.canvasOffsetY) }
+    }
+    val manualCanvasOffsets = remember(canvasTransformKey) {
         mutableStateMapOf<String, Offset>().apply {
             playlist.forEach { put(it.id, Offset(it.canvasOffsetX, it.canvasOffsetY)) }
         }
     }
-    val manualCanvasScales = remember(playlist.map { it.id }) {
+    val manualCanvasScales = remember(canvasTransformKey) {
         mutableStateMapOf<String, Float>().apply {
             playlist.forEach { put(it.id, it.canvasScale) }
         }
@@ -2295,7 +2303,7 @@ DisposableEffect(player) {
           Box(
               modifier = Modifier.width(frameWidth).height(frameHeight)
                   .clip(RoundedCornerShape(0.dp))
-                  .pointerInput(playlist.map { it.id }, activeClipIndex) {
+                  .pointerInput(canvasTransformKey, activeClipIndex) {
                       var guideClearJob: kotlinx.coroutines.Job? = null
                       detectTransformGestures { _, pan, zoomChange, _ ->
                           val clipId = playlist.getOrNull(activeClipIndex)?.id ?: return@detectTransformGestures
