@@ -326,7 +326,10 @@ object SilenceAutoEditor {
             if (safeCanvasScale != 1f || safeCanvasOffsetX != 0f || safeCanvasOffsetY != 0f) {
                 videoEffects.add(MatrixTransformation { _ ->
                     android.graphics.Matrix().apply {
-                        setScale(safeCanvasScale, safeCanvasScale)
+                        // Compose graphicsLayer scales around the center of the preview frame.
+                        // Media3 uses normalized device coordinates, whose center is (0, 0),
+                        // so use that same pivot rather than Matrix's default top-left origin.
+                        setScale(safeCanvasScale, safeCanvasScale, 0f, 0f)
                         postTranslate(safeCanvasOffsetX * 2f, safeCanvasOffsetY * 2f)
                     }
                 })
