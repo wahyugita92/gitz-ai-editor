@@ -324,8 +324,8 @@ object SilenceAutoEditor {
             }
 
             val safeCanvasScale = canvasScale.coerceIn(0.5f, 4f)
-            val safeCanvasOffsetX = canvasOffsetX.coerceIn(-1f, 1f)
-            val safeCanvasOffsetY = canvasOffsetY.coerceIn(-1f, 1f)
+            val safeCanvasOffsetX = canvasOffsetX.coerceIn(-100f, 100f)
+            val safeCanvasOffsetY = canvasOffsetY.coerceIn(-100f, 100f)
             if (safeCanvasScale != 1f || safeCanvasOffsetX != 0f || safeCanvasOffsetY != 0f) {
                 videoEffects.add(MatrixTransformation { _ ->
                     android.graphics.Matrix().apply {
