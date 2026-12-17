@@ -2250,7 +2250,7 @@ DisposableEffect(player) {
                           val currentScale = manualCanvasScales[clipId] ?: 1f
                           val nextScale = (currentScale * zoomChange).coerceIn(0.5f, 4f)
                           val rawOffset = currentOffset + pan
-                          val snapDistance = 18.dp.toPx()
+                          val snapDistance = 6.dp.toPx()
 
                           fun snapAxis(raw: Float, axisSize: Float): Pair<Float, Int> {
                               val half = axisSize / 2f
