@@ -317,14 +317,9 @@ object SilenceAutoEditor {
                 "16:9" -> 16f / 9f
                 else -> null
             }
-            if (targetAspectRatio != null) {
-                videoEffects.add(Presentation.createForAspectRatio(
-                    targetAspectRatio,
-                    if (canvasFillMode) Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
-                    else Presentation.LAYOUT_SCALE_TO_FIT
-                ))
-            }
-
+            // Apply the user's canvas transform in source-frame normalized coordinates
+            // before the final aspect-ratio layout. This avoids compounding the manual
+            // zoom with the output-canvas scaling performed by Presentation.
             val safeCanvasScale = canvasScale.coerceIn(0.5f, 4f)
             val safeCanvasOffsetX = canvasOffsetX.coerceIn(-100f, 100f)
             val safeCanvasOffsetY = canvasOffsetY.coerceIn(-100f, 100f)
@@ -335,6 +330,16 @@ object SilenceAutoEditor {
                         postTranslate(safeCanvasOffsetX * 2f, safeCanvasOffsetY * 2f)
                     }
                 })
+            }
+
+            // Match Preview's sequence: transform the footage first, then lay it out
+            // into the selected output canvas using the same Fit/Fill choice.
+            if (targetAspectRatio != null) {
+                videoEffects.add(Presentation.createForAspectRatio(
+                    targetAspectRatio,
+                    if (canvasFillMode) Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
+                    else Presentation.LAYOUT_SCALE_TO_FIT
+                ))
             }
 
             if (clips.size > 1 && transitionStyle in setOf("Slide Left", "Slide Right", "Whip Pan Left", "Whip Pan Right")) {
