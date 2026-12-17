@@ -219,8 +219,8 @@ private fun GitzHome() {
                                     label = parts[5],
                                     colorIndex = parts.getOrNull(6)?.toIntOrNull() ?: rowIndex,
                                     canvasScale = parts.getOrNull(7)?.toFloatOrNull()?.coerceIn(0.5f, 4f) ?: 1f,
-                                    canvasOffsetX = parts.getOrNull(8)?.toFloatOrNull()?.coerceIn(-1f, 1f) ?: 0f,
-                                    canvasOffsetY = parts.getOrNull(9)?.toFloatOrNull()?.coerceIn(-1f, 1f) ?: 0f
+                                    canvasOffsetX = parts.getOrNull(8)?.toFloatOrNull()?.coerceIn(-100f, 100f) ?: 0f,
+                                    canvasOffsetY = parts.getOrNull(9)?.toFloatOrNull()?.coerceIn(-100f, 100f) ?: 0f
                                 )
                             } else {
                                 FootageClip(parts[0], parts[1], sourceDuration, label = parts.getOrNull(3) ?: "Footage", colorIndex = rowIndex)
