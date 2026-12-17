@@ -11,7 +11,11 @@ data class FootageClip(
     val trimStartMs: Long = 0L,
     val trimEndMs: Long = sourceDurationMs,
     val label: String = "Footage",
-    val colorIndex: Int = 0
+    val colorIndex: Int = 0,
+    /** Per-footage Canvas transform. Offsets are normalized to the output frame size. */
+    val canvasScale: Float = 1f,
+    val canvasOffsetX: Float = 0f,
+    val canvasOffsetY: Float = 0f
 ) {
     init {
         require(id.isNotBlank()) { "Clip id cannot be blank." }
