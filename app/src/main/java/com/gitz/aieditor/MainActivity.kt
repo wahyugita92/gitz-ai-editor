@@ -2235,6 +2235,7 @@ DisposableEffect(player) {
           // preview frame consumed the entire weighted parent and clipped the
           // playback controls on compact phones (including Android 8 devices).
           val controlRoom = 96.dp
+          val guideScope = rememberCoroutineScope()
           val availablePreviewHeight = (maxHeight - controlRoom).coerceAtLeast(120.dp)
           val frameHeight = minOf(520.dp, maxWidth / previewRatio, availablePreviewHeight)
           val frameWidth = frameHeight * previewRatio
@@ -2275,7 +2276,7 @@ DisposableEffect(player) {
                           canvasGuideY = snappedY.second
 
                           guideClearJob?.cancel()
-                          guideClearJob = launch {
+                          guideClearJob = guideScope.launch {
                               delay(300)
                               canvasGuideX = 0
                               canvasGuideY = 0
