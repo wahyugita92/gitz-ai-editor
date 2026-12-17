@@ -172,7 +172,6 @@ object SilenceAutoEditor {
         outputFormat: String,
         captionWords: List<CaptionWord>,
         captionStyle: CaptionStyleConfig,
-        autoZoomEnabled: Boolean,
         visualUri: Uri?,
         visualDurationSeconds: Int,
         voiceEnhancementStrength: Float,
@@ -236,7 +235,6 @@ object SilenceAutoEditor {
                 editingStyle = "Standard",
                 captionWords = localCaptionWords,
                 captionStyle = captionStyle,
-                autoZoomEnabled = autoZoomEnabled,
                 visualUri = if (index == 0) visualUri else null,
                 visualDurationSeconds = visualDurationSeconds,
                 voiceEnhancementStrength = voiceEnhancementStrength,
@@ -257,7 +255,6 @@ object SilenceAutoEditor {
                 canvasOffsetX = clip.canvasOffsetX,
                 canvasOffsetY = clip.canvasOffsetY,
                 canvasFillMode = canvasFillMode,
-                applyDefaultAutoZoom = autoZoomEnabled && index % 2 == 1
             )
             timelineOffsetMs = clipEndOnTimeline
             items
@@ -273,7 +270,6 @@ object SilenceAutoEditor {
         editingStyle: String = "Modern",
         captionWords: List<CaptionWord> = emptyList(),
         captionStyle: CaptionStyleConfig = CaptionStyleConfig(),
-        autoZoomEnabled: Boolean = true,
         visualUri: Uri? = null,
         visualDurationSeconds: Int = 2,
         voiceEnhancementStrength: Float = 0.8f,
@@ -294,7 +290,6 @@ object SilenceAutoEditor {
         canvasOffsetX: Float = 0f,
         canvasOffsetY: Float = 0f,
         canvasFillMode: Boolean = false,
-        applyDefaultAutoZoom: Boolean = false
     ): List<EditedMediaItem> {
         var sequenceStartMs = 0L
         return clips.mapIndexed { index, (startMs, endMs) ->
@@ -370,14 +365,9 @@ object SilenceAutoEditor {
                     )
                 )
             }
-
-            // Add a gentle push-in to alternating retained clips to create visual rhythm.
-            val manualZoom = AutoZoomEffect.createManual(zoomKeyframes, startMs, endMs)
-            if (manualZoom != null) {
-                videoEffects.add(manualZoom)
-            } else if (autoZoomEnabled && applyDefaultAutoZoom && endMs - startMs >= 1_200L) {
-                videoEffects.add(AutoZoomEffect.create())
-            }
+            // Apply only explicitly configured manual zoom keyframes; no automatic zoom is added.
+            val manualZoom = ManualZoomEffect.createManual(zoomKeyframes, startMs, endMs)
+            if (manualZoom != null) videoEffects.add(manualZoom)
 
             // Cinematic style adds subtle widescreen-style black bars.
             val overlays = mutableListOf<androidx.media3.effect.TextureOverlay>()
