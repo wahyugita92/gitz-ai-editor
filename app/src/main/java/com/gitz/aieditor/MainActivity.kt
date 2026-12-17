@@ -1973,6 +1973,8 @@ private fun VideoPreview(
     // does not carry the previous footage position into the next one.
     val manualCanvasOffsets = remember(playlist.map { it.id }) { mutableStateMapOf<String, Offset>() }
     val manualCanvasScales = remember(playlist.map { it.id }) { mutableStateMapOf<String, Float>() }
+    var canvasGuideX by remember(playlist.map { it.id }) { mutableStateOf(0) }
+    var canvasGuideY by remember(playlist.map { it.id }) { mutableStateOf(0) }
     val previewClips = clips?.takeIf { it.isNotEmpty() }?.takeIf { playlist.size <= 1 }
 
     fun seekGlobalTimeline(targetMs: Long) {
@@ -2240,12 +2242,44 @@ DisposableEffect(player) {
               modifier = Modifier.width(frameWidth).height(frameHeight)
                   .clip(RoundedCornerShape(0.dp))
                   .pointerInput(playlist, activeClipIndex) {
+                      var guideClearJob: kotlinx.coroutines.Job? = null
                       detectTransformGestures { _, pan, zoomChange, _ ->
                           val clipId = playlist.getOrNull(activeClipIndex)?.id ?: return@detectTransformGestures
                           val currentOffset = manualCanvasOffsets[clipId] ?: Offset.Zero
                           val currentScale = manualCanvasScales[clipId] ?: 1f
-                          manualCanvasOffsets[clipId] = currentOffset + pan
-                          manualCanvasScales[clipId] = (currentScale * zoomChange).coerceIn(0.5f, 4f)
+                          val nextScale = (currentScale * zoomChange).coerceIn(0.5f, 4f)
+                          val rawOffset = currentOffset + pan
+                          val snapDistance = 18.dp.toPx()
+
+                          fun snapAxis(raw: Float, axisSize: Float): Pair<Float, Int> {
+                              val half = axisSize / 2f
+                              val edgeOffset = half * (nextScale - 1f)
+                              val candidates = listOf(
+                                  Triple(0f, 1, kotlin.math.abs(raw)),
+                                  Triple(edgeOffset, 2, kotlin.math.abs(raw - edgeOffset)),
+                                  Triple(-edgeOffset, 2, kotlin.math.abs(raw + edgeOffset))
+                              )
+                              val nearest = candidates.minByOrNull { it.third }
+                              return if (nearest != null && nearest.third <= snapDistance) {
+                                  nearest.first to nearest.second
+                              } else {
+                                  raw to 0
+                              }
+                          }
+
+                          val snappedX = snapAxis(rawOffset.x, size.width.toFloat())
+                          val snappedY = snapAxis(rawOffset.y, size.height.toFloat())
+                          manualCanvasOffsets[clipId] = Offset(snappedX.first, snappedY.first)
+                          manualCanvasScales[clipId] = nextScale
+                          canvasGuideX = snappedX.second
+                          canvasGuideY = snappedY.second
+
+                          guideClearJob?.cancel()
+                          guideClearJob = launch {
+                              delay(300)
+                              canvasGuideX = 0
+                              canvasGuideY = 0
+                          }
                       }
                   }
           ) {
@@ -2307,6 +2341,24 @@ DisposableEffect(player) {
                     Brush.linearGradient(colors.map { it.copy(alpha = it.alpha * alpha) })
                 )
             )
+        }
+        if (canvasGuideX != 0 || canvasGuideY != 0) {
+            Canvas(Modifier.fillMaxSize()) {
+                val guideColor = Color(0xFF35D7FF)
+                val guideWidth = 1.5.dp.toPx()
+                if (canvasGuideX == 1) {
+                    drawLine(guideColor, Offset(size.width / 2f, 0f), Offset(size.width / 2f, size.height), guideWidth)
+                } else if (canvasGuideX == 2) {
+                    drawLine(guideColor, Offset(1.dp.toPx(), 0f), Offset(1.dp.toPx(), size.height), guideWidth)
+                    drawLine(guideColor, Offset(size.width - 1.dp.toPx(), 0f), Offset(size.width - 1.dp.toPx(), size.height), guideWidth)
+                }
+                if (canvasGuideY == 1) {
+                    drawLine(guideColor, Offset(0f, size.height / 2f), Offset(size.width, size.height / 2f), guideWidth)
+                } else if (canvasGuideY == 2) {
+                    drawLine(guideColor, Offset(0f, 1.dp.toPx()), Offset(size.width, 1.dp.toPx()), guideWidth)
+                    drawLine(guideColor, Offset(0f, size.height - 1.dp.toPx()), Offset(size.width, size.height - 1.dp.toPx()), guideWidth)
+                }
+            }
         }
         CaptionPreviewOverlay(
             line = captionLines.getOrNull(activeLineIndex),
