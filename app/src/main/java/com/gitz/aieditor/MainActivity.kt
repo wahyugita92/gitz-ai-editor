@@ -91,11 +91,13 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -1966,6 +1968,9 @@ private fun VideoPreview(
     var previewZoomScale by remember(playlistUris) { mutableStateOf(1f) }
     var previewZoomX by remember(playlistUris) { mutableStateOf(0f) }
     var previewZoomY by remember(playlistUris) { mutableStateOf(0f) }
+    // Manual Canvas position is stored by clip identity, so changing the active footage
+    // does not carry the previous footage position into the next one.
+    val manualCanvasOffsets = remember(playlist.map { it.id }) { mutableStateMapOf<String, Offset>() }
     val previewClips = clips?.takeIf { it.isNotEmpty() }?.takeIf { playlist.size <= 1 }
 
     fun seekGlobalTimeline(targetMs: Long) {
@@ -2232,6 +2237,14 @@ DisposableEffect(player) {
           Box(
               modifier = Modifier.width(frameWidth).height(frameHeight)
                   .clip(RoundedCornerShape(0.dp))
+                  .pointerInput(playlist, activeClipIndex) {
+                      detectDragGestures { change, dragAmount ->
+                          change.consume()
+                          val clipId = playlist.getOrNull(activeClipIndex)?.id ?: return@detectDragGestures
+                          val current = manualCanvasOffsets[clipId] ?: Offset.Zero
+                          manualCanvasOffsets[clipId] = current + dragAmount
+                      }
+                  }
           ) {
         AndroidView(
             factory = { viewContext ->
@@ -2260,8 +2273,10 @@ DisposableEffect(player) {
             modifier = Modifier.fillMaxSize().graphicsLayer {
                 scaleX = previewZoomScale
                 scaleY = previewZoomScale
-                translationX = previewZoomX * 120f
-                translationY = previewZoomY * 120f
+                val clipId = playlist.getOrNull(activeClipIndex)?.id
+                val manualOffset = clipId?.let { manualCanvasOffsets[it] } ?: Offset.Zero
+                translationX = previewZoomX * 120f + manualOffset.x
+                translationY = previewZoomY * 120f + manualOffset.y
             }
         )
         activeDipOverlay?.let { (color, alpha) ->
