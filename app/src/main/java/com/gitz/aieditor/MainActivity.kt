@@ -217,7 +217,10 @@ private fun GitzHome() {
                                     trimStartMs = parts[3].toLong(),
                                     trimEndMs = parts[4].toLong(),
                                     label = parts[5],
-                                    colorIndex = parts.getOrNull(6)?.toIntOrNull() ?: rowIndex
+                                    colorIndex = parts.getOrNull(6)?.toIntOrNull() ?: rowIndex,
+                                    canvasScale = parts.getOrNull(7)?.toFloatOrNull()?.coerceIn(0.5f, 4f) ?: 1f,
+                                    canvasOffsetX = parts.getOrNull(8)?.toFloatOrNull()?.coerceIn(-1f, 1f) ?: 0f,
+                                    canvasOffsetY = parts.getOrNull(9)?.toFloatOrNull()?.coerceIn(-1f, 1f) ?: 0f
                                 )
                             } else {
                                 FootageClip(parts[0], parts[1], sourceDuration, label = parts.getOrNull(3) ?: "Footage", colorIndex = rowIndex)
@@ -260,6 +263,7 @@ private fun GitzHome() {
     var previewAutoPlaySeekToken by remember { mutableStateOf(0L) }
     var trimModeActive by remember { mutableStateOf(false) }
     var format by remember { mutableStateOf("9:16") }
+    var canvasFillMode by remember { mutableStateOf(savedPreferences.getBoolean("canvas_fill_mode", false)) }
     var exportMessage by remember { mutableStateOf<String?>(null) }
     var isExporting by remember { mutableStateOf(false) }
     var lastExportFile by remember { mutableStateOf<File?>(null) }
@@ -469,7 +473,8 @@ private fun GitzHome() {
                 listOf(
                     it.id, it.sourceUri, it.sourceDurationMs.toString(),
                     it.trimStartMs.toString(), it.trimEndMs.toString(),
-                    it.label.replace("\t", " "), it.colorIndex.toString()
+                    it.label.replace("\t", " "), it.colorIndex.toString(),
+                    it.canvasScale.toString(), it.canvasOffsetX.toString(), it.canvasOffsetY.toString()
                 ).joinToString("\t")
             }
         ).apply()
@@ -650,7 +655,11 @@ private fun GitzHome() {
                                     context, sourceUri, finalClips, enhanceVoice, format, "Standard",
                                     captionWords, captionStyle, autoZoomEnabled, visualUri,
                                     visualDurationSeconds, voiceEnhancementStrength, zoomKeyframes,
-                                    transitionStyle, transitionDurationMs
+                                    transitionStyle, transitionDurationMs,
+                                    canvasScale = onlyClip.canvasScale,
+                                    canvasOffsetX = onlyClip.canvasOffsetX,
+                                    canvasOffsetY = onlyClip.canvasOffsetY,
+                                    canvasFillMode = canvasFillMode
                                 )
                             } else {
                                 // For multiple sources, keep each clip intact and preserve timeline order.
@@ -670,7 +679,8 @@ private fun GitzHome() {
                                     voiceEnhancementStrength = voiceEnhancementStrength,
                                     transitionStyle = transitionStyle,
                                     transitionDurationMs = transitionDurationMs,
-                                    transitionConfigs = transitionConfigs
+                                    transitionConfigs = transitionConfigs,
+                                    canvasFillMode = canvasFillMode
                                 )
                             }
                             val moviesFolder = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir
@@ -770,6 +780,21 @@ private fun GitzHome() {
                 Box(Modifier.fillMaxWidth()) {
                 VideoPreview(playlist = footageTimeline.clips.ifEmpty { listOf(FootageClip("single", videoUri!!.toString(), 1L, label = "Footage")) }, selectedClipId = selectedFootageClipId, words = captionWords, captionStyle = captionStyle, clips = if (footageTimeline.clips.size <= 1) previewClips else null,
                     previewGeneration = previewGeneration, autoZoomEnabled = autoZoomEnabled, outputFormat = format,
+                    canvasFillMode = canvasFillMode,
+                    onCanvasFillModeChange = { enabled ->
+                        canvasFillMode = enabled
+                        savedPreferences.edit().putBoolean("canvas_fill_mode", enabled).apply()
+                    },
+                    onCanvasTransformChange = { clipId, scale, offsetX, offsetY ->
+                        val updated = footageTimeline.copy(clips = footageTimeline.clips.map { clip ->
+                            if (clip.id == clipId) clip.copy(
+                                canvasScale = scale,
+                                canvasOffsetX = offsetX,
+                                canvasOffsetY = offsetY
+                            ) else clip
+                        })
+                        persistFootageTimeline(updated)
+                    },
                     editingStyle = "Standard", zoomKeyframes = zoomKeyframes,
                     transitionConfigs = transitionConfigs,
                     seekRequestMs = previewSeekRequestMs,
@@ -1914,6 +1939,9 @@ private fun VideoPreview(
     previewGeneration: Long,
     autoZoomEnabled: Boolean,
     outputFormat: String,
+    canvasFillMode: Boolean,
+    onCanvasFillModeChange: (Boolean) -> Unit,
+    onCanvasTransformChange: (String, Float, Float, Float) -> Unit,
     editingStyle: String,
     zoomKeyframes: List<ZoomKeyframe>,
     transitionConfigs: Map<String, ClipTransitionConfig>,
@@ -1929,8 +1957,11 @@ private fun VideoPreview(
     isExporting: Boolean
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val playlistUris = remember(playlist) { playlist.map { Uri.parse(it.sourceUri) } }
-    val playlistItems = remember(playlist) {
+    val playlistMediaKey = remember(playlist) {
+        playlist.map { listOf(it.id, it.sourceUri, it.trimStartMs, it.trimEndMs) }
+    }
+    val playlistUris = remember(playlistMediaKey) { playlist.map { Uri.parse(it.sourceUri) } }
+    val playlistItems = remember(playlistMediaKey) {
         playlist.map { clip ->
             MediaItem.Builder()
                 .setUri(Uri.parse(clip.sourceUri))
@@ -1965,14 +1996,36 @@ private fun VideoPreview(
     LaunchedEffect(isPlaying) { onPlaybackStateChange(isPlaying) }
     var activeClipIndex by remember(playlistUris) { mutableStateOf(0) }
     var sourceAspectRatio by remember(playlistUris) { mutableStateOf(16f / 9f) }
-    var fillPreviewToScreen by remember(playlistUris) { mutableStateOf(false) }
     var previewZoomScale by remember(playlistUris) { mutableStateOf(1f) }
     var previewZoomX by remember(playlistUris) { mutableStateOf(0f) }
     var previewZoomY by remember(playlistUris) { mutableStateOf(0f) }
     // Manual Canvas position is stored by clip identity, so changing the active footage
     // does not carry the previous footage position into the next one.
-    val manualCanvasOffsets = remember(playlist.map { it.id }) { mutableStateMapOf<String, Offset>() }
-    val manualCanvasScales = remember(playlist.map { it.id }) { mutableStateMapOf<String, Float>() }
+    val manualCanvasOffsets = remember(playlist.map { it.id }) {
+        mutableStateMapOf<String, Offset>().apply {
+            playlist.forEach { put(it.id, Offset(it.canvasOffsetX, it.canvasOffsetY)) }
+        }
+    }
+    val manualCanvasScales = remember(playlist.map { it.id }) {
+        mutableStateMapOf<String, Float>().apply {
+            playlist.forEach { put(it.id, it.canvasScale) }
+        }
+    }
+    val latestOnCanvasTransformChange = rememberUpdatedState(onCanvasTransformChange)
+    val activeCanvasClipId = playlist.getOrNull(activeClipIndex)?.id
+    val activeCanvasOffset = activeCanvasClipId?.let { manualCanvasOffsets[it] } ?: Offset.Zero
+    val activeCanvasScale = activeCanvasClipId?.let { manualCanvasScales[it] } ?: 1f
+    LaunchedEffect(activeCanvasClipId, activeCanvasOffset, activeCanvasScale) {
+        if (activeCanvasClipId != null) {
+            delay(350)
+            latestOnCanvasTransformChange.value(
+                activeCanvasClipId,
+                activeCanvasScale,
+                activeCanvasOffset.x,
+                activeCanvasOffset.y
+            )
+        }
+    }
     var canvasGuideX by remember(playlist.map { it.id }) { mutableStateOf(0) }
     var canvasGuideY by remember(playlist.map { it.id }) { mutableStateOf(0) }
     val previewClips = clips?.takeIf { it.isNotEmpty() }?.takeIf { playlist.size <= 1 }
@@ -2242,17 +2295,21 @@ DisposableEffect(player) {
           Box(
               modifier = Modifier.width(frameWidth).height(frameHeight)
                   .clip(RoundedCornerShape(0.dp))
-                  .pointerInput(playlist, activeClipIndex) {
+                  .pointerInput(playlist.map { it.id }, activeClipIndex) {
                       var guideClearJob: kotlinx.coroutines.Job? = null
                       detectTransformGestures { _, pan, zoomChange, _ ->
                           val clipId = playlist.getOrNull(activeClipIndex)?.id ?: return@detectTransformGestures
                           val currentOffset = manualCanvasOffsets[clipId] ?: Offset.Zero
                           val currentScale = manualCanvasScales[clipId] ?: 1f
                           val nextScale = (currentScale * zoomChange).coerceIn(0.5f, 4f)
-                          val rawOffset = currentOffset + pan
-                          val snapDistance = 2.dp.toPx()
+                          val rawOffset = currentOffset + Offset(
+                              pan.x / size.width.coerceAtLeast(1).toFloat(),
+                              pan.y / size.height.coerceAtLeast(1).toFloat()
+                          )
+                          val snapDistanceX = 2.dp.toPx() / size.width.coerceAtLeast(1).toFloat()
+                          val snapDistanceY = 2.dp.toPx() / size.height.coerceAtLeast(1).toFloat()
 
-                          fun snapAxis(raw: Float, axisSize: Float): Pair<Float, Int> {
+                          fun snapAxis(raw: Float, axisSize: Float, snapDistance: Float): Pair<Float, Int> {
                               val half = axisSize / 2f
                               val edgeOffset = half * (nextScale - 1f)
                               val candidates = listOf(
@@ -2268,8 +2325,8 @@ DisposableEffect(player) {
                               }
                           }
 
-                          val snappedX = snapAxis(rawOffset.x, size.width.toFloat())
-                          val snappedY = snapAxis(rawOffset.y, size.height.toFloat())
+                          val snappedX = snapAxis(rawOffset.x, 1f, snapDistanceX)
+                          val snappedY = snapAxis(rawOffset.y, 1f, snapDistanceY)
                           manualCanvasOffsets[clipId] = Offset(snappedX.first, snappedY.first)
                           manualCanvasScales[clipId] = nextScale
                           canvasGuideX = snappedX.second
@@ -2292,7 +2349,7 @@ DisposableEffect(player) {
                     .inflate(R.layout.player_preview, null, false) as PlayerView).apply {
                     this.player = player
                     useController = false
-                    resizeMode = if (fillPreviewToScreen) {
+                    resizeMode = if (canvasFillMode) {
                         androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                     } else {
                         androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
@@ -2302,7 +2359,7 @@ DisposableEffect(player) {
             update = {
                 it.player = player
                 it.useController = false
-                it.resizeMode = if (fillPreviewToScreen) {
+                it.resizeMode = if (canvasFillMode) {
                     androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                 } else {
                     androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
@@ -2314,8 +2371,8 @@ DisposableEffect(player) {
                 scaleX = previewZoomScale * manualScale
                 scaleY = previewZoomScale * manualScale
                 val manualOffset = clipId?.let { manualCanvasOffsets[it] } ?: Offset.Zero
-                translationX = previewZoomX * 120f + manualOffset.x
-                translationY = previewZoomY * 120f + manualOffset.y
+                translationX = previewZoomX * 120f + manualOffset.x * size.width
+                translationY = previewZoomY * 120f + manualOffset.y * size.height
             }
         )
         activeDipOverlay?.let { (color, alpha) ->
@@ -2408,9 +2465,9 @@ DisposableEffect(player) {
               }
           )
           Spacer(Modifier.width(12.dp))
-          TextAction("Fit", onClick = { fillPreviewToScreen = false })
+          TextAction("Fit", onClick = { onCanvasFillModeChange(false) })
           Spacer(Modifier.width(8.dp))
-          TextAction("Fill", onClick = { fillPreviewToScreen = true })
+          TextAction("Fill", onClick = { onCanvasFillModeChange(true) })
           Spacer(Modifier.width(8.dp))
           TextAction("Reset", enabled = !isExporting, onClick = onResetClick)
       }
