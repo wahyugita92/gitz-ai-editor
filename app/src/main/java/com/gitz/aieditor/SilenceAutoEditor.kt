@@ -256,7 +256,8 @@ object SilenceAutoEditor {
                 canvasScale = clip.canvasScale,
                 canvasOffsetX = clip.canvasOffsetX,
                 canvasOffsetY = clip.canvasOffsetY,
-                canvasFillMode = canvasFillMode
+                canvasFillMode = canvasFillMode,
+                applyDefaultAutoZoom = autoZoomEnabled && index % 2 == 1
             )
             timelineOffsetMs = clipEndOnTimeline
             items
@@ -292,7 +293,8 @@ object SilenceAutoEditor {
         canvasScale: Float = 1f,
         canvasOffsetX: Float = 0f,
         canvasOffsetY: Float = 0f,
-        canvasFillMode: Boolean = false
+        canvasFillMode: Boolean = false,
+        applyDefaultAutoZoom: Boolean = false
     ): List<EditedMediaItem> {
         var sequenceStartMs = 0L
         return clips.mapIndexed { index, (startMs, endMs) ->
@@ -368,7 +370,7 @@ object SilenceAutoEditor {
             val manualZoom = AutoZoomEffect.createManual(zoomKeyframes, startMs, endMs)
             if (manualZoom != null) {
                 videoEffects.add(manualZoom)
-            } else if (autoZoomEnabled && index % 2 == 1 && endMs - startMs >= 1_200L) {
+            } else if (autoZoomEnabled && applyDefaultAutoZoom && endMs - startMs >= 1_200L) {
                 videoEffects.add(AutoZoomEffect.create())
             }
 
