@@ -46,6 +46,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -1971,6 +1972,7 @@ private fun VideoPreview(
     // Manual Canvas position is stored by clip identity, so changing the active footage
     // does not carry the previous footage position into the next one.
     val manualCanvasOffsets = remember(playlist.map { it.id }) { mutableStateMapOf<String, Offset>() }
+    val manualCanvasScales = remember(playlist.map { it.id }) { mutableStateMapOf<String, Float>() }
     val previewClips = clips?.takeIf { it.isNotEmpty() }?.takeIf { playlist.size <= 1 }
 
     fun seekGlobalTimeline(targetMs: Long) {
@@ -2238,11 +2240,12 @@ DisposableEffect(player) {
               modifier = Modifier.width(frameWidth).height(frameHeight)
                   .clip(RoundedCornerShape(0.dp))
                   .pointerInput(playlist, activeClipIndex) {
-                      detectDragGestures { change, dragAmount ->
-                          change.consume()
-                          val clipId = playlist.getOrNull(activeClipIndex)?.id ?: return@detectDragGestures
-                          val current = manualCanvasOffsets[clipId] ?: Offset.Zero
-                          manualCanvasOffsets[clipId] = current + dragAmount
+                      detectTransformGestures { _, pan, zoomChange, _ ->
+                          val clipId = playlist.getOrNull(activeClipIndex)?.id ?: return@detectTransformGestures
+                          val currentOffset = manualCanvasOffsets[clipId] ?: Offset.Zero
+                          val currentScale = manualCanvasScales[clipId] ?: 1f
+                          manualCanvasOffsets[clipId] = currentOffset + pan
+                          manualCanvasScales[clipId] = (currentScale * zoomChange).coerceIn(0.5f, 4f)
                       }
                   }
           ) {
@@ -2271,8 +2274,10 @@ DisposableEffect(player) {
                 }
             },
             modifier = Modifier.fillMaxSize().graphicsLayer {
-                scaleX = previewZoomScale
-                scaleY = previewZoomScale
+                val clipId = playlist.getOrNull(activeClipIndex)?.id
+                val manualScale = clipId?.let { manualCanvasScales[it] } ?: 1f
+                scaleX = previewZoomScale * manualScale
+                scaleY = previewZoomScale * manualScale
                 val clipId = playlist.getOrNull(activeClipIndex)?.id
                 val manualOffset = clipId?.let { manualCanvasOffsets[it] } ?: Offset.Zero
                 translationX = previewZoomX * 120f + manualOffset.x
