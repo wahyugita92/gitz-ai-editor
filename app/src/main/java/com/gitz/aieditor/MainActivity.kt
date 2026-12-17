@@ -284,6 +284,8 @@ private fun GitzHome() {
     var autoZoomEnabled by remember { mutableStateOf(true) }
     var voiceEnhancementStrength by remember { mutableStateOf(0.8f) }
     var zoomKeyframes by remember { mutableStateOf<List<ZoomKeyframe>>(emptyList()) }
+    // Keep the newest pinch transform available to Render immediately; the persisted timeline is debounced. 
+    var liveCanvasTransforms by remember { mutableStateOf<Map<String, Triple<Float, Float, Float>>>(emptyMap()) }
     var transitionStyle by remember { mutableStateOf("Cut") }
     var transitionDurationMs by remember { mutableStateOf(350) }
     var keyframeTimeInput by remember { mutableStateOf("0") }
@@ -627,7 +629,14 @@ private fun GitzHome() {
                     Thread {
                         try {
                             // Render the saved footage order as one sequential Media3 sequence.
-                            val renderTimeline = footageTimeline.clips.toList()
+                            val renderTimeline = footageTimeline.clips.map { clip ->
+                                val live = liveCanvasTransforms[clip.id]
+                                if (live == null) clip else clip.copy(
+                                    canvasScale = live.first,
+                                    canvasOffsetX = live.second,
+                                    canvasOffsetY = live.third
+                                )
+                            }
                             require(renderTimeline.isNotEmpty()) { "Tambahkan footage sebelum render." }
                             val totalDurationMs: Long
                             val removedDurationMs: Long
@@ -783,6 +792,9 @@ private fun GitzHome() {
                         canvasFillMode = enabled
                         savedPreferences.edit().putBoolean("canvas_fill_mode", enabled).apply()
                     },
+                    onCanvasTransformLiveChange = { clipId, scale, offsetX, offsetY ->
+                        liveCanvasTransforms = liveCanvasTransforms + (clipId to Triple(scale, offsetX, offsetY))
+                    },
                     onCanvasTransformChange = { clipId, scale, offsetX, offsetY ->
                         val updated = footageTimeline.copy(clips = footageTimeline.clips.map { clip ->
                             if (clip.id == clipId) clip.copy(
@@ -792,6 +804,7 @@ private fun GitzHome() {
                             ) else clip
                         })
                         persistFootageTimeline(updated)
+                        liveCanvasTransforms = liveCanvasTransforms - clipId
                     },
                     editingStyle = "Standard", zoomKeyframes = zoomKeyframes,
                     transitionConfigs = transitionConfigs,
@@ -1944,6 +1957,7 @@ private fun VideoPreview(
     outputFormat: String,
     canvasFillMode: Boolean,
     onCanvasFillModeChange: (Boolean) -> Unit,
+    onCanvasTransformLiveChange: (String, Float, Float, Float) -> Unit,
     onCanvasTransformChange: (String, Float, Float, Float) -> Unit,
     editingStyle: String,
     zoomKeyframes: List<ZoomKeyframe>,
@@ -2335,6 +2349,7 @@ DisposableEffect(player) {
                           val snappedY = snapAxis(rawOffset.y, 1f, snapDistanceY)
                           manualCanvasOffsets[clipId] = Offset(snappedX.first, snappedY.first)
                           manualCanvasScales[clipId] = nextScale
+                          onCanvasTransformLiveChange(clipId, nextScale, snappedX.first, snappedY.first)
                           canvasGuideX = snappedX.second
                           canvasGuideY = snappedY.second
 
