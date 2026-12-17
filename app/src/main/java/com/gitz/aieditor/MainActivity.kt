@@ -2278,7 +2278,6 @@ DisposableEffect(player) {
                 val manualScale = clipId?.let { manualCanvasScales[it] } ?: 1f
                 scaleX = previewZoomScale * manualScale
                 scaleY = previewZoomScale * manualScale
-                val clipId = playlist.getOrNull(activeClipIndex)?.id
                 val manualOffset = clipId?.let { manualCanvasOffsets[it] } ?: Offset.Zero
                 translationX = previewZoomX * 120f + manualOffset.x
                 translationY = previewZoomY * 120f + manualOffset.y
