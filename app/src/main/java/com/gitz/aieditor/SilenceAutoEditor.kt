@@ -317,32 +317,29 @@ object SilenceAutoEditor {
                 "16:9" -> 16f / 9f
                 else -> null
             }
-            // Apply the user's canvas transform in source-frame normalized coordinates
-            // before the final aspect-ratio layout. This avoids compounding the manual
-            // zoom with the output-canvas scaling performed by Presentation.
-            val safeCanvasScale = canvasScale.coerceIn(0.5f, 4f)
-            val safeCanvasOffsetX = canvasOffsetX.coerceIn(-100f, 100f)
-            val safeCanvasOffsetY = canvasOffsetY.coerceIn(-100f, 100f)
-            if (safeCanvasScale != 1f || safeCanvasOffsetX != 0f || safeCanvasOffsetY != 0f) {
-                videoEffects.add(MatrixTransformation { _ ->
-                    android.graphics.Matrix().apply {
-                        // Compose graphicsLayer scales around the center of the preview frame.
-                        // Media3 uses normalized device coordinates, whose center is (0, 0),
-                        // so use that same pivot rather than Matrix's default top-left origin.
-                        setScale(safeCanvasScale, safeCanvasScale, 0f, 0f)
-                        postTranslate(safeCanvasOffsetX * 2f, safeCanvasOffsetY * 2f)
-                    }
-                })
-            }
-
-            // Match Preview's sequence: transform the footage first, then lay it out
-            // into the selected output canvas using the same Fit/Fill choice.
+            // First establish the exact output canvas and Fit/Fill layout.
+            // Preview applies the user's pinch transform to the already-laid-out PlayerView,
+            // so Render must apply the manual transform AFTER Presentation as well.
             if (targetAspectRatio != null) {
                 videoEffects.add(Presentation.createForAspectRatio(
                     targetAspectRatio,
                     if (canvasFillMode) Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
                     else Presentation.LAYOUT_SCALE_TO_FIT
                 ))
+            }
+
+            // Apply manual zoom/pan in the output-canvas coordinate space, matching
+            // Preview's graphicsLayer which transforms the laid-out preview frame.
+            val safeCanvasScale = canvasScale.coerceIn(0.5f, 4f)
+            val safeCanvasOffsetX = canvasOffsetX.coerceIn(-100f, 100f)
+            val safeCanvasOffsetY = canvasOffsetY.coerceIn(-100f, 100f)
+            if (safeCanvasScale != 1f || safeCanvasOffsetX != 0f || safeCanvasOffsetY != 0f) {
+                videoEffects.add(MatrixTransformation { _ ->
+                    android.graphics.Matrix().apply {
+                        setScale(safeCanvasScale, safeCanvasScale, 0f, 0f)
+                        postTranslate(safeCanvasOffsetX * 2f, safeCanvasOffsetY * 2f)
+                    }
+                })
             }
 
             if (clips.size > 1 && transitionStyle in setOf("Slide Left", "Slide Right", "Whip Pan Left", "Whip Pan Right")) {
