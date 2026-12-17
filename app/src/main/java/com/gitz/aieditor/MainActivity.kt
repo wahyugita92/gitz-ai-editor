@@ -126,7 +126,6 @@ private data class EditHistorySnapshot(
     val captionWords: List<CaptionWord>,
     val captionStyle: CaptionStyleConfig,
     val format: String,
-    val autoZoomEnabled: Boolean,
     val voiceEnhancementStrength: Float,
     val zoomKeyframes: List<ZoomKeyframe>,
     val transitionStyle: String,
@@ -281,7 +280,6 @@ private fun GitzHome() {
     var customCaptionColorHex by remember { mutableStateOf("FFD54F") }
     var editingCaptionLineIndex by remember { mutableStateOf<Int?>(null) }
     var editingCaptionLineText by remember { mutableStateOf("") }
-    var autoZoomEnabled by remember { mutableStateOf(true) }
     var voiceEnhancementStrength by remember { mutableStateOf(0.8f) }
     var zoomKeyframes by remember { mutableStateOf<List<ZoomKeyframe>>(emptyList()) }
     // Keep the newest pinch transform available to Render immediately; the persisted timeline is debounced. 
@@ -308,7 +306,6 @@ private fun GitzHome() {
         captionWords = captionWords.toList(),
         captionStyle = captionStyle,
         format = format,
-        autoZoomEnabled = autoZoomEnabled,
         voiceEnhancementStrength = voiceEnhancementStrength,
         zoomKeyframes = zoomKeyframes.toList(),
         transitionStyle = transitionStyle,
@@ -322,7 +319,6 @@ private fun GitzHome() {
         captionWords = snapshot.captionWords
         captionStyle = snapshot.captionStyle
         format = snapshot.format
-        autoZoomEnabled = snapshot.autoZoomEnabled
         voiceEnhancementStrength = snapshot.voiceEnhancementStrength
         zoomKeyframes = snapshot.zoomKeyframes
         transitionStyle = snapshot.transitionStyle
@@ -660,7 +656,7 @@ private fun GitzHome() {
                                 outputClipCount = finalClips.size
                                 SilenceAutoEditor.createEditedItems(
                                     context, sourceUri, finalClips, enhanceVoice, format, "Standard",
-                                    captionWords, captionStyle, autoZoomEnabled, visualUri,
+                                    captionWords, captionStyle, visualUri,
                                     visualDurationSeconds, voiceEnhancementStrength, zoomKeyframes,
                                     transitionStyle, transitionDurationMs,
                                     canvasScale = onlyClip.canvasScale,
@@ -680,7 +676,6 @@ private fun GitzHome() {
                                     outputFormat = format,
                                     captionWords = captionWords,
                                     captionStyle = captionStyle,
-                                    autoZoomEnabled = autoZoomEnabled,
                                     visualUri = visualUri,
                                     visualDurationSeconds = visualDurationSeconds,
                                     voiceEnhancementStrength = voiceEnhancementStrength,
@@ -786,7 +781,7 @@ private fun GitzHome() {
             } else {
                 Box(Modifier.fillMaxWidth()) {
                 VideoPreview(playlist = footageTimeline.clips.ifEmpty { listOf(FootageClip("single", videoUri!!.toString(), 1L, label = "Footage")) }, selectedClipId = selectedFootageClipId, words = captionWords, captionStyle = captionStyle, clips = if (footageTimeline.clips.size <= 1) previewClips else null,
-                    previewGeneration = previewGeneration, autoZoomEnabled = autoZoomEnabled, outputFormat = format,
+                    previewGeneration = previewGeneration, outputFormat = format,
                     canvasFillMode = canvasFillMode,
                     onCanvasFillModeChange = { enabled ->
                         canvasFillMode = enabled
@@ -958,7 +953,7 @@ private fun GitzHome() {
         }
     }
 
-    LaunchedEffect(videoUri, format, captionWords, captionStyle, autoZoomEnabled, zoomKeyframes, manualCutRanges, transitionStyle, transitionDurationMs, voiceEnhancementStrength, visualUri, visualDurationSeconds, activeProjectId) {
+    LaunchedEffect(videoUri, format, captionWords, captionStyle, zoomKeyframes, manualCutRanges, transitionStyle, transitionDurationMs, voiceEnhancementStrength, visualUri, visualDurationSeconds, activeProjectId) {
         val source = videoUri
         val id = activeProjectId
         if (source != null && id != null) {
@@ -977,7 +972,6 @@ private fun GitzHome() {
                 .put("captionWordsPerLine", captionStyle.wordsPerLine)
                 .put("captionOffsetX", captionStyle.offsetX.toDouble())
                 .put("captionOffsetY", captionStyle.offsetY.toDouble())
-                .put("autoZoomEnabled", autoZoomEnabled)
                 .put("zoomKeyframes", org.json.JSONArray().apply {
                     zoomKeyframes.forEach { point -> put(org.json.JSONObject().put("timeMs", point.timeMs).put("scale", point.scale.toDouble()).put("offsetX", point.offsetX.toDouble()).put("offsetY", point.offsetY.toDouble())) }
                 })
@@ -1084,7 +1078,6 @@ private fun GitzHome() {
                     persistFootageTimeline(footageTimeline.copy(clips = footageTimeline.clips.map { clip ->
                         clip.copy(canvasScale = 1f, canvasOffsetX = 0f, canvasOffsetY = 0f)
                     }))
-                    autoZoomEnabled = true
                     voiceEnhancementStrength = 0.8f
                     zoomKeyframes = emptyList()
                     transitionStyle = "Cut"
@@ -1203,7 +1196,6 @@ private fun GitzHome() {
                                             offsetX = state.optDouble("captionOffsetX", 0.0).toFloat().coerceIn(-0.45f, 0.45f),
                                             offsetY = state.optDouble("captionOffsetY", 0.0).toFloat().coerceIn(-0.45f, 0.45f)
                                         )
-                                        autoZoomEnabled = state.optBoolean("autoZoomEnabled", true)
                                         manualCutRanges = restoredCuts
                                         zoomKeyframes = restoredKeyframes
                                         transitionStyle = state.optString("transitionStyle", "Cut")
@@ -1349,11 +1341,6 @@ private fun GitzHome() {
                 title = { Text("Zoom & Keyframe") },
                 text = {
                     Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                        Text("Auto Zoom", color = Muted)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(onClick = { autoZoomEnabled = true }) { Text(if (autoZoomEnabled) "✓ Aktif" else "Aktif") }
-                            TextButton(onClick = { autoZoomEnabled = false }) { Text(if (!autoZoomEnabled) "✓ Mati" else "Mati") }
-                        }
                         Text("Keyframe manual · waktu video (detik)", color = Muted, fontSize = 12.sp)
                         OutlinedTextField(
                             value = keyframeTimeInput,
@@ -1401,7 +1388,7 @@ private fun GitzHome() {
                                 TextButton(onClick = { zoomKeyframes = zoomKeyframes.filterNot { it.timeMs == point.timeMs } }) { Text("Hapus") }
                             }
                         }
-                        Text("Keyframe manual mengutamakan Auto Zoom. Nilai skala diinterpolasi halus saat render.", color = Muted, fontSize = 11.sp)
+                        Text("Keyframe manual diterapkan sesuai waktu video saat Preview dan Render.", color = Muted, fontSize = 11.sp)
                     }
                 },
                 confirmButton = { TextButton(onClick = { toolDialog = null }) { Text("Selesai") } },
@@ -1953,7 +1940,6 @@ private fun VideoPreview(
     captionStyle: CaptionStyleConfig,
     clips: List<Pair<Long, Long>>?,
     previewGeneration: Long,
-    autoZoomEnabled: Boolean,
     outputFormat: String,
     canvasFillMode: Boolean,
     onCanvasFillModeChange: (Boolean) -> Unit,
@@ -2232,7 +2218,7 @@ DisposableEffect(player) {
         strongest
     }
 
-    DisposableEffect(player, previewClips, zoomKeyframes, autoZoomEnabled) {
+    DisposableEffect(player, previewClips, zoomKeyframes) {
         val handler = Handler(Looper.getMainLooper())
         val ticker = object : Runnable {
             override fun run() {
@@ -2272,12 +2258,6 @@ DisposableEffect(player) {
                     previewZoomScale = manual.scale
                     previewZoomX = manual.offsetX
                     previewZoomY = manual.offsetY
-                } else if (autoZoomEnabled && index % 2 == 1) {
-                    val progress = (player.currentPosition.coerceAtLeast(0L).toFloat() / AutoZoomEffect.DURATION_US.toFloat() * 1000f).coerceIn(0f, 1f)
-                    val eased = progress * progress * (3f - 2f * progress)
-                    previewZoomScale = 1f + (AutoZoomEffect.MAX_SCALE - 1f) * eased
-                    previewZoomX = 0f
-                    previewZoomY = 0f
                 } else {
                     previewZoomScale = 1f
                     previewZoomX = 0f
