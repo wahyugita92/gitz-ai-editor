@@ -2311,7 +2311,6 @@ DisposableEffect(player) {
                   .clip(RoundedCornerShape(0.dp))
                   .pointerInput(canvasTransformKey, activeClipIndex, sourceAspectRatio) {
                       var guideClearJob: kotlinx.coroutines.Job? = null
-                      var previousVideoEdges: List<Float>? = null
                       detectTransformGestures { _, pan, zoomChange, _ ->
                           val clipId = playlist.getOrNull(activeClipIndex)?.id ?: return@detectTransformGestures
                           val currentOffset = manualCanvasOffsets[clipId] ?: Offset.Zero
