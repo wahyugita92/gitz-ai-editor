@@ -2026,6 +2026,7 @@ private fun VideoPreview(
     }
     var canvasGuideX by remember(playlist.map { it.id }) { mutableStateOf(0) }
     var canvasGuideY by remember(playlist.map { it.id }) { mutableStateOf(0) }
+    var canvasFillSnapActive by remember(playlist.map { it.id }) { mutableStateOf(false) }
     val previewClips = clips?.takeIf { it.isNotEmpty() }?.takeIf { playlist.size <= 1 }
 
     fun seekGlobalTimeline(targetMs: Long) {
@@ -2293,7 +2294,7 @@ DisposableEffect(player) {
           Box(
               modifier = Modifier.width(frameWidth).height(frameHeight)
                   .clip(RoundedCornerShape(0.dp))
-                  .pointerInput(canvasTransformKey, activeClipIndex) {
+                  .pointerInput(canvasTransformKey, activeClipIndex, sourceAspectRatio, previewZoomScale) {
                       var guideClearJob: kotlinx.coroutines.Job? = null
                       detectTransformGestures { _, pan, zoomChange, _ ->
                           val clipId = playlist.getOrNull(activeClipIndex)?.id ?: return@detectTransformGestures
@@ -2330,6 +2331,13 @@ DisposableEffect(player) {
                           onCanvasTransformLiveChange(clipId, nextScale, snappedX.first, snappedY.first)
                           canvasGuideX = snappedX.second
                           canvasGuideY = snappedY.second
+                          // Red cue only: it never clamps or changes the user's zoom.
+                          val fillScale = if (sourceAspectRatio > 0f && sourceAspectRatio < previewRatio) {
+                              previewRatio / sourceAspectRatio
+                          } else Float.POSITIVE_INFINITY
+                          val effectiveScale = previewZoomScale * nextScale
+                          canvasFillSnapActive = fillScale.isFinite() &&
+                              kotlin.math.abs(effectiveScale - fillScale) <= fillScale * 0.025f
 
                           guideClearJob?.cancel()
                           guideClearJob = guideScope.launch {
@@ -2394,6 +2402,23 @@ DisposableEffect(player) {
                     Brush.linearGradient(colors.map { it.copy(alpha = it.alpha * alpha) })
                 )
             )
+        }
+        if (canvasFillSnapActive) {
+            Box(
+                modifier = Modifier.fillMaxSize()
+                    .border(2.dp, Color.Red)
+            ) {
+                Text(
+                    "SNAP",
+                    modifier = Modifier.align(Alignment.TopCenter)
+                        .padding(top = 6.dp)
+                        .background(Color.Black.copy(alpha = 0.78f), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                    color = Color.Red,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
         if (canvasGuideX != 0 || canvasGuideY != 0) {
             Canvas(Modifier.fillMaxSize()) {
