@@ -62,7 +62,8 @@ object ManualZoomEffect {
                 postScale(point.scale, point.scale)
                 // MatrixTransformation operates in normalized device coordinates (-1..1).
                 // A unit offset moves the image by half the output frame, matching Preview.
-                postTranslate(point.offsetX, point.offsetY)
+                // Preview positive Y is downward; Media3 normalized device coordinates are upward.
+                postTranslate(point.offsetX, -point.offsetY)
             }
         }
     }
