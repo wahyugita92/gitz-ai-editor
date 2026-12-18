@@ -2438,6 +2438,34 @@ DisposableEffect(player) {
             Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().fillMaxHeight(0.075f).background(Color.Black))
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.075f).background(Color.Black))
         }
+        // Preview-only frame ruler. Kept as a sibling of the transformed video,
+        // so zoom/pan gestures do not move the frame boundary and it is never rendered.
+        Canvas(Modifier.fillMaxSize()) {
+            val guideColor = Color(0xFF35D7FF)
+            val stroke = 1.5.dp.toPx()
+            val inset = stroke / 2f
+            val shortTick = 5.dp.toPx()
+            val majorTick = 10.dp.toPx()
+            val tickCount = 10
+            drawRect(
+                color = guideColor,
+                topLeft = Offset(inset, inset),
+                size = Size(size.width - stroke, size.height - stroke),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke)
+            )
+            for (index in 1 until tickCount) {
+                val fraction = index.toFloat() / tickCount
+                val isCenter = index == tickCount / 2
+                val tick = if (isCenter) majorTick else shortTick
+                val tickStroke = if (isCenter) stroke * 1.5f else stroke
+                val x = size.width * fraction
+                val y = size.height * fraction
+                drawLine(guideColor, Offset(x, inset), Offset(x, inset + tick), tickStroke)
+                drawLine(guideColor, Offset(x, size.height - inset), Offset(x, size.height - inset - tick), tickStroke)
+                drawLine(guideColor, Offset(inset, y), Offset(inset + tick, y), tickStroke)
+                drawLine(guideColor, Offset(size.width - inset, y), Offset(size.width - inset - tick, y), tickStroke)
+            }
+        }
           }
       }
       }
