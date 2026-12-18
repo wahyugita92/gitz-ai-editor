@@ -2351,11 +2351,17 @@ DisposableEffect(player) {
                           val halfVideoHeight = effectiveScale / 2f
                           val centerX = snappedX.first
                           val centerY = snappedY.first
-                          // Red border is a contact indicator only: show it while an edge
-                          // is at the canvas boundary, and clear it after the edge overshoots.
-                          // A sub-dp tolerance absorbs floating-point/rendering precision only.
-                          val contactToleranceX = 0.75.dp.toPx() / size.width.coerceAtLeast(1).toFloat()
-                          val contactToleranceY = 0.75.dp.toPx() / size.height.coerceAtLeast(1).toFloat()
+                          // PlayerView uses FIT before the graphics-layer zoom. Calculate
+                          // the actual visible video bounds, including letterboxing, rather
+                          // than treating the source as if it always filled the preview frame.
+                          val fitWidth = minOf(1f, sourceAspectRatio / previewRatio)
+                          val fitHeight = minOf(1f, previewRatio / sourceAspectRatio)
+                          val halfVideoWidth = fitWidth * effectiveScale / 2f
+                          val halfVideoHeight = fitHeight * effectiveScale / 2f
+                          // A small 2dp tolerance accounts for gesture-step and pixel rounding.
+                          // Absolute distance keeps the indicator white once an edge overshoots.
+                          val contactToleranceX = 2.dp.toPx() / size.width.coerceAtLeast(1).toFloat()
+                          val contactToleranceY = 2.dp.toPx() / size.height.coerceAtLeast(1).toFloat()
                           val videoLeft = centerX - halfVideoWidth
                           val videoRight = centerX + halfVideoWidth
                           val videoTop = centerY - halfVideoHeight
