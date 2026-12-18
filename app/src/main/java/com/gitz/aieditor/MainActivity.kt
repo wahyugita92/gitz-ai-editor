@@ -2304,9 +2304,9 @@ DisposableEffect(player) {
                           val fillScale = if (sourceAspectRatio > 0f && sourceAspectRatio < previewRatio) {
                               previewRatio / sourceAspectRatio
                           } else Float.POSITIVE_INFINITY
-                          // Light 2dp zoom magnet: snap only while the fill point is within
-                          // a 2dp-equivalent scale distance; it never clamps zoom past the point.
-                          val zoomMagnetRange = 2.dp.toPx() / size.height.coerceAtLeast(1).toFloat()
+                          // Light 6dp zoom magnet: snap only while the fill point is within
+                          // a 6dp-equivalent scale distance; it never clamps zoom past the point.
+                          val zoomMagnetRange = 6.dp.toPx() / size.height.coerceAtLeast(1).toFloat()
                           val targetManualScale = fillScale / previewZoomScale.coerceAtLeast(0.001f)
                           if (fillScale.isFinite() &&
                               kotlin.math.abs(nextScale - targetManualScale) <= zoomMagnetRange) {
@@ -2423,7 +2423,7 @@ DisposableEffect(player) {
         if (canvasFillSnapEdges.isNotEmpty()) {
             Canvas(Modifier.fillMaxSize()) {
                 val red = Color.Red
-                val stroke = 2.dp.toPx()
+                val stroke = 1.5.dp.toPx()
                 if ("left" in canvasFillSnapEdges) {
                     drawLine(red, Offset(stroke / 2f, 0f), Offset(stroke / 2f, size.height), stroke)
                 }
@@ -2475,12 +2475,20 @@ DisposableEffect(player) {
             val stroke = 1.5.dp.toPx()
             val inset = stroke / 2f
             val markLength = 4.dp.toPx()
-            drawRect(
-                color = guideColor,
-                topLeft = Offset(inset, inset),
-                size = Size(size.width - stroke, size.height - stroke),
-                style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke)
-            )
+            // Draw white only on edges not currently replaced by the red Snap border.
+            // This keeps a single, consistent stroke instead of stacking white and red.
+            if ("top" !in canvasFillSnapEdges) {
+                drawLine(guideColor, Offset(inset, inset), Offset(size.width - inset, inset), stroke)
+            }
+            if ("bottom" !in canvasFillSnapEdges) {
+                drawLine(guideColor, Offset(inset, size.height - inset), Offset(size.width - inset, size.height - inset), stroke)
+            }
+            if ("left" !in canvasFillSnapEdges) {
+                drawLine(guideColor, Offset(inset, inset), Offset(inset, size.height - inset), stroke)
+            }
+            if ("right" !in canvasFillSnapEdges) {
+                drawLine(guideColor, Offset(size.width - inset, inset), Offset(size.width - inset, size.height - inset), stroke)
+            }
             val centerX = size.width / 2f
             val centerY = size.height / 2f
             // Each short mark touches the border and extends inward.
