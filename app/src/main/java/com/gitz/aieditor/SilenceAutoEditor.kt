@@ -12,7 +12,6 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.Effects
 import androidx.media3.effect.Presentation
-import androidx.media3.effect.MatrixTransformation
 import androidx.media3.effect.OverlayEffect
 import java.nio.ByteOrder
 import kotlin.math.sqrt
