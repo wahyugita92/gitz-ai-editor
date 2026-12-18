@@ -682,7 +682,7 @@ private fun GitzHome() {
                                     transitionStyle = transitionStyle,
                                     transitionDurationMs = transitionDurationMs,
                                     transitionConfigs = transitionConfigs,
-                                    canvasFillMode = canvasFillMode,
+                                    canvasFillMode = false,
                                     zoomKeyframes = zoomKeyframes
                                 )
                             }
