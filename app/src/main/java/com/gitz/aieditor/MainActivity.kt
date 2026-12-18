@@ -2026,7 +2026,7 @@ private fun VideoPreview(
     }
     var canvasGuideX by remember(playlist.map { it.id }) { mutableStateOf(0) }
     var canvasGuideY by remember(playlist.map { it.id }) { mutableStateOf(0) }
-    var canvasFillSnapActive by remember(playlist.map { it.id }) { mutableStateOf(false) }
+    var canvasFillSnapEdges by remember(playlist.map { it.id }) { mutableStateOf(setOf<String>()) }
     val previewClips = clips?.takeIf { it.isNotEmpty() }?.takeIf { playlist.size <= 1 }
 
     fun seekGlobalTimeline(targetMs: Long) {
@@ -2300,7 +2300,18 @@ DisposableEffect(player) {
                           val clipId = playlist.getOrNull(activeClipIndex)?.id ?: return@detectTransformGestures
                           val currentOffset = manualCanvasOffsets[clipId] ?: Offset.Zero
                           val currentScale = manualCanvasScales[clipId] ?: 1f
-                          val nextScale = (currentScale * zoomChange).coerceIn(0.5f, 4f)
+                          var nextScale = (currentScale * zoomChange).coerceIn(0.5f, 4f)
+                          val fillScale = if (sourceAspectRatio > 0f && sourceAspectRatio < previewRatio) {
+                              previewRatio / sourceAspectRatio
+                          } else Float.POSITIVE_INFINITY
+                          // Light 2dp zoom magnet: snap only while the fill point is within
+                          // a 2dp-equivalent scale distance; it never clamps zoom past the point.
+                          val zoomMagnetRange = 2.dp.toPx() / size.height.coerceAtLeast(1).toFloat()
+                          val targetManualScale = fillScale / previewZoomScale.coerceAtLeast(0.001f)
+                          if (fillScale.isFinite() &&
+                              kotlin.math.abs(nextScale - targetManualScale) <= zoomMagnetRange) {
+                              nextScale = targetManualScale.coerceIn(0.5f, 4f)
+                          }
                           val rawOffset = currentOffset + Offset(
                               pan.x / size.width.coerceAtLeast(1).toFloat(),
                               pan.y / size.height.coerceAtLeast(1).toFloat()
@@ -2331,13 +2342,19 @@ DisposableEffect(player) {
                           onCanvasTransformLiveChange(clipId, nextScale, snappedX.first, snappedY.first)
                           canvasGuideX = snappedX.second
                           canvasGuideY = snappedY.second
-                          // Red cue only: it never clamps or changes the user's zoom.
-                          val fillScale = if (sourceAspectRatio > 0f && sourceAspectRatio < previewRatio) {
-                              previewRatio / sourceAspectRatio
-                          } else Float.POSITIVE_INFINITY
+                          // Track each canvas edge independently. Red appears only on
+                          // edges already covered by the transformed source frame.
                           val effectiveScale = previewZoomScale * nextScale
-                          canvasFillSnapActive = fillScale.isFinite() &&
-                              kotlin.math.abs(effectiveScale - fillScale) <= fillScale * 0.025f
+                          val halfVideoWidth = (sourceAspectRatio / previewRatio) * effectiveScale / 2f
+                          val halfVideoHeight = effectiveScale / 2f
+                          val centerX = snappedX.first
+                          val centerY = snappedY.first
+                          canvasFillSnapEdges = buildSet {
+                              if (centerX - halfVideoWidth <= -0.5f) add("left")
+                              if (centerX + halfVideoWidth >= 0.5f) add("right")
+                              if (centerY - halfVideoHeight <= -0.5f) add("top")
+                              if (centerY + halfVideoHeight >= 0.5f) add("bottom")
+                          }
 
                           guideClearJob?.cancel()
                           guideClearJob = guideScope.launch {
@@ -2403,21 +2420,22 @@ DisposableEffect(player) {
                 )
             )
         }
-        if (canvasFillSnapActive) {
-            Box(
-                modifier = Modifier.fillMaxSize()
-                    .border(2.dp, Color.Red)
-            ) {
-                Text(
-                    "SNAP",
-                    modifier = Modifier.align(Alignment.TopCenter)
-                        .padding(top = 6.dp)
-                        .background(Color.Black.copy(alpha = 0.78f), RoundedCornerShape(4.dp))
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                    color = Color.Red,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold
-                )
+        if (canvasFillSnapEdges.isNotEmpty()) {
+            Canvas(Modifier.fillMaxSize()) {
+                val red = Color.Red
+                val stroke = 2.dp.toPx()
+                if ("left" in canvasFillSnapEdges) {
+                    drawLine(red, Offset(stroke / 2f, 0f), Offset(stroke / 2f, size.height), stroke)
+                }
+                if ("right" in canvasFillSnapEdges) {
+                    drawLine(red, Offset(size.width - stroke / 2f, 0f), Offset(size.width - stroke / 2f, size.height), stroke)
+                }
+                if ("top" in canvasFillSnapEdges) {
+                    drawLine(red, Offset(0f, stroke / 2f), Offset(size.width, stroke / 2f), stroke)
+                }
+                if ("bottom" in canvasFillSnapEdges) {
+                    drawLine(red, Offset(0f, size.height - stroke / 2f), Offset(size.width, size.height - stroke / 2f), stroke)
+                }
             }
         }
         if (canvasGuideX != 0 || canvasGuideY != 0) {
