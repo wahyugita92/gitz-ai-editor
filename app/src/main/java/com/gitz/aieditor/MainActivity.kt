@@ -2351,13 +2351,20 @@ DisposableEffect(player) {
                           val halfVideoHeight = effectiveScale / 2f
                           val centerX = snappedX.first
                           val centerY = snappedY.first
-                          val redBorderThresholdX = 6.dp.toPx() / size.width.coerceAtLeast(1).toFloat()
-                          val redBorderThresholdY = 6.dp.toPx() / size.height.coerceAtLeast(1).toFloat()
+                          // Red border is a contact indicator only: show it while an edge
+                          // is at the canvas boundary, and clear it after the edge overshoots.
+                          // A sub-dp tolerance absorbs floating-point/rendering precision only.
+                          val contactToleranceX = 0.75.dp.toPx() / size.width.coerceAtLeast(1).toFloat()
+                          val contactToleranceY = 0.75.dp.toPx() / size.height.coerceAtLeast(1).toFloat()
+                          val videoLeft = centerX - halfVideoWidth
+                          val videoRight = centerX + halfVideoWidth
+                          val videoTop = centerY - halfVideoHeight
+                          val videoBottom = centerY + halfVideoHeight
                           canvasFillSnapEdges = buildSet {
-                              if (centerX - halfVideoWidth <= -0.5f + redBorderThresholdX) add("left")
-                              if (centerX + halfVideoWidth >= 0.5f - redBorderThresholdX) add("right")
-                              if (centerY - halfVideoHeight <= -0.5f + redBorderThresholdY) add("top")
-                              if (centerY + halfVideoHeight >= 0.5f - redBorderThresholdY) add("bottom")
+                              if (kotlin.math.abs(videoLeft - (-0.5f)) <= contactToleranceX) add("left")
+                              if (kotlin.math.abs(videoRight - 0.5f) <= contactToleranceX) add("right")
+                              if (kotlin.math.abs(videoTop - (-0.5f)) <= contactToleranceY) add("top")
+                              if (kotlin.math.abs(videoBottom - 0.5f) <= contactToleranceY) add("bottom")
                           }
 
                           guideClearJob?.cancel()
