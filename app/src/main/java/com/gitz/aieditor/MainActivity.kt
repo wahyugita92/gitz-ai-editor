@@ -662,7 +662,8 @@ private fun GitzHome() {
                                     canvasScale = onlyClip.canvasScale,
                                     canvasOffsetX = onlyClip.canvasOffsetX,
                                     canvasOffsetY = onlyClip.canvasOffsetY,
-                                    canvasFillMode = canvasFillMode
+                                    canvasFillMode = canvasFillMode,
+                                    zoomKeyframes = zoomKeyframes
                                 )
                             } else {
                                 // For multiple sources, keep each clip intact and preserve timeline order.
@@ -2253,7 +2254,11 @@ DisposableEffect(player) {
                 positionMs = currentPosition
                 onPositionChange(currentPosition)
                 durationMs = playbackTotalDuration
-                val manual = interpolatePreviewKeyframe(zoomKeyframes, positionMs)
+                // Single-source clips use original-source time; multi-footage uses assembled time.
+                val keyframeTimeMs = if (playlist.size == 1) {
+                    playlist[0].trimStartMs + localPosition
+                } else currentPosition
+                val manual = interpolatePreviewKeyframe(zoomKeyframes, keyframeTimeMs)
                 if (manual != null) {
                     previewZoomScale = manual.scale
                     previewZoomX = manual.offsetX
@@ -2372,8 +2377,10 @@ DisposableEffect(player) {
                 scaleX = previewZoomScale * manualScale
                 scaleY = previewZoomScale * manualScale
                 val manualOffset = clipId?.let { manualCanvasOffsets[it] } ?: Offset.Zero
-                translationX = previewZoomX * 120f + manualOffset.x * size.width
-                translationY = previewZoomY * 120f + manualOffset.y * size.height
+                // Keyframe offsets use half-frame units, matching Media3 normalized coordinates.
+                // Manual pinch offsets intentionally keep their existing full-frame mapping.
+                translationX = previewZoomX * size.width * 0.5f + manualOffset.x * size.width
+                translationY = previewZoomY * size.height * 0.5f + manualOffset.y * size.height
             }
         )
         activeDipOverlay?.let { (color, alpha) ->
