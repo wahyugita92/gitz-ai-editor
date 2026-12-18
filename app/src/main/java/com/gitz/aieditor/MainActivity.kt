@@ -2032,6 +2032,13 @@ private fun VideoPreview(
     var canvasGuideX by remember(playlist.map { it.id }) { mutableStateOf(0) }
     var canvasGuideY by remember(playlist.map { it.id }) { mutableStateOf(0) }
     var canvasFillSnapEdges by remember(playlist.map { it.id }) { mutableStateOf(setOf<String>()) }
+    // A canvas-format change changes the FIT geometry. Clear guides from the old frame
+    // so no edge indicator survives with coordinates from the previous orientation.
+    LaunchedEffect(outputFormat, sourceAspectRatio, activeClipIndex) {
+        canvasFillSnapEdges = emptySet()
+        canvasGuideX = 0
+        canvasGuideY = 0
+    }
     val previewClips = clips?.takeIf { it.isNotEmpty() }?.takeIf { playlist.size <= 1 }
 
     fun seekGlobalTimeline(targetMs: Long) {
@@ -2309,7 +2316,7 @@ DisposableEffect(player) {
           Box(
               modifier = Modifier.width(frameWidth).height(frameHeight)
                   .clip(RoundedCornerShape(0.dp))
-                  .pointerInput(canvasTransformKey, activeClipIndex, sourceAspectRatio) {
+                  .pointerInput(canvasTransformKey, activeClipIndex, sourceAspectRatio, previewRatio) {
                       var guideClearJob: kotlinx.coroutines.Job? = null
                       detectTransformGestures { _, pan, zoomChange, _ ->
                           val clipId = playlist.getOrNull(activeClipIndex)?.id ?: return@detectTransformGestures
