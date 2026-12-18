@@ -2079,7 +2079,7 @@ DisposableEffect(player) {
             onPositionChange(seekRequestMs.coerceIn(0L, totalPlaylistDuration))
         }
     }
-    DisposableEffect(player, playlistItems, previewClips, outputFormat, previewGeneration, selectedClipId) {
+    DisposableEffect(player, playlistItems, previewClips, outputFormat, canvasFillMode, previewGeneration, selectedClipId) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
             override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
@@ -2097,6 +2097,24 @@ DisposableEffect(player) {
         player.setMediaItems(playlistItems, targetClipIndex, 0L)
         activeClipIndex = targetClipIndex
         positionMs = playlistDurations.take(targetClipIndex).sum()
+        // Use the exact same Media3 crop effect as Transformer for Fill preview.
+        // PlayerView RESIZE_MODE_ZOOM uses a separate layout crop and can disagree
+        // with Presentation when source and output aspect ratios differ.
+        val previewTargetAspectRatio = when (outputFormat) {
+            "9:16" -> 9f / 16f
+            "16:9" -> 16f / 9f
+            else -> null
+        }
+        player.setVideoEffects(
+            if (canvasFillMode && previewTargetAspectRatio != null) {
+                listOf(Presentation.createForAspectRatio(
+                    previewTargetAspectRatio,
+                    Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
+                ))
+            } else {
+                emptyList()
+            }
+        )
         player.prepare()
         if (!previewClips.isNullOrEmpty() && playlist.size <= 1) {
             // previewClips use original-source timestamps, while a clipped MediaItem
@@ -2356,21 +2374,15 @@ DisposableEffect(player) {
                     .inflate(R.layout.player_preview, null, false) as PlayerView).apply {
                     this.player = player
                     useController = false
-                    resizeMode = if (canvasFillMode) {
-                        androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                    } else {
-                        androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
-                    }
+                    // Presentation handles Fill crop, so PlayerView must not crop again.
+                    resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
                 }
             },
             update = {
                 it.player = player
                 it.useController = false
-                it.resizeMode = if (canvasFillMode) {
-                    androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                } else {
-                    androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
-                }
+                // Presentation handles Fill crop, so PlayerView must not crop again.
+                it.resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
             },
             modifier = Modifier.fillMaxSize().graphicsLayer {
                 val clipId = playlist.getOrNull(activeClipIndex)?.id
