@@ -662,8 +662,7 @@ private fun GitzHome() {
                                     canvasScale = onlyClip.canvasScale,
                                     canvasOffsetX = onlyClip.canvasOffsetX,
                                     canvasOffsetY = onlyClip.canvasOffsetY,
-                                    canvasFillMode = canvasFillMode,
-                                    zoomKeyframes = zoomKeyframes
+                                    canvasFillMode = canvasFillMode
                                 )
                             } else {
                                 // For multiple sources, keep each clip intact and preserve timeline order.
@@ -683,7 +682,8 @@ private fun GitzHome() {
                                     transitionStyle = transitionStyle,
                                     transitionDurationMs = transitionDurationMs,
                                     transitionConfigs = transitionConfigs,
-                                    canvasFillMode = canvasFillMode
+                                    canvasFillMode = canvasFillMode,
+                                    zoomKeyframes = zoomKeyframes
                                 )
                             }
                             val moviesFolder = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir
