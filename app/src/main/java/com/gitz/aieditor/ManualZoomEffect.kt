@@ -55,8 +55,10 @@ object ManualZoomEffect {
         canvasOffsetY: Float
     ): MatrixTransformation? {
         val safeCanvasScale = canvasScale.coerceIn(0.5f, 4f)
-        val safeOffsetX = canvasOffsetX.coerceIn(-100f, 100f)
-        val safeOffsetY = canvasOffsetY.coerceIn(-100f, 100f)
+        // Preview keeps the live pan offset without a magnitude clamp. Do the same
+        // in Render; clamping here made large pans export at a different position.
+        val safeOffsetX = canvasOffsetX.takeIf { it.isFinite() } ?: 0f
+        val safeOffsetY = canvasOffsetY.takeIf { it.isFinite() } ?: 0f
         if (keyframes.isEmpty() && safeCanvasScale == 1f && safeOffsetX == 0f && safeOffsetY == 0f) {
             return null
         }
