@@ -2347,8 +2347,10 @@ DisposableEffect(player) {
                           // reaches the playback canvas boundary. This visual threshold is
                           // independent from the 2dp Zoom magnet and Pan snap distances.
                           val effectiveScale = previewZoomScale * nextScale
-                          val centerX = snappedX.first
-                          val centerY = snappedY.first
+                          // Match the exact translation applied by graphicsLayer:
+                          // manual offsets use full-frame units; keyframe offsets use half-frame units.
+                          val centerX = snappedX.first + previewZoomX * 0.5f
+                          val centerY = snappedY.first + previewZoomY * 0.5f
                           // PlayerView uses FIT before the graphics-layer zoom. Calculate
                           // the actual visible video bounds, including letterboxing, rather
                           // than treating the source as if it always filled the preview frame.
@@ -2356,10 +2358,11 @@ DisposableEffect(player) {
                           val fitHeight = minOf(1f, sourceAspectRatio / previewRatio)
                           val halfVideoWidth = fitWidth * effectiveScale / 2f
                           val halfVideoHeight = fitHeight * effectiveScale / 2f
-                          // A small 2dp tolerance accounts for gesture-step and pixel rounding.
+                          // A 4dp tolerance accounts for gesture sampling and pixel rounding
+                          // while keeping the indicator close to actual edge contact.
                           // Absolute distance keeps the indicator white once an edge overshoots.
-                          val contactToleranceX = 2.dp.toPx() / size.width.coerceAtLeast(1).toFloat()
-                          val contactToleranceY = 2.dp.toPx() / size.height.coerceAtLeast(1).toFloat()
+                          val contactToleranceX = 4.dp.toPx() / size.width.coerceAtLeast(1).toFloat()
+                          val contactToleranceY = 4.dp.toPx() / size.height.coerceAtLeast(1).toFloat()
                           val videoLeft = centerX - halfVideoWidth
                           val videoRight = centerX + halfVideoWidth
                           val videoTop = centerY - halfVideoHeight
