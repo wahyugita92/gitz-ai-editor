@@ -349,7 +349,8 @@ object SilenceAutoEditor {
                 videoEffects.add(MatrixTransformation { _ ->
                     android.graphics.Matrix().apply {
                         setScale(safeCanvasScale, safeCanvasScale, 0f, 0f)
-                        postTranslate(safeCanvasOffsetX * 2f, safeCanvasOffsetY * 2f)
+                        // Preview's positive Y moves down; Media3 NDC positive Y moves up.
+                        postTranslate(safeCanvasOffsetX * 2f, -safeCanvasOffsetY * 2f)
                     }
                 })
             }
