@@ -263,7 +263,6 @@ private fun GitzHome() {
     var previewAutoPlaySeekToken by remember { mutableStateOf(0L) }
     var trimModeActive by remember { mutableStateOf(false) }
     var format by remember { mutableStateOf("9:16") }
-    var canvasFillMode by remember { mutableStateOf(false) }
     var exportMessage by remember { mutableStateOf<String?>(null) }
     var isExporting by remember { mutableStateOf(false) }
     var lastExportFile by remember { mutableStateOf<File?>(null) }
@@ -663,7 +662,7 @@ private fun GitzHome() {
                                     canvasScale = onlyClip.canvasScale,
                                     canvasOffsetX = onlyClip.canvasOffsetX,
                                     canvasOffsetY = onlyClip.canvasOffsetY,
-                                    canvasFillMode = canvasFillMode
+                                    canvasFillMode = false
                                 )
                             } else {
                                 // For multiple sources, keep each clip intact and preserve timeline order.
@@ -784,11 +783,6 @@ private fun GitzHome() {
                 Box(Modifier.fillMaxWidth()) {
                 VideoPreview(playlist = footageTimeline.clips.ifEmpty { listOf(FootageClip("single", videoUri!!.toString(), 1L, label = "Footage")) }, selectedClipId = selectedFootageClipId, words = captionWords, captionStyle = captionStyle, clips = if (footageTimeline.clips.size <= 1) previewClips else null,
                     previewGeneration = previewGeneration, outputFormat = format,
-                    canvasFillMode = canvasFillMode,
-                    onCanvasFillModeChange = { enabled ->
-                        canvasFillMode = enabled
-                        savedPreferences.edit().putBoolean("canvas_fill_mode", enabled).apply()
-                    },
                     onCanvasTransformLiveChange = { clipId, scale, offsetX, offsetY ->
                         liveCanvasTransforms = liveCanvasTransforms + (clipId to Triple(scale, offsetX, offsetY))
                     },
@@ -1075,8 +1069,6 @@ private fun GitzHome() {
                     captionWords = emptyList()
                     captionStyle = CaptionStyleConfig()
                     format = "9:16"
-                    canvasFillMode = false
-                    savedPreferences.edit().putBoolean("canvas_fill_mode", false).apply()
                     persistFootageTimeline(footageTimeline.copy(clips = footageTimeline.clips.map { clip ->
                         clip.copy(canvasScale = 1f, canvasOffsetX = 0f, canvasOffsetY = 0f)
                     }))
@@ -1943,8 +1935,6 @@ private fun VideoPreview(
     clips: List<Pair<Long, Long>>?,
     previewGeneration: Long,
     outputFormat: String,
-    canvasFillMode: Boolean,
-    onCanvasFillModeChange: (Boolean) -> Unit,
     onCanvasTransformLiveChange: (String, Float, Float, Float) -> Unit,
     onCanvasTransformChange: (String, Float, Float, Float) -> Unit,
     editingStyle: String,
@@ -2079,7 +2069,7 @@ DisposableEffect(player) {
             onPositionChange(seekRequestMs.coerceIn(0L, totalPlaylistDuration))
         }
     }
-    DisposableEffect(player, playlistItems, previewClips, outputFormat, canvasFillMode, previewGeneration, selectedClipId) {
+    DisposableEffect(player, playlistItems, previewClips, outputFormat, previewGeneration, selectedClipId) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
             override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
@@ -2097,24 +2087,8 @@ DisposableEffect(player) {
         player.setMediaItems(playlistItems, targetClipIndex, 0L)
         activeClipIndex = targetClipIndex
         positionMs = playlistDurations.take(targetClipIndex).sum()
-        // Use the exact same Media3 crop effect as Transformer for Fill preview.
-        // PlayerView RESIZE_MODE_ZOOM uses a separate layout crop and can disagree
-        // with Presentation when source and output aspect ratios differ.
-        val previewTargetAspectRatio = when (outputFormat) {
-            "9:16" -> 9f / 16f
-            "16:9" -> 16f / 9f
-            else -> null
-        }
-        player.setVideoEffects(
-            if (canvasFillMode && previewTargetAspectRatio != null) {
-                listOf(Presentation.createForAspectRatio(
-                    previewTargetAspectRatio,
-                    Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
-                ))
-            } else {
-                emptyList()
-            }
-        )
+        // No automatic Fit/Fill crop effect: show the complete source frame initially.
+        player.setVideoEffects(emptyList())
         player.prepare()
         if (!previewClips.isNullOrEmpty() && playlist.size <= 1) {
             // previewClips use original-source timestamps, while a clipped MediaItem
@@ -2507,7 +2481,6 @@ DisposableEffect(player) {
               }
           )
           Spacer(Modifier.width(12.dp))
-          TextAction("Fit", onClick = { onCanvasFillModeChange(false) })
           Spacer(Modifier.width(8.dp))
           TextAction("Reset", enabled = !isExporting, onClick = onResetClick)
       }
