@@ -178,7 +178,8 @@ object SilenceAutoEditor {
         transitionStyle: String,
         transitionDurationMs: Int,
         transitionConfigs: Map<String, ClipTransitionConfig> = emptyMap(),
-        canvasFillMode: Boolean = false
+        canvasFillMode: Boolean = false,
+        zoomKeyframes: List<ZoomKeyframe> = emptyList()
     ): List<EditedMediaItem> {
         require(footage.isNotEmpty()) { "Tambahkan minimal satu footage." }
         val unsupportedTransitions = transitionConfigs.values
@@ -199,6 +200,22 @@ object SilenceAutoEditor {
                     startMs = clip.trimStartMs + (overlapStart - clipStartOnTimeline),
                     endMs = clip.trimStartMs + (overlapEnd - clipStartOnTimeline)
                 )
+            }
+            // Keyframes are authored on the assembled timeline used by Preview.
+            // Convert them to each clip's original-source timestamps for Transformer.
+            val clipZoomKeyframes = if (zoomKeyframes.isEmpty()) {
+                emptyList()
+            } else {
+                buildList {
+                    ManualZoomEffect.interpolateKeyframe(zoomKeyframes, clipStartOnTimeline)?.let { atStart ->
+                        add(atStart.copy(timeMs = clip.trimStartMs))
+                    }
+                    zoomKeyframes
+                        .filter { it.timeMs > clipStartOnTimeline && it.timeMs <= clipEndOnTimeline }
+                        .forEach { point ->
+                            add(point.copy(timeMs = clip.trimStartMs + (point.timeMs - clipStartOnTimeline)))
+                        }
+                }.distinctBy { it.timeMs }.sortedBy { it.timeMs }
             }
             val previousTransition = if (index > 0) {
                 transitionConfigs["${footage[index - 1].id}|${clip.id}"]
@@ -238,7 +255,7 @@ object SilenceAutoEditor {
                 visualUri = if (index == 0) visualUri else null,
                 visualDurationSeconds = visualDurationSeconds,
                 voiceEnhancementStrength = voiceEnhancementStrength,
-                zoomKeyframes = emptyList(),
+                zoomKeyframes = clipZoomKeyframes,
                 transitionStyle = "Cut",
                 transitionDurationMs = transitionDurationMs,
                 edgeFadeInColor = previousDipColor,
