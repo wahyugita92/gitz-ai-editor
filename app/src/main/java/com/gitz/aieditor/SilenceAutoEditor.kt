@@ -207,14 +207,15 @@ object SilenceAutoEditor {
                 emptyList()
             } else {
                 buildList {
+                    // Preserve the interpolated state at this clip's start, including
+                    // keyframes placed on earlier footage, then retain future points so
+                    // interpolation does not stop at this clip's OUT point.
                     ManualZoomEffect.interpolateKeyframe(zoomKeyframes, clipStartOnTimeline)?.let { atStart ->
                         add(atStart.copy(timeMs = clip.trimStartMs))
                     }
-                    zoomKeyframes
-                        .filter { it.timeMs > clipStartOnTimeline && it.timeMs <= clipEndOnTimeline }
-                        .forEach { point ->
-                            add(point.copy(timeMs = clip.trimStartMs + (point.timeMs - clipStartOnTimeline)))
-                        }
+                    zoomKeyframes.filter { it.timeMs > clipStartOnTimeline }.forEach { point ->
+                        add(point.copy(timeMs = clip.trimStartMs + (point.timeMs - clipStartOnTimeline)))
+                    }
                 }.distinctBy { it.timeMs }.sortedBy { it.timeMs }
             }
             val previousTransition = if (index > 0) {
@@ -340,20 +341,7 @@ object SilenceAutoEditor {
                 ))
             }
 
-            // Apply manual zoom/pan in the output-canvas coordinate space, matching
-            // Preview's graphicsLayer which transforms the laid-out preview frame.
-            val safeCanvasScale = canvasScale.coerceIn(0.5f, 4f)
-            val safeCanvasOffsetX = canvasOffsetX.coerceIn(-100f, 100f)
-            val safeCanvasOffsetY = canvasOffsetY.coerceIn(-100f, 100f)
-            if (safeCanvasScale != 1f || safeCanvasOffsetX != 0f || safeCanvasOffsetY != 0f) {
-                videoEffects.add(MatrixTransformation { _ ->
-                    android.graphics.Matrix().apply {
-                        setScale(safeCanvasScale, safeCanvasScale, 0f, 0f)
-                        // Preview's positive Y moves down; Media3 NDC positive Y moves up.
-                        postTranslate(safeCanvasOffsetX * 2f, -safeCanvasOffsetY * 2f)
-                    }
-                })
-            }
+            // The combined canvas/keyframe transform is added after the transition effects below.
 
             if (clips.size > 1 && transitionStyle in setOf("Slide Left", "Slide Right", "Whip Pan Left", "Whip Pan Right")) {
                 videoEffects.add(
@@ -383,9 +371,12 @@ object SilenceAutoEditor {
                     )
                 )
             }
-            // Apply only explicitly configured manual zoom keyframes; no automatic zoom is added.
-            val manualZoom = ManualZoomEffect.createManual(zoomKeyframes, startMs, endMs)
-            if (manualZoom != null) videoEffects.add(manualZoom)
+            // Match Preview's single graphicsLayer transform: combine pinch and keyframe
+            // scale/pan in one matrix so neither pan offset is multiplied by the other scale.
+            val combinedZoom = ManualZoomEffect.createCombined(
+                zoomKeyframes, startMs, canvasScale, canvasOffsetX, canvasOffsetY
+            )
+            if (combinedZoom != null) videoEffects.add(combinedZoom)
 
             // Cinematic style adds subtle widescreen-style black bars.
             val overlays = mutableListOf<androidx.media3.effect.TextureOverlay>()
