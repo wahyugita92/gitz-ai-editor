@@ -42,28 +42,33 @@ object ManualZoomEffect {
         )
     }
 
-    fun createManual(
+    /**
+     * Combines the keyframe zoom and per-footage pinch transform into one matrix.
+     * Preview applies both in one graphicsLayer; keeping one render matrix avoids
+     * effect-order multiplication that can scale a pan offset a second time.
+     */
+    fun createCombined(
         keyframes: List<ZoomKeyframe>,
         clipStartMs: Long,
-        clipEndMs: Long
+        canvasScale: Float,
+        canvasOffsetX: Float,
+        canvasOffsetY: Float
     ): MatrixTransformation? {
-        val points = keyframes
-            .filter { it.timeMs >= clipStartMs && it.timeMs <= clipEndMs }
-            .sortedBy { it.timeMs }
-            .map { it.copy(timeMs = it.timeMs - clipStartMs) }
-            .toMutableList()
-        if (points.isEmpty()) return null
-        if (points.first().timeMs > 0L) points.add(0, ZoomKeyframe(0L, 1f))
+        val safeCanvasScale = canvasScale.coerceIn(0.5f, 4f)
+        val safeOffsetX = canvasOffsetX.coerceIn(-100f, 100f)
+        val safeOffsetY = canvasOffsetY.coerceIn(-100f, 100f)
+        if (keyframes.isEmpty() && safeCanvasScale == 1f && safeOffsetX == 0f && safeOffsetY == 0f) {
+            return null
+        }
 
         return MatrixTransformation { presentationTimeUs ->
-            val point = interpolateKeyframe(points, presentationTimeUs.coerceAtLeast(0L) / 1000L)
-                ?: ZoomKeyframe(0L, 1f)
+            val sourceTimeMs = clipStartMs + presentationTimeUs.coerceAtLeast(0L) / 1000L
+            val point = interpolateKeyframe(keyframes, sourceTimeMs) ?: ZoomKeyframe(sourceTimeMs, 1f)
             Matrix().apply {
-                postScale(point.scale, point.scale)
-                // MatrixTransformation operates in normalized device coordinates (-1..1).
-                // A unit offset moves the image by half the output frame, matching Preview.
-                // Preview positive Y is downward; Media3 normalized device coordinates are upward.
-                postTranslate(point.offsetX, -point.offsetY)
+                postScale(safeCanvasScale * point.scale, safeCanvasScale * point.scale)
+                // Media3 uses normalized device coordinates (-1..1), with positive Y upward.
+                // Preview uses pixels and positive Y downward. These translations are equivalent.
+                postTranslate(safeOffsetX * 2f + point.offsetX, -(safeOffsetY * 2f + point.offsetY))
             }
         }
     }
