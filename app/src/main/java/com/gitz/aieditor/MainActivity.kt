@@ -2304,9 +2304,10 @@ DisposableEffect(player) {
                           val fillScale = if (sourceAspectRatio > 0f && sourceAspectRatio < previewRatio) {
                               previewRatio / sourceAspectRatio
                           } else Float.POSITIVE_INFINITY
-                          // Light 2dp zoom magnet: snap only while the fill point is within
-                          // a 2dp-equivalent scale distance; it never clamps zoom past the point.
-                          val zoomMagnetRange = 2.dp.toPx() / size.height.coerceAtLeast(1).toFloat()
+                          // Stronger Zoom magnet: use a wider 8dp capture zone around Fill.
+                          // Once captured, snap exactly to Fill; the next gesture can still
+                          // zoom beyond it because this is not a permanent clamp.
+                          val zoomMagnetRange = 8.dp.toPx() / size.height.coerceAtLeast(1).toFloat()
                           val targetManualScale = fillScale / previewZoomScale.coerceAtLeast(0.001f)
                           if (fillScale.isFinite() &&
                               kotlin.math.abs(nextScale - targetManualScale) <= zoomMagnetRange) {
