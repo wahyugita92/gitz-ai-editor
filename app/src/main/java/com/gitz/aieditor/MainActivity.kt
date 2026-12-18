@@ -2342,18 +2342,21 @@ DisposableEffect(player) {
                           onCanvasTransformLiveChange(clipId, nextScale, snappedX.first, snappedY.first)
                           canvasGuideX = snappedX.second
                           canvasGuideY = snappedY.second
-                          // Track each canvas edge independently. Red appears only on
-                          // edges already covered by the transformed source frame.
+                          // Red border appears shortly before each transformed video edge
+                          // reaches the playback canvas boundary. This visual threshold is
+                          // independent from the 2dp Zoom magnet and Pan snap distances.
                           val effectiveScale = previewZoomScale * nextScale
                           val halfVideoWidth = (sourceAspectRatio / previewRatio) * effectiveScale / 2f
                           val halfVideoHeight = effectiveScale / 2f
                           val centerX = snappedX.first
                           val centerY = snappedY.first
+                          val redBorderThresholdX = 6.dp.toPx() / size.width.coerceAtLeast(1).toFloat()
+                          val redBorderThresholdY = 6.dp.toPx() / size.height.coerceAtLeast(1).toFloat()
                           canvasFillSnapEdges = buildSet {
-                              if (centerX - halfVideoWidth <= -0.5f) add("left")
-                              if (centerX + halfVideoWidth >= 0.5f) add("right")
-                              if (centerY - halfVideoHeight <= -0.5f) add("top")
-                              if (centerY + halfVideoHeight >= 0.5f) add("bottom")
+                              if (centerX - halfVideoWidth <= -0.5f + redBorderThresholdX) add("left")
+                              if (centerX + halfVideoWidth >= 0.5f - redBorderThresholdX) add("right")
+                              if (centerY - halfVideoHeight <= -0.5f + redBorderThresholdY) add("top")
+                              if (centerY + halfVideoHeight >= 0.5f - redBorderThresholdY) add("bottom")
                           }
 
                           guideClearJob?.cancel()
