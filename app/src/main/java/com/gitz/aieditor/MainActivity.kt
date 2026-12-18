@@ -2340,9 +2340,18 @@ DisposableEffect(player) {
                           val snapDistanceX = 2.dp.toPx() / size.width.coerceAtLeast(1).toFloat()
                           val snapDistanceY = 2.dp.toPx() / size.height.coerceAtLeast(1).toFloat()
 
-                          fun snapAxis(raw: Float, axisSize: Float, snapDistance: Float): Pair<Float, Int> {
-                              val half = axisSize / 2f
-                              val edgeOffset = half * (nextScale - 1f)
+                          // Use the actual FIT-rendered source bounds for each axis.
+                          // A generic (scale - 1) offset is wrong whenever FIT letterboxes
+                          // the source horizontally or vertically.
+                          val fitWidth = minOf(1f, sourceAspectRatio / previewRatio)
+                          val fitHeight = minOf(1f, previewRatio / sourceAspectRatio)
+                          val effectiveScale = currentKeyframeScale * nextScale
+                          fun snapAxis(
+                              raw: Float,
+                              fittedExtent: Float,
+                              snapDistance: Float
+                          ): Pair<Float, Int> {
+                              val edgeOffset = (fittedExtent * effectiveScale - 1f) / 2f
                               val candidates = listOf(
                                   Triple(0f, 1, kotlin.math.abs(raw)),
                                   Triple(edgeOffset, 2, kotlin.math.abs(raw - edgeOffset)),
@@ -2356,8 +2365,8 @@ DisposableEffect(player) {
                               }
                           }
 
-                          val snappedX = snapAxis(rawOffset.x, 1f, snapDistanceX)
-                          val snappedY = snapAxis(rawOffset.y, 1f, snapDistanceY)
+                          val snappedX = snapAxis(rawOffset.x, fitWidth, snapDistanceX)
+                          val snappedY = snapAxis(rawOffset.y, fitHeight, snapDistanceY)
                           manualCanvasOffsets[clipId] = Offset(snappedX.first, snappedY.first)
                           manualCanvasScales[clipId] = nextScale
                           onCanvasTransformLiveChange(clipId, nextScale, snappedX.first, snappedY.first)
@@ -2366,7 +2375,6 @@ DisposableEffect(player) {
                           // Red border appears shortly before each transformed video edge
                           // reaches the playback canvas boundary. This visual threshold is
                           // independent from the 2dp Zoom magnet and Pan snap distances.
-                          val effectiveScale = currentKeyframeScale * nextScale
                           // Match the exact translation applied by graphicsLayer:
                           // manual offsets use full-frame units; keyframe offsets use half-frame units.
                           val centerX = snappedX.first + currentKeyframeX * 0.5f
@@ -2374,8 +2382,6 @@ DisposableEffect(player) {
                           // PlayerView uses FIT before the graphics-layer zoom. Calculate
                           // the actual visible video bounds, including letterboxing, rather
                           // than treating the source as if it always filled the preview frame.
-                          val fitWidth = minOf(1f, sourceAspectRatio / previewRatio)
-                          val fitHeight = minOf(1f, previewRatio / sourceAspectRatio)
                           val halfVideoWidth = fitWidth * effectiveScale / 2f
                           val halfVideoHeight = fitHeight * effectiveScale / 2f
                           // Catch both near-contact samples and a gesture sample that jumps
