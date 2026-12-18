@@ -263,7 +263,7 @@ private fun GitzHome() {
     var previewAutoPlaySeekToken by remember { mutableStateOf(0L) }
     var trimModeActive by remember { mutableStateOf(false) }
     var format by remember { mutableStateOf("9:16") }
-    var canvasFillMode by remember { mutableStateOf(savedPreferences.getBoolean("canvas_fill_mode", false)) }
+    var canvasFillMode by remember { mutableStateOf(false) }
     var exportMessage by remember { mutableStateOf<String?>(null) }
     var isExporting by remember { mutableStateOf(false) }
     var lastExportFile by remember { mutableStateOf<File?>(null) }
@@ -2508,8 +2508,6 @@ DisposableEffect(player) {
           )
           Spacer(Modifier.width(12.dp))
           TextAction("Fit", onClick = { onCanvasFillModeChange(false) })
-          Spacer(Modifier.width(8.dp))
-          TextAction("Fill", onClick = { onCanvasFillModeChange(true) })
           Spacer(Modifier.width(8.dp))
           TextAction("Reset", enabled = !isExporting, onClick = onResetClick)
       }
