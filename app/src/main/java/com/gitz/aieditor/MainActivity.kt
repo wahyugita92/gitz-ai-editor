@@ -1994,6 +1994,11 @@ private fun VideoPreview(
     var previewZoomScale by remember(playlistUris) { mutableStateOf(1f) }
     var previewZoomX by remember(playlistUris) { mutableStateOf(0f) }
     var previewZoomY by remember(playlistUris) { mutableStateOf(0f) }
+    // Read the latest playback/keyframe transform inside pointerInput without
+    // restarting the gesture detector every time the playback ticker advances.
+    val latestPreviewZoomScale = rememberUpdatedState(previewZoomScale)
+    val latestPreviewZoomX = rememberUpdatedState(previewZoomX)
+    val latestPreviewZoomY = rememberUpdatedState(previewZoomY)
     // Manual Canvas position is stored by clip identity, so changing the active footage
     // does not carry the previous footage position into the next one.
     val canvasTransformKey = remember(playlist) {
@@ -2075,7 +2080,17 @@ DisposableEffect(player) {
             override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
             override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
                 if (videoSize.width > 0 && videoSize.height > 0) {
-                    sourceAspectRatio = videoSize.width.toFloat() / videoSize.height.toFloat()
+                    val pixelCorrectedRatio =
+                        videoSize.width.toFloat() * videoSize.pixelWidthHeightRatio /
+                            videoSize.height.toFloat()
+                    sourceAspectRatio = if (
+                        videoSize.unappliedRotationDegrees == 90 ||
+                        videoSize.unappliedRotationDegrees == 270
+                    ) {
+                        1f / pixelCorrectedRatio
+                    } else {
+                        pixelCorrectedRatio
+                    }
                 }
             }
         }
@@ -2294,21 +2309,26 @@ DisposableEffect(player) {
           Box(
               modifier = Modifier.width(frameWidth).height(frameHeight)
                   .clip(RoundedCornerShape(0.dp))
-                  .pointerInput(canvasTransformKey, activeClipIndex, sourceAspectRatio, previewZoomScale) {
+                  .pointerInput(canvasTransformKey, activeClipIndex, sourceAspectRatio) {
                       var guideClearJob: kotlinx.coroutines.Job? = null
+                      var previousVideoEdges: List<Float>? = null
                       detectTransformGestures { _, pan, zoomChange, _ ->
                           val clipId = playlist.getOrNull(activeClipIndex)?.id ?: return@detectTransformGestures
                           val currentOffset = manualCanvasOffsets[clipId] ?: Offset.Zero
                           val currentScale = manualCanvasScales[clipId] ?: 1f
                           var nextScale = (currentScale * zoomChange).coerceIn(0.5f, 4f)
-                          val fillScale = if (sourceAspectRatio > 0f && sourceAspectRatio < previewRatio) {
-                              previewRatio / sourceAspectRatio
+                          // Fill must cover the canvas for either source orientation.
+                          val fillScale = if (sourceAspectRatio > 0f && previewRatio > 0f) {
+                              maxOf(previewRatio / sourceAspectRatio, sourceAspectRatio / previewRatio)
                           } else Float.POSITIVE_INFINITY
                           // Stronger Zoom magnet: use a wider 8dp capture zone around Fill.
                           // Once captured, snap exactly to Fill; the next gesture can still
                           // zoom beyond it because this is not a permanent clamp.
                           val zoomMagnetRange = 8.dp.toPx() / size.height.coerceAtLeast(1).toFloat()
-                          val targetManualScale = fillScale / previewZoomScale.coerceAtLeast(0.001f)
+                          val currentKeyframeScale = latestPreviewZoomScale.value
+                          val currentKeyframeX = latestPreviewZoomX.value
+                          val currentKeyframeY = latestPreviewZoomY.value
+                          val targetManualScale = fillScale / currentKeyframeScale.coerceAtLeast(0.001f)
                           if (fillScale.isFinite() &&
                               kotlin.math.abs(nextScale - targetManualScale) <= zoomMagnetRange) {
                               nextScale = targetManualScale.coerceIn(0.5f, 4f)
@@ -2346,11 +2366,11 @@ DisposableEffect(player) {
                           // Red border appears shortly before each transformed video edge
                           // reaches the playback canvas boundary. This visual threshold is
                           // independent from the 2dp Zoom magnet and Pan snap distances.
-                          val effectiveScale = previewZoomScale * nextScale
+                          val effectiveScale = currentKeyframeScale * nextScale
                           // Match the exact translation applied by graphicsLayer:
                           // manual offsets use full-frame units; keyframe offsets use half-frame units.
-                          val centerX = snappedX.first + previewZoomX * 0.5f
-                          val centerY = snappedY.first + previewZoomY * 0.5f
+                          val centerX = snappedX.first + currentKeyframeX * 0.5f
+                          val centerY = snappedY.first + currentKeyframeY * 0.5f
                           // PlayerView uses FIT before the graphics-layer zoom. Calculate
                           // the actual visible video bounds, including letterboxing, rather
                           // than treating the source as if it always filled the preview frame.
@@ -2358,21 +2378,33 @@ DisposableEffect(player) {
                           val fitHeight = minOf(1f, previewRatio / sourceAspectRatio)
                           val halfVideoWidth = fitWidth * effectiveScale / 2f
                           val halfVideoHeight = fitHeight * effectiveScale / 2f
-                          // A 4dp tolerance accounts for gesture sampling and pixel rounding
-                          // while keeping the indicator close to actual edge contact.
-                          // Absolute distance keeps the indicator white once an edge overshoots.
+                          // Catch both near-contact samples and a gesture sample that jumps
+                          // across the exact boundary between two pointer events.
                           val contactToleranceX = 4.dp.toPx() / size.width.coerceAtLeast(1).toFloat()
                           val contactToleranceY = 4.dp.toPx() / size.height.coerceAtLeast(1).toFloat()
                           val videoLeft = centerX - halfVideoWidth
                           val videoRight = centerX + halfVideoWidth
                           val videoTop = centerY - halfVideoHeight
                           val videoBottom = centerY + halfVideoHeight
-                          canvasFillSnapEdges = buildSet {
-                              if (kotlin.math.abs(videoLeft - (-0.5f)) <= contactToleranceX) add("left")
-                              if (kotlin.math.abs(videoRight - 0.5f) <= contactToleranceX) add("right")
-                              if (kotlin.math.abs(videoTop - (-0.5f)) <= contactToleranceY) add("top")
-                              if (kotlin.math.abs(videoBottom - 0.5f) <= contactToleranceY) add("bottom")
+                          val currentEdges = listOf(videoLeft, videoRight, videoTop, videoBottom)
+                          val previousEdges = previousVideoEdges
+                          fun crossedBoundary(previous: Float?, current: Float, boundary: Float): Boolean {
+                              if (previous == null) return false
+                              val before = previous - boundary
+                              val after = current - boundary
+                              return (before < 0f && after > 0f) || (before > 0f && after < 0f)
                           }
+                          canvasFillSnapEdges = buildSet {
+                              if (kotlin.math.abs(videoLeft + 0.5f) <= contactToleranceX ||
+                                  crossedBoundary(previousEdges?.get(0), videoLeft, -0.5f)) add("left")
+                              if (kotlin.math.abs(videoRight - 0.5f) <= contactToleranceX ||
+                                  crossedBoundary(previousEdges?.get(1), videoRight, 0.5f)) add("right")
+                              if (kotlin.math.abs(videoTop + 0.5f) <= contactToleranceY ||
+                                  crossedBoundary(previousEdges?.get(2), videoTop, -0.5f)) add("top")
+                              if (kotlin.math.abs(videoBottom - 0.5f) <= contactToleranceY ||
+                                  crossedBoundary(previousEdges?.get(3), videoBottom, 0.5f)) add("bottom")
+                          }
+                          previousVideoEdges = currentEdges
 
                           guideClearJob?.cancel()
                           guideClearJob = guideScope.launch {
