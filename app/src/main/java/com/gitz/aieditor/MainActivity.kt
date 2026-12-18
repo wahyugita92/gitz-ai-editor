@@ -2347,8 +2347,6 @@ DisposableEffect(player) {
                           // reaches the playback canvas boundary. This visual threshold is
                           // independent from the 2dp Zoom magnet and Pan snap distances.
                           val effectiveScale = previewZoomScale * nextScale
-                          val halfVideoWidth = (sourceAspectRatio / previewRatio) * effectiveScale / 2f
-                          val halfVideoHeight = effectiveScale / 2f
                           val centerX = snappedX.first
                           val centerY = snappedY.first
                           // PlayerView uses FIT before the graphics-layer zoom. Calculate
