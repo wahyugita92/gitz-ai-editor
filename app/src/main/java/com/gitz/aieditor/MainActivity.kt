@@ -2392,25 +2392,15 @@ DisposableEffect(player) {
                           val videoRight = centerX + halfVideoWidth
                           val videoTop = centerY - halfVideoHeight
                           val videoBottom = centerY + halfVideoHeight
-                          val currentEdges = listOf(videoLeft, videoRight, videoTop, videoBottom)
-                          val previousEdges = previousVideoEdges
-                          fun crossedBoundary(previous: Float?, current: Float, boundary: Float): Boolean {
-                              if (previous == null) return false
-                              val before = previous - boundary
-                              val after = current - boundary
-                              return (before < 0f && after > 0f) || (before > 0f && after < 0f)
-                          }
+                          // A side is red only while its current edge is actually at
+                          // the matching playback boundary. Crossing/passing the boundary
+                          // must never activate the indicator on its own.
                           canvasFillSnapEdges = buildSet {
-                              if (kotlin.math.abs(videoLeft + 0.5f) <= contactToleranceX ||
-                                  crossedBoundary(previousEdges?.get(0), videoLeft, -0.5f)) add("left")
-                              if (kotlin.math.abs(videoRight - 0.5f) <= contactToleranceX ||
-                                  crossedBoundary(previousEdges?.get(1), videoRight, 0.5f)) add("right")
-                              if (kotlin.math.abs(videoTop + 0.5f) <= contactToleranceY ||
-                                  crossedBoundary(previousEdges?.get(2), videoTop, -0.5f)) add("top")
-                              if (kotlin.math.abs(videoBottom - 0.5f) <= contactToleranceY ||
-                                  crossedBoundary(previousEdges?.get(3), videoBottom, 0.5f)) add("bottom")
+                              if (kotlin.math.abs(videoLeft + 0.5f) <= contactToleranceX) add("left")
+                              if (kotlin.math.abs(videoRight - 0.5f) <= contactToleranceX) add("right")
+                              if (kotlin.math.abs(videoTop + 0.5f) <= contactToleranceY) add("top")
+                              if (kotlin.math.abs(videoBottom - 0.5f) <= contactToleranceY) add("bottom")
                           }
-                          previousVideoEdges = currentEdges
 
                           guideClearJob?.cancel()
                           guideClearJob = guideScope.launch {
