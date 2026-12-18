@@ -2354,8 +2354,8 @@ DisposableEffect(player) {
                           // PlayerView uses FIT before the graphics-layer zoom. Calculate
                           // the actual visible video bounds, including letterboxing, rather
                           // than treating the source as if it always filled the preview frame.
-                          val fitWidth = minOf(1f, previewRatio / sourceAspectRatio)
-                          val fitHeight = minOf(1f, sourceAspectRatio / previewRatio)
+                          val fitWidth = minOf(1f, sourceAspectRatio / previewRatio)
+                          val fitHeight = minOf(1f, previewRatio / sourceAspectRatio)
                           val halfVideoWidth = fitWidth * effectiveScale / 2f
                           val halfVideoHeight = fitHeight * effectiveScale / 2f
                           // A 4dp tolerance accounts for gesture sampling and pixel rounding
