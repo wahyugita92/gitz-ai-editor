@@ -133,6 +133,12 @@ import androidx.media3.transformer.Transformer
 import androidx.media3.effect.Presentation
 import androidx.media3.ui.PlayerView
 
+private const val TIMELINE_LANE_GAP_DP = 3
+private const val TIMELINE_IMAGE_LANE_HEIGHT_DP = 22
+private const val TIMELINE_RULER_HEIGHT_DP = 34
+private const val TIMELINE_CAPTION_LANE_HEIGHT_DP = 24
+private const val TIMELINE_OVERLAY_LANE_HEIGHT_DP = 22
+private const val TIMELINE_FOOTAGE_LANE_HEIGHT_DP = 40
 private const val MAX_EDIT_HISTORY_STEPS = 30
 private const val MAX_EDIT_HISTORY_BYTES = 8L * 1024L * 1024L
 
@@ -2925,23 +2931,24 @@ private fun TimelineEditor(
             }
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top) {
-                // Keep label rows in the exact same order and height as the timeline lanes:
-                // image overlay (22dp), ruler (34dp), captions (24dp when present),
-                // visual overlay (22dp), then footage (40dp).
-                Column(Modifier.width(38.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Box(Modifier.height(22.dp), contentAlignment = Alignment.CenterStart) {
+                // This label column mirrors the timeline lane sequence below one-for-one.
+                // Keep the empty ruler slot explicit so conditional caption visibility cannot
+                // shift TEKS, OVERLAY, or VIDEO away from its matching lane.
+                Column(Modifier.width(38.dp), verticalArrangement = Arrangement.spacedBy(TIMELINE_LANE_GAP_DP.dp)) {
+                    Box(Modifier.height(TIMELINE_IMAGE_LANE_HEIGHT_DP.dp), contentAlignment = Alignment.CenterStart) {
                         Text("GAMBAR", color = Color(0xFF8FD7FF), fontSize = 8.sp, fontWeight = FontWeight.Bold)
                     }
-                    Spacer(Modifier.height(34.dp))
+                    // Corresponds to the ruler row in the timeline column; intentionally unlabeled.
+                    Box(Modifier.height(TIMELINE_RULER_HEIGHT_DP.dp))
                     if (captionWords.isNotEmpty()) {
-                        Box(Modifier.height(24.dp), contentAlignment = Alignment.CenterStart) {
+                        Box(Modifier.height(TIMELINE_CAPTION_LANE_HEIGHT_DP.dp), contentAlignment = Alignment.CenterStart) {
                             Text("TEKS", color = Color(0xFFD4BFFF), fontSize = 8.sp, fontWeight = FontWeight.Bold)
                         }
                     }
-                    Box(Modifier.height(22.dp), contentAlignment = Alignment.CenterStart) {
+                    Box(Modifier.height(TIMELINE_OVERLAY_LANE_HEIGHT_DP.dp), contentAlignment = Alignment.CenterStart) {
                         Text("OVERLAY", color = Color(0xFF8FD7FF), fontSize = 8.sp, fontWeight = FontWeight.Bold)
                     }
-                    Box(Modifier.height(40.dp), contentAlignment = Alignment.CenterStart) {
+                    Box(Modifier.height(TIMELINE_FOOTAGE_LANE_HEIGHT_DP.dp), contentAlignment = Alignment.CenterStart) {
                         Text("VIDEO", color = Color(0xFFB8C7DD), fontSize = 8.sp, fontWeight = FontWeight.Bold)
                     }
                 }
@@ -3007,10 +3014,10 @@ private fun TimelineEditor(
                             }
                         }
                         .horizontalScroll(timelineScroll),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                    verticalArrangement = Arrangement.spacedBy(TIMELINE_LANE_GAP_DP.dp)
                 ) {
                     Box(
-                        Modifier.width(timelineWidthPx().coerceAtLeast(42f).dp).height(22.dp)
+                        Modifier.width(timelineWidthPx().coerceAtLeast(42f).dp).height(TIMELINE_IMAGE_LANE_HEIGHT_DP.dp)
                             .clip(RoundedCornerShape(4.dp))
                             .background(if (overlayImageUri != null) Color(0xFF17384A) else Color(0xFF171F29))
                             .border(1.dp, Color(0xFF30485A), RoundedCornerShape(4.dp))
@@ -3040,7 +3047,7 @@ private fun TimelineEditor(
                     val rulerPlayheadMs = (trimModePlayheadMs ?: playheadPositionMs).coerceIn(0L, displayedTimelineDuration)
                     val rulerPlayheadX = (trimModePlayheadFixedX ?: timelineTimeToPx(rulerPlayheadMs)).dp
                     Box(
-                        Modifier.width(rulerWidth).height(34.dp)
+                        Modifier.width(rulerWidth).height(TIMELINE_RULER_HEIGHT_DP.dp)
                             .clip(RoundedCornerShape(3.dp))
                             .background(Color(0xFF17191E))
                              .pointerInput(displayedTimelineDuration, pxPerSecond, enabled, clips, clipZoomScales, trimModeClipId) {
@@ -3150,7 +3157,7 @@ private fun TimelineEditor(
                     // Caption clips live on their own editing track directly above the footage track.
                     if (captionWords.isNotEmpty()) {
                         val captionTrackWidth = timelineWidthPx().coerceAtLeast(42f).dp
-                        Box(Modifier.width(captionTrackWidth).height(24.dp)) {
+                        Box(Modifier.width(captionTrackWidth).height(TIMELINE_CAPTION_LANE_HEIGHT_DP.dp)) {
                             captionWords.forEach { word ->
                                 val wordX = timelineTimeToPx(word.startMs).dp
                                 val wordWidth = (timelineTimeToPx(word.endMs) - timelineTimeToPx(word.startMs)).coerceAtLeast(16f).dp
@@ -3169,7 +3176,7 @@ private fun TimelineEditor(
                     // Overlay is a visual-only lane above the main footage track.
                     // It has no editing, playback, seek, drag, or render behavior.
                     Box(
-                        Modifier.width(timelineWidthPx().coerceAtLeast(42f).dp).height(22.dp)
+                        Modifier.width(timelineWidthPx().coerceAtLeast(42f).dp).height(TIMELINE_OVERLAY_LANE_HEIGHT_DP.dp)
                             .clip(RoundedCornerShape(4.dp))
                             .background(Color(0xFF171F29))
                             .border(1.dp, Color(0xFF30485A), RoundedCornerShape(4.dp)),
@@ -3184,7 +3191,7 @@ private fun TimelineEditor(
                     }
                     // The main editing timeline remains unchanged below the visual-only overlay lane.
                     Box(
-                        Modifier.width(timelineWidthPx().coerceAtLeast(42f).dp).height(40.dp)
+                        Modifier.width(timelineWidthPx().coerceAtLeast(42f).dp).height(TIMELINE_FOOTAGE_LANE_HEIGHT_DP.dp)
                     ) {
                     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(0.dp)) {
                         clips.forEachIndexed { index, clip ->
