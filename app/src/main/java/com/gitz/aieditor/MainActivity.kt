@@ -3009,9 +3009,6 @@ private fun TimelineEditor(
                 // Keep the empty ruler slot explicit so conditional caption visibility cannot
                 // shift TEKS, OVERLAY, or VIDEO away from its matching lane.
                 Column(Modifier.width(38.dp), verticalArrangement = Arrangement.spacedBy(TIMELINE_LANE_GAP_DP.dp)) {
-                    Box(Modifier.height(TIMELINE_IMAGE_LANE_HEIGHT_DP.dp), contentAlignment = Alignment.CenterStart) {
-                        Text("GAMBAR", color = Color(0xFF8FD7FF), fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                    }
                     // Corresponds to the ruler row in the timeline column; intentionally unlabeled.
                     Box(Modifier.height(TIMELINE_RULER_HEIGHT_DP.dp))
                     if (captionWords.isNotEmpty()) {
@@ -3090,32 +3087,6 @@ private fun TimelineEditor(
                         .horizontalScroll(timelineScroll),
                     verticalArrangement = Arrangement.spacedBy(TIMELINE_LANE_GAP_DP.dp)
                 ) {
-                    Box(
-                        Modifier.width(timelineWidthPx().coerceAtLeast(42f).dp).height(TIMELINE_IMAGE_LANE_HEIGHT_DP.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(if (overlayImageUri != null) Color(0xFF17384A) else Color(0xFF171F29))
-                            .border(1.dp, Color(0xFF30485A), RoundedCornerShape(4.dp))
-                            .clickable(enabled = enabled, onClick = onAddOverlayImage),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(
-                                if (overlayImageUri != null) "GAMBAR OVERLAY · ketuk untuk ganti" else "Ketuk untuk tambah visual",
-                                color = if (overlayImageUri != null) Color(0xFFB9E8FF) else Muted,
-                                fontSize = 9.sp,
-                                maxLines = 1
-                            )
-                            if (overlayImageUri != null) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Delete,
-                                    contentDescription = "Hapus visual overlay",
-                                    tint = Color(0xFFFF8A8A),
-                                    modifier = Modifier.size(16.dp)
-                                        .clickable(enabled = enabled, onClick = onRemoveOverlayImage)
-                                )
-                            }
-                        }
-                    }
                     // Ruler: time labels on top, second ticks below, with a red synced playhead marker.
                     val rulerWidth = timelineWidthPx().coerceAtLeast(42f).dp
                     val rulerPlayheadMs = (trimModePlayheadMs ?: playheadPositionMs).coerceIn(0L, displayedTimelineDuration)
@@ -3247,21 +3218,51 @@ private fun TimelineEditor(
                             }
                         }
                     }
-                    // Overlay is a visual-only lane above the main footage track.
-                    // It has no editing, playback, seek, drag, or render behavior.
+                    // One multimedia OVERLAY lane. Images and videos share this row;
+                    // clip positions and durations are expressed on the main timeline.
                     Box(
                         Modifier.width(timelineWidthPx().coerceAtLeast(42f).dp).height(TIMELINE_OVERLAY_LANE_HEIGHT_DP.dp)
                             .clip(RoundedCornerShape(4.dp))
-                            .background(Color(0xFF171F29))
-                            .border(1.dp, Color(0xFF30485A), RoundedCornerShape(4.dp)),
-                        contentAlignment = Alignment.CenterStart
+                            .background(Color(0xFF111B25))
+                            .border(1.dp, Color(0xFF30485A), RoundedCornerShape(4.dp))
+                            .clickable(enabled = enabled, onClick = onAddOverlayMedia)
                     ) {
-                        Text(
-                            "Track overlay — belum ada klip",
-                            Modifier.padding(horizontal = 7.dp),
-                            color = Color(0xFF8FAFC3),
-                            fontSize = 8.sp
-                        )
+                        overlayClips.forEach { overlay ->
+                            val clipX = timelineTimeToPx(overlay.positionMs).dp
+                            val clipWidth = (timelineTimeToPx(overlay.endPositionMs) - timelineTimeToPx(overlay.positionMs)).coerceAtLeast(18f).dp
+                            val chosen = overlay.id == selectedOverlayClipId
+                            Row(
+                                Modifier.offset(x = clipX).width(clipWidth).fillMaxHeight()
+                                    .padding(end = 1.dp)
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(if (chosen) Color(0xFF236A83) else if (overlay.isVideo) Color(0xFF245B55) else Color(0xFF24506A))
+                                    .border(if (chosen) 1.dp else 0.dp, if (chosen) Color.White else Color.Transparent, RoundedCornerShape(3.dp))
+                                    .clickable(enabled = enabled, onClick = { onOverlayClipSelect(overlay.id) })
+                                    .padding(horizontal = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    (if (overlay.isVideo) "▶ " else "▧ ") + overlay.label,
+                                    color = Color.White,
+                                    fontSize = 7.sp,
+                                    maxLines = 1,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                if (chosen) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Delete,
+                                        contentDescription = "Hapus klip overlay",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(12.dp).clickable(enabled = enabled, onClick = { onRemoveOverlayClip(overlay.id) })
+                                    )
+                                }
+                            }
+                        }
+                        if (overlayClips.isEmpty()) {
+                            Text("Ketuk + untuk menambahkan gambar atau video", Modifier.align(Alignment.CenterStart).padding(horizontal = 7.dp),
+                                color = Color(0xFF8FAFC3), fontSize = 8.sp)
+                        }
                     }
                     // The main editing timeline remains unchanged below the visual-only overlay lane.
                     Box(
