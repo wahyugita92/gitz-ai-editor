@@ -1,5 +1,5 @@
 name: Build Gitz AI Editor APK
-# Branch validation for isolated transition development.
+# Isolated build validation for multimedia overlay development.
 # Build triggered after multi-footage timeline UI integration.
 
 on:
