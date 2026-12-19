@@ -761,6 +761,7 @@ private fun GitzHome() {
                 Text("GITZ AI EDITOR", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.7.sp)
                 Text(if (activeProjectId != null) "Project aktif" else "AI video workspace", fontSize = 10.sp, color = Muted)
             }
+            PreviewIconControl(Icons.Outlined.RestartAlt, "Reset", !isExporting && videoUri != null) { resetEditDialogOpen = true }
             TextAction("Render", enabled = !isExporting && videoUri != null, accent = true, onClick = renderAction)
             TextAction("Proyek", onClick = { projectDialogOpen = true })
             TextAction("Setelan", onClick = { settingsDialogOpen = true })
@@ -2568,7 +2569,6 @@ DisposableEffect(player) {
                   isPlaying = true
               }
           })
-          PreviewIconControl(Icons.Outlined.RestartAlt, "Reset", !isExporting, onResetClick)
           PreviewIconControl(Icons.Outlined.ContentCut, "Split", !isExporting, onClick = {
               if (player.isPlaying || player.playWhenReady) {
                   player.pause()
