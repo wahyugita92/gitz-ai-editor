@@ -2859,9 +2859,13 @@ private fun TimelineEditor(
             }
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top) {
-                Column(Modifier.width(38.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    if (captionWords.isNotEmpty()) Text("TEKS", color = Color(0xFFD4BFFF), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                Column(Modifier.width(38.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("CAPTION", color = Color(0xFFD4BFFF), fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                    Text("TEXT", color = Color(0xFFBFA8FF), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    Text("OVERLAY", color = Color(0xFF75D9C5), fontSize = 7.sp, fontWeight = FontWeight.Bold)
                     Text("VIDEO", color = Color(0xFFB8C7DD), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    Text("AUDIO", color = Color(0xFF79CDE0), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    Text("MUSIK", color = Color(0xFFFFC477), fontSize = 8.sp, fontWeight = FontWeight.Bold)
                 }
                 Column(
                     Modifier.weight(1f)
@@ -3039,24 +3043,45 @@ private fun TimelineEditor(
                             drawPath(marker, Color(0xFFFF5252))
                         }
                     }
-                    // Caption clips live on their own editing track directly above the footage track.
-                    if (captionWords.isNotEmpty()) {
-                        val captionTrackWidth = timelineWidthPx().coerceAtLeast(42f).dp
-                        Box(Modifier.width(captionTrackWidth).height(24.dp)) {
-                            captionWords.forEach { word ->
-                                val wordX = timelineTimeToPx(word.startMs).dp
-                                val wordWidth = (timelineTimeToPx(word.endMs) - timelineTimeToPx(word.startMs)).coerceAtLeast(16f).dp
-                                Box(
-                                    Modifier.offset(x = wordX).width(wordWidth).height(21.dp)
-                                        .clip(RoundedCornerShape(3.dp))
-                                        .background(Color(0xFF7153B5))
-                                        .border(1.dp, Color(0xFF9B83DC), RoundedCornerShape(3.dp)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(word.text, color = Color.White, fontSize = 7.sp, maxLines = 1)
-                                }
+                    val trackWidth = timelineWidthPx().coerceAtLeast(42f).dp
+                    // Visual-only track lanes. These do not participate in playback, seeking, or rendering.
+                    Box(Modifier.width(trackWidth).height(22.dp).clip(RoundedCornerShape(3.dp))
+                        .background(Color(0xFF211B30)).border(1.dp, Color(0xFF594777), RoundedCornerShape(3.dp))) {
+                        if (captionWords.isEmpty()) Text("Belum ada caption", Modifier.align(Alignment.CenterStart).padding(start = 6.dp), color = Color(0xFF8F82A8), fontSize = 8.sp)
+                        captionWords.forEach { word ->
+                            val wordX = timelineTimeToPx(word.startMs).dp
+                            val wordWidth = (timelineTimeToPx(word.endMs) - timelineTimeToPx(word.startMs)).coerceAtLeast(16f).dp
+                            Box(
+                                Modifier.offset(x = wordX).width(wordWidth).height(20.dp)
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(Color(0xFF7153B5))
+                                    .border(1.dp, Color(0xFF9B83DC), RoundedCornerShape(3.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(word.text, color = Color.White, fontSize = 7.sp, maxLines = 1)
                             }
                         }
+                    }
+                    Box(Modifier.width(trackWidth).height(22.dp).clip(RoundedCornerShape(3.dp))
+                        .background(Color(0xFF211B30)).border(1.dp, Color(0xFF594777), RoundedCornerShape(3.dp)),
+                        contentAlignment = Alignment.CenterStart) {
+                        Text("Track text — belum ada klip", Modifier.padding(start = 6.dp), color = Color(0xFF8F82A8), fontSize = 8.sp)
+                    }
+                    Box(Modifier.width(trackWidth).height(22.dp).clip(RoundedCornerShape(3.dp))
+                        .background(Color(0xFF142A27)).border(1.dp, Color(0xFF28665A), RoundedCornerShape(3.dp)),
+                        contentAlignment = Alignment.CenterStart) {
+                        Text("Track overlay — belum ada klip", Modifier.padding(start = 6.dp), color = Color(0xFF79B9AA), fontSize = 8.sp)
+                    }
+                    // Separate visual-only audio lanes are shown below the main video; playback is unchanged.
+                    Box(Modifier.width(trackWidth).height(22.dp).clip(RoundedCornerShape(3.dp))
+                        .background(Color(0xFF14252B)).border(1.dp, Color(0xFF286477), RoundedCornerShape(3.dp)),
+                        contentAlignment = Alignment.CenterStart) {
+                        Text("Track audio — belum ada klip", Modifier.padding(start = 6.dp), color = Color(0xFF79CDE0), fontSize = 8.sp)
+                    }
+                    Box(Modifier.width(trackWidth).height(22.dp).clip(RoundedCornerShape(3.dp))
+                        .background(Color(0xFF2B2115)).border(1.dp, Color(0xFF78552A), RoundedCornerShape(3.dp)),
+                        contentAlignment = Alignment.CenterStart) {
+                        Text("Track musik — belum ada klip", Modifier.padding(start = 6.dp), color = Color(0xFFFFC477), fontSize = 8.sp)
                     }
                     // The single editing timeline starts with footage; the preview above is not a second editor timeline.
                     Box(
