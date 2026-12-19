@@ -2925,7 +2925,14 @@ private fun TimelineEditor(
             }
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top) {
+                // Keep label rows in the exact same order and height as the timeline lanes:
+                // image overlay (22dp), ruler (34dp), captions (24dp when present),
+                // visual overlay (22dp), then footage (40dp).
                 Column(Modifier.width(38.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Box(Modifier.height(22.dp), contentAlignment = Alignment.CenterStart) {
+                        Text("GAMBAR", color = Color(0xFF8FD7FF), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.height(34.dp))
                     if (captionWords.isNotEmpty()) {
                         Box(Modifier.height(24.dp), contentAlignment = Alignment.CenterStart) {
                             Text("TEKS", color = Color(0xFFD4BFFF), fontSize = 8.sp, fontWeight = FontWeight.Bold)
