@@ -4,7 +4,7 @@ name: Build Gitz AI Editor APK
 
 on:
   push:
-    branches: [ "main", "fix/transitions-safe-phase-a", "fix/cross-dissolve-api27-continuity" ]
+    branches: [ "main", "fix/transitions-safe-phase-a", "fix/cross-dissolve-api27-continuity", "feature/multimedia-overlay-stage1" ]
   workflow_dispatch:
 
 jobs:
