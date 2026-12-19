@@ -77,7 +77,9 @@ import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.Undo
 import androidx.compose.material.icons.outlined.Redo
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ButtonDefaults
@@ -305,6 +307,7 @@ private fun GitzHome() {
     var undoHistory by remember { mutableStateOf<List<EditHistorySnapshot>>(emptyList()) }
     var redoHistory by remember { mutableStateOf<List<EditHistorySnapshot>>(emptyList()) }
     var lastHistorySnapshot by remember { mutableStateOf<EditHistorySnapshot?>(null) }
+    var deleteSelectedRequestToken by remember { mutableStateOf(0) }
     val currentEditSnapshot = EditHistorySnapshot(
         captionWords = captionWords.toList(),
         captionStyle = captionStyle,
@@ -759,8 +762,6 @@ private fun GitzHome() {
                 Text(if (activeProjectId != null) "Project aktif" else "AI video workspace", fontSize = 10.sp, color = Muted)
             }
             TextAction("Render", enabled = !isExporting && videoUri != null, accent = true, onClick = renderAction)
-            TextAction("Undo", enabled = undoHistory.isNotEmpty(), onClick = { undoEdit() })
-            TextAction("Redo", enabled = redoHistory.isNotEmpty(), onClick = { redoEdit() })
             TextAction("Proyek", onClick = { projectDialogOpen = true })
             TextAction("Setelan", onClick = { settingsDialogOpen = true })
         }
@@ -805,6 +806,11 @@ private fun GitzHome() {
                     onCaptionPositionChange = { x, y -> captionStyle = captionStyle.copy(offsetX = x, offsetY = y) },
                     onCaptionFontSizeChange = { size -> captionStyle = captionStyle.copy(fontSizeSp = size.coerceIn(12f, 48f)) },
                     onResetClick = { resetEditDialogOpen = true },
+                    onUndoClick = { undoEdit() },
+                    onRedoClick = { redoEdit() },
+                    canUndo = undoHistory.isNotEmpty(),
+                    canRedo = redoHistory.isNotEmpty(),
+                    onDeleteSelectedClick = { deleteSelectedRequestToken += 1 },
                     onSplitClick = { splitAtMs ->
                         val clipIndex = footageTimeline.clips.indexOfFirst { it.id == selectedFootageClipId }
                         val clip = footageTimeline.clips.getOrNull(clipIndex)
@@ -929,6 +935,8 @@ private fun GitzHome() {
                     transitionConfigs = transitionConfigs.filterKeys { it in preservedBoundaries }
                     persistFootageTimeline(updated)
                 },
+                deleteRequestToken = deleteSelectedRequestToken,
+                onDeleteRequestHandled = { deleteSelectedRequestToken = 0 },
                 onDelete = { clip ->
                     val updated = footageTimeline.remove(clip.id)
                     persistFootageTimeline(updated)
@@ -1986,6 +1994,11 @@ private fun VideoPreview(
     onCaptionPositionChange: (Float, Float) -> Unit,
     onCaptionFontSizeChange: (Float) -> Unit,
     onResetClick: () -> Unit,
+    onUndoClick: () -> Unit,
+    onRedoClick: () -> Unit,
+    canUndo: Boolean,
+    canRedo: Boolean,
+    onDeleteSelectedClick: () -> Unit,
     onSplitClick: (Long) -> Unit,
     isExporting: Boolean
 ) {
@@ -2531,49 +2544,63 @@ DisposableEffect(player) {
           horizontalArrangement = Arrangement.Center,
           verticalAlignment = Alignment.CenterVertically
       ) {
-          TextAction(
-              label = if (isPlaying) "Pause" else "Play",
-              accent = true,
-              onClick = {
-                  if (player.isPlaying || player.playWhenReady) {
-                      player.pause()
-                      isPlaying = false
-                  } else if (pauseForTrimMode) {
-                      // Resume at the exact current playlist position while Trim Mode is active.
-                      // ExoPlayer's playlist advances into subsequent footage automatically.
-                      player.playWhenReady = true
-                      player.play()
-                      isPlaying = true
-                  } else {
-                      val retainedClips = previewClips
-                      val atEndOfAutoCut = !retainedClips.isNullOrEmpty() &&
-                          player.currentPosition >= retainedClips.last().second
-                      if (atEndOfAutoCut || player.playbackState == Player.STATE_ENDED) {
-                          player.seekTo(0, retainedClips?.firstOrNull()?.first ?: 0L)
-                      }
-                      player.playWhenReady = true
-                      player.play()
-                      isPlaying = true
+          PreviewIconControl(Icons.Outlined.Undo, "Undo", canUndo && !isExporting, onUndoClick)
+          PreviewIconControl(Icons.Outlined.Redo, "Redo", canRedo && !isExporting, onRedoClick)
+          PreviewIconControl(if (isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, if (isPlaying) "Pause" else "Play", !isExporting, onClick = {
+              if (player.isPlaying || player.playWhenReady) {
+                  player.pause()
+                  isPlaying = false
+              } else if (pauseForTrimMode) {
+                  // Resume at the exact current playlist position while Trim Mode is active.
+                  // ExoPlayer's playlist advances into subsequent footage automatically.
+                  player.playWhenReady = true
+                  player.play()
+                  isPlaying = true
+              } else {
+                  val retainedClips = previewClips
+                  val atEndOfAutoCut = !retainedClips.isNullOrEmpty() &&
+                      player.currentPosition >= retainedClips.last().second
+                  if (atEndOfAutoCut || player.playbackState == Player.STATE_ENDED) {
+                      player.seekTo(0, retainedClips?.firstOrNull()?.first ?: 0L)
                   }
+                  player.playWhenReady = true
+                  player.play()
+                  isPlaying = true
               }
-          )
-          Spacer(Modifier.width(12.dp))
-          Spacer(Modifier.width(8.dp))
-          TextAction("Reset", enabled = !isExporting, onClick = onResetClick)
-      }
-      Row(
-          modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-          horizontalArrangement = Arrangement.Center,
-          verticalAlignment = Alignment.CenterVertically
-      ) {
-          TextAction("SPLIT", enabled = !isExporting, onClick = {
+          })
+          PreviewIconControl(Icons.Outlined.RestartAlt, "Reset", !isExporting, onResetClick)
+          PreviewIconControl(Icons.Outlined.ContentCut, "Split", !isExporting, onClick = {
               if (player.isPlaying || player.playWhenReady) {
                   player.pause()
                   isPlaying = false
               }
               onSplitClick(positionMs)
           })
+          PreviewIconControl(Icons.Outlined.Delete, "Delete footage", selectedClipId != null && !isExporting, onDeleteSelectedClick)
       }
+    }
+}
+
+@Composable
+private fun PreviewIconControl(
+    image: androidx.compose.ui.graphics.vector.ImageVector,
+    description: String,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier.size(38.dp)
+            .clip(CircleShape)
+            .background(if (enabled) Color(0xFF202838) else Color(0xFF151923))
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = image,
+            contentDescription = description,
+            tint = if (enabled) Color.White else Color(0xFF626B78),
+            modifier = Modifier.size(20.dp)
+        )
     }
 }
 
@@ -2598,6 +2625,8 @@ private fun TimelineEditor(
     onReplace: (FootageClip) -> Unit,
     onTrimRange: (FootageClip, Long, Long) -> Unit,
     onMove: (FootageClip, Int) -> Unit,
+    deleteRequestToken: Int,
+    onDeleteRequestHandled: () -> Unit,
     onDelete: (FootageClip) -> Unit
 ) {
     val selectedIndex = clips.indexOfFirst { it.id == selectedClipId }
@@ -2635,6 +2664,19 @@ private fun TimelineEditor(
         )
     }
     var rememberDeleteChoice by remember { mutableStateOf(false) }
+    LaunchedEffect(deleteRequestToken) {
+        if (deleteRequestToken > 0) {
+            val clip = clips.getOrNull(selectedIndex)
+            if (clip != null) {
+                if (dontShowDeleteConfirmation) onDelete(clip)
+                else {
+                    rememberDeleteChoice = false
+                    pendingDeleteClip = clip
+                }
+            }
+            onDeleteRequestHandled()
+        }
+    }
     // The ruler always represents the edited timeline duration. Opening trim mode
     // must not stretch the playback clock to the full source duration.
     val displayedTimelineDuration = trimModeRulerTotalDurationMs ?: totalDuration
@@ -3553,12 +3595,6 @@ private fun TimelineEditor(
             if (selectedClip != null) {
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(7.dp)).background(Color(0xFF171B27)).padding(horizontal = 5.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("Klip ${selectedIndex + 1}", color = Color(0xFFC4B5FD), fontSize = 9.sp, modifier = Modifier.weight(1f), maxLines = 1)
-                    TextAction("Delete footage", enabled = enabled, onClick = {
-                        if (dontShowDeleteConfirmation) onDelete(selectedClip) else {
-                            rememberDeleteChoice = false
-                            pendingDeleteClip = selectedClip
-                        }
-                    })
                     TextAction("←", enabled = enabled && selectedIndex > 0, onClick = { onMove(selectedClip, selectedIndex - 1) })
                     TextAction("→", enabled = enabled && selectedIndex < clips.lastIndex, onClick = { onMove(selectedClip, selectedIndex + 1) })
                 }
