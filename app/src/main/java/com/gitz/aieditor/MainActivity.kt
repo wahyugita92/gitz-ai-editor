@@ -220,7 +220,10 @@ private fun GitzHome() {
                                     colorIndex = parts.getOrNull(6)?.toIntOrNull() ?: rowIndex,
                                     canvasScale = parts.getOrNull(7)?.toFloatOrNull()?.coerceIn(0.5f, 4f) ?: 1f,
                                     canvasOffsetX = parts.getOrNull(8)?.toFloatOrNull()?.coerceIn(-100f, 100f) ?: 0f,
-                                    canvasOffsetY = parts.getOrNull(9)?.toFloatOrNull()?.coerceIn(-100f, 100f) ?: 0f
+                                    canvasOffsetY = parts.getOrNull(9)?.toFloatOrNull()?.coerceIn(-100f, 100f) ?: 0f,
+                                    canvasScaleLandscape = parts.getOrNull(10)?.toFloatOrNull()?.coerceIn(0.5f, 4f) ?: 1f,
+                                    canvasOffsetXLandscape = parts.getOrNull(11)?.toFloatOrNull()?.coerceIn(-100f, 100f) ?: 0f,
+                                    canvasOffsetYLandscape = parts.getOrNull(12)?.toFloatOrNull()?.coerceIn(-100f, 100f) ?: 0f
                                 )
                             } else {
                                 FootageClip(parts[0], parts[1], sourceDuration, label = parts.getOrNull(3) ?: "Footage", colorIndex = rowIndex)
@@ -472,7 +475,8 @@ private fun GitzHome() {
                     it.id, it.sourceUri, it.sourceDurationMs.toString(),
                     it.trimStartMs.toString(), it.trimEndMs.toString(),
                     it.label.replace("\t", " "), it.colorIndex.toString(),
-                    it.canvasScale.toString(), it.canvasOffsetX.toString(), it.canvasOffsetY.toString()
+                    it.canvasScale.toString(), it.canvasOffsetX.toString(), it.canvasOffsetY.toString(),
+                    it.canvasScaleLandscape.toString(), it.canvasOffsetXLandscape.toString(), it.canvasOffsetYLandscape.toString()
                 ).joinToString("\t")
             }
         ).apply()
@@ -626,12 +630,9 @@ private fun GitzHome() {
                         try {
                             // Render the saved footage order as one sequential Media3 sequence.
                             val renderTimeline = footageTimeline.clips.map { clip ->
-                                val live = liveCanvasTransforms[clip.id]
-                                if (live == null) clip else clip.copy(
-                                    canvasScale = live.first,
-                                    canvasOffsetX = live.second,
-                                    canvasOffsetY = live.third
-                                )
+                                val formatClip = if (format == "16:9") clip.copy(canvasScale = clip.canvasScaleLandscape, canvasOffsetX = clip.canvasOffsetXLandscape, canvasOffsetY = clip.canvasOffsetYLandscape) else clip
+                                val live = liveCanvasTransforms[format + "|" + clip.id]
+                                if (live == null) formatClip else formatClip.copy(canvasScale = live.first, canvasOffsetX = live.second, canvasOffsetY = live.third)
                             }
                             require(renderTimeline.isNotEmpty()) { "Tambahkan footage sebelum render." }
                             val totalDurationMs: Long
@@ -784,18 +785,14 @@ private fun GitzHome() {
                 VideoPreview(playlist = footageTimeline.clips.ifEmpty { listOf(FootageClip("single", videoUri!!.toString(), 1L, label = "Footage")) }, selectedClipId = selectedFootageClipId, words = captionWords, captionStyle = captionStyle, clips = if (footageTimeline.clips.size <= 1) previewClips else null,
                     previewGeneration = previewGeneration, outputFormat = format,
                     onCanvasTransformLiveChange = { clipId, scale, offsetX, offsetY ->
-                        liveCanvasTransforms = liveCanvasTransforms + (clipId to Triple(scale, offsetX, offsetY))
+                        liveCanvasTransforms = liveCanvasTransforms + ((format + "|" + clipId) to Triple(scale, offsetX, offsetY))
                     },
                     onCanvasTransformChange = { clipId, scale, offsetX, offsetY ->
                         val updated = footageTimeline.copy(clips = footageTimeline.clips.map { clip ->
-                            if (clip.id == clipId) clip.copy(
-                                canvasScale = scale,
-                                canvasOffsetX = offsetX,
-                                canvasOffsetY = offsetY
-                            ) else clip
+                            if (clip.id == clipId) { if (format == "16:9") clip.copy(canvasScaleLandscape = scale, canvasOffsetXLandscape = offsetX, canvasOffsetYLandscape = offsetY) else clip.copy(canvasScale = scale, canvasOffsetX = offsetX, canvasOffsetY = offsetY) } else clip
                         })
                         persistFootageTimeline(updated)
-                        liveCanvasTransforms = liveCanvasTransforms - clipId
+                        liveCanvasTransforms = liveCanvasTransforms - (format + "|" + clipId)
                     },
                     editingStyle = "Standard", zoomKeyframes = zoomKeyframes,
                     transitionConfigs = transitionConfigs,
@@ -1070,7 +1067,7 @@ private fun GitzHome() {
                     captionStyle = CaptionStyleConfig()
                     format = "9:16"
                     persistFootageTimeline(footageTimeline.copy(clips = footageTimeline.clips.map { clip ->
-                        clip.copy(canvasScale = 1f, canvasOffsetX = 0f, canvasOffsetY = 0f)
+                        clip.copy(canvasScale = 1f, canvasOffsetX = 0f, canvasOffsetY = 0f, canvasScaleLandscape = 1f, canvasOffsetXLandscape = 0f, canvasOffsetYLandscape = 0f)
                     }))
                     voiceEnhancementStrength = 0.8f
                     zoomKeyframes = emptyList()
@@ -2001,17 +1998,15 @@ private fun VideoPreview(
     val latestPreviewZoomY = rememberUpdatedState(previewZoomY)
     // Manual Canvas position is stored by clip identity, so changing the active footage
     // does not carry the previous footage position into the next one.
-    val canvasTransformKey = remember(playlist) {
-        playlist.map { listOf(it.id, it.canvasScale, it.canvasOffsetX, it.canvasOffsetY) }
-    }
+    val canvasTransformKey = remember(playlist, outputFormat) { playlist.map { clip -> if (outputFormat == "16:9") listOf(clip.id, clip.canvasScaleLandscape, clip.canvasOffsetXLandscape, clip.canvasOffsetYLandscape) else listOf(clip.id, clip.canvasScale, clip.canvasOffsetX, clip.canvasOffsetY) } }
     val manualCanvasOffsets = remember(canvasTransformKey) {
         mutableStateMapOf<String, Offset>().apply {
-            playlist.forEach { put(it.id, Offset(it.canvasOffsetX, it.canvasOffsetY)) }
+            playlist.forEach { clip -> put(clip.id, if (outputFormat == "16:9") Offset(clip.canvasOffsetXLandscape, clip.canvasOffsetYLandscape) else Offset(clip.canvasOffsetX, clip.canvasOffsetY)) }
         }
     }
     val manualCanvasScales = remember(canvasTransformKey) {
         mutableStateMapOf<String, Float>().apply {
-            playlist.forEach { put(it.id, it.canvasScale) }
+            playlist.forEach { clip -> put(clip.id, if (outputFormat == "16:9") clip.canvasScaleLandscape else clip.canvasScale) }
         }
     }
     val latestOnCanvasTransformChange = rememberUpdatedState(onCanvasTransformChange)
