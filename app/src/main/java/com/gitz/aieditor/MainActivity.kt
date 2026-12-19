@@ -3072,17 +3072,6 @@ private fun TimelineEditor(
                         contentAlignment = Alignment.CenterStart) {
                         Text("Track overlay — belum ada klip", Modifier.padding(start = 6.dp), color = Color(0xFF79B9AA), fontSize = 8.sp)
                     }
-                    // Separate visual-only audio lanes are shown below the main video; playback is unchanged.
-                    Box(Modifier.width(trackWidth).height(22.dp).clip(RoundedCornerShape(3.dp))
-                        .background(Color(0xFF14252B)).border(1.dp, Color(0xFF286477), RoundedCornerShape(3.dp)),
-                        contentAlignment = Alignment.CenterStart) {
-                        Text("Track audio — belum ada klip", Modifier.padding(start = 6.dp), color = Color(0xFF79CDE0), fontSize = 8.sp)
-                    }
-                    Box(Modifier.width(trackWidth).height(22.dp).clip(RoundedCornerShape(3.dp))
-                        .background(Color(0xFF2B2115)).border(1.dp, Color(0xFF78552A), RoundedCornerShape(3.dp)),
-                        contentAlignment = Alignment.CenterStart) {
-                        Text("Track musik — belum ada klip", Modifier.padding(start = 6.dp), color = Color(0xFFFFC477), fontSize = 8.sp)
-                    }
                     // The single editing timeline starts with footage; the preview above is not a second editor timeline.
                     Box(
                         Modifier.width(timelineWidthPx().coerceAtLeast(42f).dp).height(40.dp)
@@ -3702,6 +3691,18 @@ private fun TimelineEditor(
                     Box(Modifier.offset(x = (playheadX - 1.dp).coerceAtLeast(0.dp)).width(2.dp).height(40.dp).background(Color(0xFFFF5252)))
                     Box(Modifier.offset(x = (playheadX - 4.dp).coerceAtLeast(0.dp)).width(8.dp).height(7.dp).clip(RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp)).background(Color(0xFFFF5252)))
                     }
+                    // Audio and music lanes sit below the main video; display-only and playback-neutral.
+                                        // Separate visual-only audio lanes are shown below the main video; playback is unchanged.
+                                        Box(Modifier.width(trackWidth).height(22.dp).clip(RoundedCornerShape(3.dp))
+                                            .background(Color(0xFF14252B)).border(1.dp, Color(0xFF286477), RoundedCornerShape(3.dp)),
+                                            contentAlignment = Alignment.CenterStart) {
+                                            Text("Track audio — belum ada klip", Modifier.padding(start = 6.dp), color = Color(0xFF79CDE0), fontSize = 8.sp)
+                                        }
+                                        Box(Modifier.width(trackWidth).height(22.dp).clip(RoundedCornerShape(3.dp))
+                                            .background(Color(0xFF2B2115)).border(1.dp, Color(0xFF78552A), RoundedCornerShape(3.dp)),
+                                            contentAlignment = Alignment.CenterStart) {
+                                            Text("Track musik — belum ada klip", Modifier.padding(start = 6.dp), color = Color(0xFFFFC477), fontSize = 8.sp)
+                                        }
                 }
             }
             if (selectedClip != null) {
