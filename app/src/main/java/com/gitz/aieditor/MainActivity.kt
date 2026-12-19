@@ -2860,12 +2860,12 @@ private fun TimelineEditor(
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top) {
                 Column(Modifier.width(38.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("CAPTION", color = Color(0xFFD4BFFF), fontSize = 7.sp, fontWeight = FontWeight.Bold)
-                    Text("TEXT", color = Color(0xFFBFA8FF), fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                    Text("OVERLAY", color = Color(0xFF75D9C5), fontSize = 7.sp, fontWeight = FontWeight.Bold)
-                    Text("VIDEO", color = Color(0xFFB8C7DD), fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                    Text("AUDIO", color = Color(0xFF79CDE0), fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                    Text("MUSIK", color = Color(0xFFFFC477), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    Box(Modifier.fillMaxWidth().height(22.dp), contentAlignment = Alignment.CenterStart) { Text("CAPTION", color = Color(0xFFD4BFFF), fontSize = 7.sp, fontWeight = FontWeight.Bold) }
+                    Box(Modifier.fillMaxWidth().height(22.dp), contentAlignment = Alignment.CenterStart) { Text("TEXT", color = Color(0xFFBFA8FF), fontSize = 8.sp, fontWeight = FontWeight.Bold) }
+                    Box(Modifier.fillMaxWidth().height(22.dp), contentAlignment = Alignment.CenterStart) { Text("OVERLAY", color = Color(0xFF75D9C5), fontSize = 7.sp, fontWeight = FontWeight.Bold) }
+                    Box(Modifier.fillMaxWidth().height(40.dp), contentAlignment = Alignment.CenterStart) { Text("VIDEO", color = Color(0xFFB8C7DD), fontSize = 8.sp, fontWeight = FontWeight.Bold) }
+                    Box(Modifier.fillMaxWidth().height(22.dp), contentAlignment = Alignment.CenterStart) { Text("AUDIO", color = Color(0xFF79CDE0), fontSize = 8.sp, fontWeight = FontWeight.Bold) }
+                    Box(Modifier.fillMaxWidth().height(22.dp), contentAlignment = Alignment.CenterStart) { Text("MUSIK", color = Color(0xFFFFC477), fontSize = 8.sp, fontWeight = FontWeight.Bold) }
                 }
                 Column(
                     Modifier.weight(1f)
