@@ -805,12 +805,12 @@ private fun GitzHome() {
                     onCaptionPositionChange = { x, y -> captionStyle = captionStyle.copy(offsetX = x, offsetY = y) },
                     onCaptionFontSizeChange = { size -> captionStyle = captionStyle.copy(fontSizeSp = size.coerceIn(12f, 48f)) },
                     onResetClick = { resetEditDialogOpen = true },
-                    onSplitClick = {
+                    onSplitClick = { splitAtMs ->
                         val clipIndex = footageTimeline.clips.indexOfFirst { it.id == selectedFootageClipId }
                         val clip = footageTimeline.clips.getOrNull(clipIndex)
                         if (clip != null && clipIndex >= 0) {
                             val clipStartMs = footageTimeline.clips.take(clipIndex).sumOf { it.durationMs }
-                            val offsetInClipMs = previewPlayheadPositionMs - clipStartMs
+                            val offsetInClipMs = splitAtMs - clipStartMs
                             if (offsetInClipMs > 0L && offsetInClipMs < clip.durationMs) {
                                 val splitSourceMs = clip.trimStartMs + offsetInClipMs
                                 val secondClipId = java.util.UUID.randomUUID().toString()
@@ -833,9 +833,16 @@ private fun GitzHome() {
                                     }
                                 }
                                 persistFootageTimeline(FootageTimeline(updatedClips))
+                                selectedFootageClipId = secondClipId
+                                previewPlayheadPositionMs = splitAtMs
                                 previewGeneration += 1L
                                 previewClips = null
-                                captionStatus = "Klip berhasil dibagi pada posisi playhead."
+                                previewStatus = "Klip berhasil dibagi pada posisi playhead."
+                            } else {
+                                previewStatus = "Playhead harus berada di dalam klip yang dipilih untuk membaginya."
+                            }
+                        } else {
+                            previewStatus = "Pilih klip yang ingin dibagi terlebih dahulu."
                             }
                         }
                     },
@@ -1980,7 +1987,7 @@ private fun VideoPreview(
     onCaptionPositionChange: (Float, Float) -> Unit,
     onCaptionFontSizeChange: (Float) -> Unit,
     onResetClick: () -> Unit,
-    onSplitClick: () -> Unit,
+    onSplitClick: (Long) -> Unit,
     isExporting: Boolean
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -2565,7 +2572,7 @@ DisposableEffect(player) {
                   player.pause()
                   isPlaying = false
               }
-              onSplitClick()
+              onSplitClick(positionMs)
           })
       }
     }
