@@ -91,6 +91,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
@@ -227,6 +228,7 @@ private fun GitzHome() {
         mutableStateOf(OverlayTimelineCodec.decode(savedPreferences.getString("overlay_timeline_v1", null)))
     }
     var selectedOverlayClipId by remember { mutableStateOf<String?>(null) }
+    var overlaySettingsOpen by remember { mutableStateOf(false) }
     var videoUri by remember {
         mutableStateOf(
             savedPreferences.getString("last_video_uri", null)?.let { saved ->
@@ -1036,7 +1038,7 @@ private fun GitzHome() {
                 captionWords = captionWords,
                 overlayClips = overlayTimeline.clips,
                 selectedOverlayClipId = selectedOverlayClipId,
-                onOverlayClipSelect = { selectedOverlayClipId = it },
+                onOverlayClipSelect = { selectedOverlayClipId = it; overlaySettingsOpen = true },
                 onAddOverlayMedia = { overlayImagePicker.launch(arrayOf("image/*")) },
                 onRemoveOverlayClip = { id -> persistOverlayTimeline(overlayTimeline.remove(id)) },
                 overlayImageUri = overlayImageUri,
@@ -1125,6 +1127,57 @@ private fun GitzHome() {
 
     }
 
+
+    val selectedOverlayClip = overlayTimeline.clips.firstOrNull { it.id == selectedOverlayClipId }
+    if (overlaySettingsOpen && selectedOverlayClip != null) {
+        val clip = selectedOverlayClip
+        val mainDurationMs = footageTimeline.clips.sumOf { it.durationMs }.coerceAtLeast(1L)
+        AlertDialog(
+            onDismissRequest = { overlaySettingsOpen = false },
+            title = { Text(if (clip.isVideo) "Pengaturan video overlay" else "Pengaturan gambar overlay") },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text("Posisi di timeline: ${clip.positionMs / 1000f} dtk", fontSize = 12.sp)
+                    Slider(value = clip.positionMs.toFloat().coerceIn(0f, mainDurationMs.toFloat()),
+                        onValueChange = { value -> persistOverlayTimeline(overlayTimeline.replace(clip.copy(positionMs = value.toLong()))) },
+                        valueRange = 0f..mainDurationMs.toFloat())
+                    Text("Trim IN: ${clip.trimStartMs / 1000f} dtk", fontSize = 12.sp)
+                    Slider(value = clip.trimStartMs.toFloat(), onValueChange = { value ->
+                        val start = value.toLong().coerceIn(0L, clip.trimEndMs - 1L)
+                        persistOverlayTimeline(overlayTimeline.replace(clip.copy(trimStartMs = start)))
+                    }, valueRange = 0f..(clip.sourceDurationMs - 1L).coerceAtLeast(1L).toFloat())
+                    Text("Trim OUT: ${clip.trimEndMs / 1000f} dtk · Durasi: ${clip.durationMs / 1000f} dtk", fontSize = 12.sp)
+                    Slider(value = clip.trimEndMs.toFloat(), onValueChange = { value ->
+                        val end = value.toLong().coerceIn(clip.trimStartMs + 1L, clip.sourceDurationMs)
+                        persistOverlayTimeline(overlayTimeline.replace(clip.copy(trimEndMs = end)))
+                    }, valueRange = 1f..clip.sourceDurationMs.coerceAtLeast(1L).toFloat())
+                    Text("Ukuran: ${(clip.scale * 100).toInt()}%", fontSize = 12.sp)
+                    Slider(value = clip.scale, onValueChange = { value -> persistOverlayTimeline(overlayTimeline.replace(clip.copy(scale = value))) }, valueRange = 0.1f..5f)
+                    Text("Posisi horizontal: ${(clip.offsetX * 100).toInt()}%", fontSize = 12.sp)
+                    Slider(value = clip.offsetX, onValueChange = { value -> persistOverlayTimeline(overlayTimeline.replace(clip.copy(offsetX = value))) }, valueRange = -1f..1f)
+                    Text("Posisi vertikal: ${(clip.offsetY * 100).toInt()}%", fontSize = 12.sp)
+                    Slider(value = clip.offsetY, onValueChange = { value -> persistOverlayTimeline(overlayTimeline.replace(clip.copy(offsetY = value))) }, valueRange = -1f..1f)
+                    Text("Opacity: ${(clip.opacity * 100).toInt()}%", fontSize = 12.sp)
+                    Slider(value = clip.opacity, onValueChange = { value -> persistOverlayTimeline(overlayTimeline.replace(clip.copy(opacity = value))) }, valueRange = 0f..1f)
+                    if (clip.isVideo) {
+                        Text("Volume overlay: ${(clip.volume * 100).toInt()}%", fontSize = 12.sp)
+                        Slider(value = clip.volume, onValueChange = { value -> persistOverlayTimeline(overlayTimeline.replace(clip.copy(volume = value))) }, valueRange = 0f..1f)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = clip.muted, onCheckedChange = { muted ->
+                                persistOverlayTimeline(overlayTimeline.replace(clip.copy(muted = muted)))
+                            })
+                            Text("Mute audio video overlay", fontSize = 12.sp)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { overlaySettingsOpen = false }) { Text("Selesai") } },
+            dismissButton = { TextButton(onClick = { overlaySettingsOpen = false }) { Text("Tutup") } }
+        )
+    }
 
     LaunchedEffect(activeProjectId) {
         undoHistory = emptyList()
