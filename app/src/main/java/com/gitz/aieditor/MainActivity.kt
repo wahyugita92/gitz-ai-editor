@@ -2859,9 +2859,18 @@ private fun TimelineEditor(
             }
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top) {
-                Column(Modifier.width(38.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    if (captionWords.isNotEmpty()) Text("TEKS", color = Color(0xFFD4BFFF), fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                    Text("VIDEO", color = Color(0xFFB8C7DD), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                Column(Modifier.width(38.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    if (captionWords.isNotEmpty()) {
+                        Box(Modifier.height(24.dp), contentAlignment = Alignment.CenterStart) {
+                            Text("TEKS", color = Color(0xFFD4BFFF), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Box(Modifier.height(22.dp), contentAlignment = Alignment.CenterStart) {
+                        Text("OVERLAY", color = Color(0xFF8FD7FF), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Box(Modifier.height(40.dp), contentAlignment = Alignment.CenterStart) {
+                        Text("VIDEO", color = Color(0xFFB8C7DD), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
                 Column(
                     Modifier.weight(1f)
@@ -3058,7 +3067,23 @@ private fun TimelineEditor(
                             }
                         }
                     }
-                    // The single editing timeline starts with footage; the preview above is not a second editor timeline.
+                    // Overlay is a visual-only lane above the main footage track.
+                    // It has no editing, playback, seek, drag, or render behavior.
+                    Box(
+                        Modifier.width(timelineWidthPx().coerceAtLeast(42f).dp).height(22.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color(0xFF171F29))
+                            .border(1.dp, Color(0xFF30485A), RoundedCornerShape(4.dp)),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Text(
+                            "Track overlay — belum ada klip",
+                            Modifier.padding(horizontal = 7.dp),
+                            color = Color(0xFF8FAFC3),
+                            fontSize = 8.sp
+                        )
+                    }
+                    // The main editing timeline remains unchanged below the visual-only overlay lane.
                     Box(
                         Modifier.width(timelineWidthPx().coerceAtLeast(42f).dp).height(40.dp)
                     ) {
