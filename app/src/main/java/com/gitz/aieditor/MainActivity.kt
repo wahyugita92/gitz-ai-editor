@@ -126,6 +126,9 @@ import androidx.media3.effect.Presentation
 import androidx.media3.ui.PlayerView
 
 private data class EditHistorySnapshot(
+    val footageTimeline: FootageTimeline,
+    val selectedFootageClipId: String?,
+    val transitionConfigs: Map<String, ClipTransitionConfig>,
     val captionWords: List<CaptionWord>,
     val captionStyle: CaptionStyleConfig,
     val format: String,
@@ -319,6 +322,9 @@ private fun GitzHome() {
     var lastHistorySnapshot by remember { mutableStateOf<EditHistorySnapshot?>(null) }
     var deleteSelectedRequestToken by remember { mutableStateOf(0) }
     val currentEditSnapshot = EditHistorySnapshot(
+        footageTimeline = footageTimeline,
+        selectedFootageClipId = selectedFootageClipId,
+        transitionConfigs = transitionConfigs.toMap(),
         captionWords = captionWords.toList(),
         captionStyle = captionStyle,
         format = format,
@@ -332,6 +338,20 @@ private fun GitzHome() {
     )
 
     fun applyHistorySnapshot(snapshot: EditHistorySnapshot) {
+        footageTimeline = snapshot.footageTimeline
+        savedPreferences.edit()
+            .putString("footage_timeline_v1", encodeFootageTimeline(snapshot.footageTimeline))
+            .putString("last_video_uri", snapshot.footageTimeline.clips
+                .firstOrNull { it.id == snapshot.selectedFootageClipId }
+                ?.sourceUri ?: snapshot.footageTimeline.clips.firstOrNull()?.sourceUri)
+            .apply()
+        selectedFootageClipId = snapshot.selectedFootageClipId
+            ?.takeIf { id -> snapshot.footageTimeline.clips.any { it.id == id } }
+            ?: snapshot.footageTimeline.clips.firstOrNull()?.id
+        videoUri = snapshot.footageTimeline.clips
+            .firstOrNull { it.id == selectedFootageClipId }
+            ?.sourceUri?.let(Uri::parse) ?: snapshot.footageTimeline.clips.firstOrNull()?.sourceUri?.let(Uri::parse)
+        transitionConfigs = snapshot.transitionConfigs.toMap()
         captionWords = snapshot.captionWords
         captionStyle = snapshot.captionStyle
         format = snapshot.format
@@ -991,12 +1011,14 @@ private fun GitzHome() {
     }
 
     LaunchedEffect(activeProjectId, currentEditSnapshot) {
-        if (activeProjectId == null) return@LaunchedEffect
+        // Coalesce continuous gestures (trim handles, canvas pinch/drag) into
+        // one history step after the user finishes the gesture.
+        delay(350)
         val previous = lastHistorySnapshot
         if (previous == null) {
             lastHistorySnapshot = currentEditSnapshot
         } else if (previous != currentEditSnapshot) {
-            undoHistory = (undoHistory + previous).takeLast(50)
+            undoHistory = undoHistory + previous
             redoHistory = emptyList()
             lastHistorySnapshot = currentEditSnapshot
         }
