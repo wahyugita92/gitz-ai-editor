@@ -222,6 +222,10 @@ private fun GitzHome() {
     var overlayImageUri by remember {
         mutableStateOf(savedPreferences.getString("overlay_image_uri", null)?.let { saved -> runCatching { Uri.parse(saved) }.getOrNull() })
     }
+    var overlayTimeline by remember {
+        mutableStateOf(OverlayTimelineCodec.decode(savedPreferences.getString("overlay_timeline_v1", null)))
+    }
+    var selectedOverlayClipId by remember { mutableStateOf<String?>(null) }
     var videoUri by remember {
         mutableStateOf(
             savedPreferences.getString("last_video_uri", null)?.let { saved ->
@@ -569,19 +573,39 @@ private fun GitzHome() {
         footageTimeline = timeline
         savedPreferences.edit().putString("footage_timeline_v1", encodeFootageTimeline(timeline)).apply()
     }
+    fun persistOverlayTimeline(updated: OverlayTimeline) {
+        overlayTimeline = updated
+        savedPreferences.edit().putString("overlay_timeline_v1", OverlayTimelineCodec.encode(updated)).apply()
+    }
+
+    fun addOverlayMedia(uri: Uri, isVideo: Boolean) {
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val sourceDuration = if (isVideo) runCatching { readVideoDuration(context, uri) }.getOrDefault(1L).coerceAtLeast(1L) else 5000L
+        val clip = OverlayClip(
+            id = "overlay_" + System.nanoTime().toString(),
+            sourceUri = uri.toString(),
+            mediaType = if (isVideo) OverlayMediaType.VIDEO else OverlayMediaType.IMAGE,
+            sourceDurationMs = sourceDuration,
+            positionMs = previewPlayheadPositionMs.coerceAtLeast(0L),
+            trimEndMs = sourceDuration,
+            label = if (isVideo) "Video overlay" else "Gambar overlay"
+        )
+        persistOverlayTimeline(overlayTimeline.add(clip))
+        selectedOverlayClipId = clip.id
+        previewStatus = if (isVideo) "Video ditambahkan ke track OVERLAY." else "Gambar ditambahkan ke track OVERLAY."
+    }
+
     val overlayImagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
-        if (uri != null) {
-            try {
-                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            } catch (_: SecurityException) {
-            } catch (_: UnsupportedOperationException) {
-            }
-            overlayImageUri = uri
-            savedPreferences.edit().putString("overlay_image_uri", uri.toString()).apply()
-            previewStatus = "Gambar berhasil ditambahkan ke Track Overlay."
-        }
+        if (uri != null) addOverlayMedia(uri, false)
+    }
+    val overlayVideoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) addOverlayMedia(uri, true)
     }
 
     val footagePicker = rememberLauncherForActivityResult(
@@ -1005,6 +1029,10 @@ private fun GitzHome() {
                     previewAutoPlaySeekToken += 1L
                 },
                 captionWords = captionWords,
+                overlayClips = overlayTimeline.clips,
+                onOverlayClipSelect = { selectedOverlayClipId = it },
+                onAddOverlayMedia = { overlayImagePicker.launch(arrayOf("image/*")) },
+                onRemoveOverlayClip = { id -> persistOverlayTimeline(overlayTimeline.remove(id)) },
                 overlayImageUri = overlayImageUri,
                 onAddOverlayImage = { overlayImagePicker.launch(arrayOf("image/*")) },
                 onRemoveOverlayImage = {
@@ -1242,6 +1270,12 @@ private fun GitzHome() {
                         overlayImagePicker.launch(arrayOf("image/*"))
                     }) {
                         Text("OVERLAY · Gambar", color = Color.White)
+                    }
+                    TextButton(onClick = {
+                        addMediaDialogOpen = false
+                        overlayVideoPicker.launch(arrayOf("video/*"))
+                    }) {
+                        Text("OVERLAY · Video", color = Color.White)
                     }
                 }
             },
@@ -2807,6 +2841,10 @@ private fun TimelineEditor(
     onPlayheadSeek: (Long) -> Unit,
     onTimelineTap: (Long) -> Unit,
     captionWords: List<CaptionWord>,
+    overlayClips: List<OverlayClip>,
+    onOverlayClipSelect: (String) -> Unit,
+    onAddOverlayMedia: () -> Unit,
+    onRemoveOverlayClip: (String) -> Unit,
     overlayImageUri: Uri?,
     onAddOverlayImage: () -> Unit,
     onRemoveOverlayImage: () -> Unit,
