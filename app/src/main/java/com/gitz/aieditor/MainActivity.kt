@@ -125,6 +125,9 @@ import androidx.media3.transformer.Transformer
 import androidx.media3.effect.Presentation
 import androidx.media3.ui.PlayerView
 
+private const val MAX_EDIT_HISTORY_STEPS = 30
+private const val MAX_EDIT_HISTORY_BYTES = 8L * 1024L * 1024L
+
 private data class EditHistorySnapshot(
     val footageTimeline: FootageTimeline,
     val transitionConfigs: Map<String, ClipTransitionConfig>,
@@ -335,6 +338,47 @@ private fun GitzHome() {
         visualDurationSeconds = visualDurationSeconds
     )
 
+    fun estimateHistorySnapshotBytes(snapshot: EditHistorySnapshot): Long {
+        var bytes = 512L
+        snapshot.footageTimeline.clips.forEach { clip ->
+            bytes += 160L + (clip.id.length + clip.sourceUri.length + clip.label.length) * 2L
+        }
+        snapshot.transitionConfigs.forEach { (clipId, config) ->
+            bytes += 96L + (clipId.length + config.style.length) * 2L
+        }
+        snapshot.captionWords.forEach { word ->
+            bytes += 48L + word.text.length * 2L
+        }
+        bytes += 128L // Caption style and format values.
+        bytes += snapshot.format.length * 2L
+        bytes += snapshot.zoomKeyframes.size * 96L
+        bytes += snapshot.manualCutRanges.size * 32L
+        bytes += snapshot.visualUri?.toString()?.length?.times(2L) ?: 0L
+        return bytes
+    }
+
+    fun trimHistoryToBudget() {
+        fun totalHistoryBytes(): Long =
+            undoHistory.sumOf { estimateHistorySnapshotBytes(it) } +
+                redoHistory.sumOf { estimateHistorySnapshotBytes(it) } +
+                (lastHistorySnapshot?.let { estimateHistorySnapshotBytes(it) } ?: 0L)
+
+        while (
+            undoHistory.size + redoHistory.size > MAX_EDIT_HISTORY_STEPS ||
+            totalHistoryBytes() > MAX_EDIT_HISTORY_BYTES
+        ) {
+            // Drop the oldest reachable edit first. Undo is stored oldest-to-newest;
+            // redo's next item is at the end, so it is oldest when Undo is empty.
+            if (undoHistory.isNotEmpty()) {
+                undoHistory = undoHistory.drop(1)
+            } else if (redoHistory.isNotEmpty()) {
+                redoHistory = redoHistory.dropLast(1)
+            } else {
+                break
+            }
+        }
+    }
+
     fun applyHistorySnapshot(snapshot: EditHistorySnapshot) {
         footageTimeline = snapshot.footageTimeline
         val restoredSelection = selectedFootageClipId
@@ -368,18 +412,20 @@ private fun GitzHome() {
         val target = undoHistory.lastOrNull() ?: return
         val current = lastHistorySnapshot ?: currentEditSnapshot
         undoHistory = undoHistory.dropLast(1)
-        redoHistory = (redoHistory + current).takeLast(50)
+        redoHistory = redoHistory + current
         lastHistorySnapshot = target
         applyHistorySnapshot(target)
+        trimHistoryToBudget()
     }
 
     fun redoEdit() {
         val target = redoHistory.lastOrNull() ?: return
         val current = lastHistorySnapshot ?: currentEditSnapshot
         redoHistory = redoHistory.dropLast(1)
-        undoHistory = (undoHistory + current).takeLast(50)
+        undoHistory = undoHistory + current
         lastHistorySnapshot = target
         applyHistorySnapshot(target)
+        trimHistoryToBudget()
     }
 
     fun prepareEditPreview(source: Uri) {
@@ -1018,6 +1064,7 @@ private fun GitzHome() {
             undoHistory = undoHistory + previous
             redoHistory = emptyList()
             lastHistorySnapshot = currentEditSnapshot
+            trimHistoryToBudget()
         }
     }
 
