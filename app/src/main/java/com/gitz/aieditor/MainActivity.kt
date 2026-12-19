@@ -1,6 +1,8 @@
 package com.gitz.aieditor
 
 import android.net.Uri
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.content.Intent
 import android.content.ClipData
 import android.view.View
@@ -16,6 +18,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,6 +27,8 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.draganddrop.dragAndDropSource
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -91,6 +96,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -106,6 +112,8 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -140,7 +148,8 @@ private data class EditHistorySnapshot(
     val transitionDurationMs: Int,
     val manualCutRanges: List<Pair<Long, Long>>,
     val visualUri: Uri?,
-    val visualDurationSeconds: Int
+    val visualDurationSeconds: Int,
+    val overlayImageUri: Uri?
 )
 
 private val Background = Color(0xFF090B10)
@@ -202,6 +211,9 @@ private fun GitzHome() {
     }
     var visualDurationSeconds by remember {
         mutableStateOf(savedPreferences.getInt("visual_duration_seconds", 2))
+    }
+    var overlayImageUri by remember {
+        mutableStateOf(savedPreferences.getString("overlay_image_uri", null)?.let { saved -> runCatching { Uri.parse(saved) }.getOrNull() })
     }
     var videoUri by remember {
         mutableStateOf(
@@ -335,7 +347,8 @@ private fun GitzHome() {
         transitionDurationMs = transitionDurationMs,
         manualCutRanges = manualCutRanges.toList(),
         visualUri = visualUri,
-        visualDurationSeconds = visualDurationSeconds
+        visualDurationSeconds = visualDurationSeconds,
+        overlayImageUri = overlayImageUri
     )
 
     fun estimateHistorySnapshotBytes(snapshot: EditHistorySnapshot): Long {
@@ -354,6 +367,7 @@ private fun GitzHome() {
         bytes += snapshot.zoomKeyframes.size * 96L
         bytes += snapshot.manualCutRanges.size * 32L
         bytes += snapshot.visualUri?.toString()?.length?.times(2L) ?: 0L
+        bytes += snapshot.overlayImageUri?.toString()?.length?.times(2L) ?: 0L
         return bytes
     }
 
@@ -403,6 +417,8 @@ private fun GitzHome() {
         manualCutRanges = snapshot.manualCutRanges
         visualUri = snapshot.visualUri
         visualDurationSeconds = snapshot.visualDurationSeconds
+        overlayImageUri = snapshot.overlayImageUri
+        savedPreferences.edit().putString("overlay_image_uri", overlayImageUri?.toString()).apply()
         previewClips = null
         previewGeneration += 1L
         previewStatus = "Perubahan edit dipulihkan."
@@ -546,6 +562,21 @@ private fun GitzHome() {
         footageTimeline = timeline
         savedPreferences.edit().putString("footage_timeline_v1", encodeFootageTimeline(timeline)).apply()
     }
+    val overlayImagePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: SecurityException) {
+            } catch (_: UnsupportedOperationException) {
+            }
+            overlayImageUri = uri
+            savedPreferences.edit().putString("overlay_image_uri", uri.toString()).apply()
+            previewStatus = "Gambar berhasil ditambahkan ke Track Overlay."
+        }
+    }
+
     val footagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
@@ -855,7 +886,7 @@ private fun GitzHome() {
             } else {
                 Box(Modifier.fillMaxWidth()) {
                 VideoPreview(playlist = footageTimeline.clips.ifEmpty { listOf(FootageClip("single", videoUri!!.toString(), 1L, label = "Footage")) }, selectedClipId = selectedFootageClipId, words = captionWords, captionStyle = captionStyle, clips = if (footageTimeline.clips.size <= 1) previewClips else null,
-                    previewGeneration = previewGeneration, outputFormat = format,
+                    previewGeneration = previewGeneration, outputFormat = format, overlayImageUri = overlayImageUri,
                     onCanvasTransformLiveChange = { clipId, scale, offsetX, offsetY ->
                         liveCanvasTransforms = liveCanvasTransforms + ((format + "|" + clipId) to Triple(scale, offsetX, offsetY))
                     },
@@ -967,6 +998,13 @@ private fun GitzHome() {
                     previewAutoPlaySeekToken += 1L
                 },
                 captionWords = captionWords,
+                overlayImageUri = overlayImageUri,
+                onAddOverlayImage = { overlayImagePicker.launch(arrayOf("image/*")) },
+                onRemoveOverlayImage = {
+                    overlayImageUri = null
+                    savedPreferences.edit().remove("overlay_image_uri").apply()
+                    previewStatus = "Gambar dihapus dari Track Overlay."
+                },
                 transitionConfigs = transitionConfigs,
                 pendingTransitionStyle = pendingTimelineTransition,
                 onTransitionDropComplete = { pendingTimelineTransition = null; toolDialog = null },
@@ -1068,7 +1106,7 @@ private fun GitzHome() {
         }
     }
 
-    LaunchedEffect(videoUri, format, captionWords, captionStyle, zoomKeyframes, manualCutRanges, transitionStyle, transitionDurationMs, voiceEnhancementStrength, visualUri, visualDurationSeconds, activeProjectId) {
+    LaunchedEffect(videoUri, format, captionWords, captionStyle, zoomKeyframes, manualCutRanges, transitionStyle, transitionDurationMs, voiceEnhancementStrength, visualUri, visualDurationSeconds, overlayImageUri, activeProjectId) {
         val source = videoUri
         val id = activeProjectId
         if (source != null && id != null) {
@@ -1098,6 +1136,7 @@ private fun GitzHome() {
                 .put("voiceEnhancementStrength", voiceEnhancementStrength.toDouble())
                 .put("visualUri", visualUri?.toString().orEmpty())
                 .put("visualDurationSeconds", visualDurationSeconds)
+                .put("overlayImageUri", overlayImageUri?.toString().orEmpty())
             runCatching {
                 val existing = projectStore.list().firstOrNull { it.id == id }
                 if (existing != null) {
@@ -1213,7 +1252,8 @@ private fun GitzHome() {
                     previewGeneration += 1L
                     visualUri = null
                     visualDurationSeconds = 2
-                    savedPreferences.edit().remove("visual_uri").apply()
+                    overlayImageUri = null
+                    savedPreferences.edit().remove("visual_uri").remove("overlay_image_uri").apply()
                     previewStatus = "Proyek dikembalikan ke kondisi awal setelah impor footage."
                     captionStatus = "Semua pengaturan edit dikembalikan ke awal."
                     captionSuccessMessage = null
@@ -1330,6 +1370,8 @@ private fun GitzHome() {
                                         voiceEnhancementStrength = state.optDouble("voiceEnhancementStrength", 0.8).toFloat().coerceIn(0f, 1f)
                                         visualUri = state.optString("visualUri").takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
                                         visualDurationSeconds = state.optInt("visualDurationSeconds", 2).coerceIn(1, 30)
+                                        overlayImageUri = state.optString("overlayImageUri").takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
+                                        savedPreferences.edit().putString("overlay_image_uri", overlayImageUri?.toString()).apply()
                                         savedPreferences.edit().putString("last_video_uri", uri.toString()).apply()
                                         previewClips = null
                                         previewGeneration += 1L
@@ -2068,6 +2110,7 @@ private fun VideoPreview(
     clips: List<Pair<Long, Long>>?,
     previewGeneration: Long,
     outputFormat: String,
+    overlayImageUri: Uri?,
     onCanvasTransformLiveChange: (String, Float, Float, Float) -> Unit,
     onCanvasTransformChange: (String, Float, Float, Float) -> Unit,
     editingStyle: String,
@@ -2548,6 +2591,28 @@ DisposableEffect(player) {
                 translationY = previewZoomY * size.height * 0.5f + manualOffset.y * size.height
             }
         )
+        val overlayBitmap by produceState<Bitmap?>(initialValue = null, key1 = overlayImageUri) {
+            value = if (overlayImageUri == null) null else withContext(Dispatchers.IO) {
+                runCatching {
+                    val resolver = context.contentResolver
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    resolver.openInputStream(overlayImageUri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                    var sampleSize = 1
+                    val largestSide = maxOf(bounds.outWidth, bounds.outHeight)
+                    while (largestSide > 1280 * sampleSize && sampleSize < 16) sampleSize *= 2
+                    val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+                    resolver.openInputStream(overlayImageUri)?.use { BitmapFactory.decodeStream(it, null, options) }
+                }.getOrNull()
+            }
+        }
+        overlayBitmap?.let { bitmap ->
+            Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = "Visual overlay",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Fit
+            )
+        }
         activeDipOverlay?.let { (color, alpha) ->
             Box(
                 modifier = Modifier.fillMaxSize()
@@ -2702,6 +2767,9 @@ private fun TimelineEditor(
     onPlayheadSeek: (Long) -> Unit,
     onTimelineTap: (Long) -> Unit,
     captionWords: List<CaptionWord>,
+    overlayImageUri: Uri?,
+    onAddOverlayImage: () -> Unit,
+    onRemoveOverlayImage: () -> Unit,
     transitionConfigs: Map<String, ClipTransitionConfig>,
     pendingTransitionStyle: String?,
     onTransitionDropComplete: () -> Unit,
@@ -2852,6 +2920,7 @@ private fun TimelineEditor(
                 Text("TIMELINE", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Text("${clips.size} klip · ${totalDuration / 1000L} detik · pinch 2 jari untuk zoom", color = Muted, fontSize = 9.sp)
             }
+            TextAction(if (overlayImageUri == null) "+ Visual" else "Ganti Visual", enabled = enabled, onClick = onAddOverlayImage)
         }
         if (clips.isEmpty()) {
             Box(Modifier.fillMaxWidth().height(76.dp).clip(RoundedCornerShape(9.dp)).background(Panel).border(1.dp, Color(0xFF303849), RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {
@@ -2936,6 +3005,26 @@ private fun TimelineEditor(
                         .horizontalScroll(timelineScroll),
                     verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
+                    Box(
+                        Modifier.width(timelineWidthPx().coerceAtLeast(42f).dp).height(22.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(if (overlayImageUri != null) Color(0xFF17384A) else Color(0xFF171F29))
+                            .border(1.dp, Color(0xFF30485A), RoundedCornerShape(4.dp)),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(
+                                if (overlayImageUri != null) "GAMBAR OVERLAY" else "Track overlay — belum ada gambar",
+                                color = if (overlayImageUri != null) Color(0xFFB9E8FF) else Muted,
+                                fontSize = 9.sp,
+                                maxLines = 1
+                            )
+                            if (overlayImageUri != null) {
+                                Text("HAPUS", color = Color(0xFFFFB4B4), fontSize = 8.sp,
+                                    modifier = Modifier.clickable(enabled = enabled, onClick = onRemoveOverlayImage))
+                            }
+                        }
+                    }
                     // Ruler: time labels on top, second ticks below, with a red synced playhead marker.
                     val rulerWidth = timelineWidthPx().coerceAtLeast(42f).dp
                     val rulerPlayheadMs = (trimModePlayheadMs ?: playheadPositionMs).coerceIn(0L, displayedTimelineDuration)
