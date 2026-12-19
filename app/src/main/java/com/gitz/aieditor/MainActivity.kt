@@ -2334,8 +2334,8 @@ DisposableEffect(player) {
                               pan.x / size.width.coerceAtLeast(1).toFloat(),
                               pan.y / size.height.coerceAtLeast(1).toFloat()
                           )
-                          val snapDistanceX = 8.dp.toPx() / size.width.coerceAtLeast(1).toFloat()
-                          val snapDistanceY = 8.dp.toPx() / size.height.coerceAtLeast(1).toFloat()
+                          val snapDistanceX = 3.dp.toPx() / size.width.coerceAtLeast(1).toFloat()
+                          val snapDistanceY = 3.dp.toPx() / size.height.coerceAtLeast(1).toFloat()
 
                           // Use the actual FIT-rendered source bounds for each axis.
                           // A generic (scale - 1) offset is wrong whenever FIT letterboxes
