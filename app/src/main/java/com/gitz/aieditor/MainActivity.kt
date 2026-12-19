@@ -127,7 +127,6 @@ import androidx.media3.ui.PlayerView
 
 private data class EditHistorySnapshot(
     val footageTimeline: FootageTimeline,
-    val selectedFootageClipId: String?,
     val transitionConfigs: Map<String, ClipTransitionConfig>,
     val captionWords: List<CaptionWord>,
     val captionStyle: CaptionStyleConfig,
@@ -323,7 +322,6 @@ private fun GitzHome() {
     var deleteSelectedRequestToken by remember { mutableStateOf(0) }
     val currentEditSnapshot = EditHistorySnapshot(
         footageTimeline = footageTimeline,
-        selectedFootageClipId = selectedFootageClipId,
         transitionConfigs = transitionConfigs.toMap(),
         captionWords = captionWords.toList(),
         captionStyle = captionStyle,
@@ -339,18 +337,17 @@ private fun GitzHome() {
 
     fun applyHistorySnapshot(snapshot: EditHistorySnapshot) {
         footageTimeline = snapshot.footageTimeline
-        savedPreferences.edit()
-            .putString("footage_timeline_v1", encodeFootageTimeline(snapshot.footageTimeline))
-            .putString("last_video_uri", snapshot.footageTimeline.clips
-                .firstOrNull { it.id == snapshot.selectedFootageClipId }
-                ?.sourceUri ?: snapshot.footageTimeline.clips.firstOrNull()?.sourceUri)
-            .apply()
-        selectedFootageClipId = snapshot.selectedFootageClipId
+        val restoredSelection = selectedFootageClipId
             ?.takeIf { id -> snapshot.footageTimeline.clips.any { it.id == id } }
             ?: snapshot.footageTimeline.clips.firstOrNull()?.id
+        selectedFootageClipId = restoredSelection
         videoUri = snapshot.footageTimeline.clips
-            .firstOrNull { it.id == selectedFootageClipId }
-            ?.sourceUri?.let(Uri::parse) ?: snapshot.footageTimeline.clips.firstOrNull()?.sourceUri?.let(Uri::parse)
+            .firstOrNull { it.id == restoredSelection }
+            ?.sourceUri?.let(Uri::parse)
+        savedPreferences.edit()
+            .putString("footage_timeline_v1", encodeFootageTimeline(snapshot.footageTimeline))
+            .putString("last_video_uri", videoUri?.toString())
+            .apply()
         transitionConfigs = snapshot.transitionConfigs.toMap()
         captionWords = snapshot.captionWords
         captionStyle = snapshot.captionStyle
