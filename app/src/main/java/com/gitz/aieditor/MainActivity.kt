@@ -2340,7 +2340,8 @@ DisposableEffect(player) {
           // controls, and timeline. Previously only 8dp was reserved, so the
           // preview frame consumed the entire weighted parent and clipped the
           // playback controls on compact phones (including Android 8 devices).
-          val controlRoom = 96.dp
+          // Extra room for the SPLIT row below PLAY/PAUSE on compact screens.
+          val controlRoom = 136.dp
           val guideScope = rememberCoroutineScope()
           val availablePreviewHeight = (maxHeight - controlRoom).coerceAtLeast(120.dp)
           val frameHeight = minOf(520.dp, maxWidth / previewRatio, availablePreviewHeight)
