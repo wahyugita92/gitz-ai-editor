@@ -143,7 +143,7 @@ object OverlayTimelineCodec {
                             }
                         )
                     }.getOrNull()
-                    if (clip != null && none { it.id == clip.id }) add(clip)
+                    if (clip != null && this.none { existing -> existing.id == clip.id }) add(clip)
                 }
             }
             OverlayTimeline(decoded)
