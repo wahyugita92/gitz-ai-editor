@@ -2920,7 +2920,6 @@ private fun TimelineEditor(
                 Text("TIMELINE", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Text("${clips.size} klip · ${totalDuration / 1000L} detik · pinch 2 jari untuk zoom", color = Muted, fontSize = 9.sp)
             }
-            TextAction(if (overlayImageUri == null) "+ Visual" else "Ganti Visual", enabled = enabled, onClick = onAddOverlayImage)
         }
         if (clips.isEmpty()) {
             Box(Modifier.fillMaxWidth().height(76.dp).clip(RoundedCornerShape(9.dp)).background(Panel).border(1.dp, Color(0xFF303849), RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {
@@ -3009,19 +3008,25 @@ private fun TimelineEditor(
                         Modifier.width(timelineWidthPx().coerceAtLeast(42f).dp).height(22.dp)
                             .clip(RoundedCornerShape(4.dp))
                             .background(if (overlayImageUri != null) Color(0xFF17384A) else Color(0xFF171F29))
-                            .border(1.dp, Color(0xFF30485A), RoundedCornerShape(4.dp)),
+                            .border(1.dp, Color(0xFF30485A), RoundedCornerShape(4.dp))
+                            .clickable(enabled = enabled, onClick = onAddOverlayImage),
                         contentAlignment = Alignment.CenterStart
                     ) {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(
-                                if (overlayImageUri != null) "GAMBAR OVERLAY" else "Track overlay — belum ada gambar",
+                                if (overlayImageUri != null) "GAMBAR OVERLAY · ketuk untuk ganti" else "Ketuk untuk tambah visual",
                                 color = if (overlayImageUri != null) Color(0xFFB9E8FF) else Muted,
                                 fontSize = 9.sp,
                                 maxLines = 1
                             )
                             if (overlayImageUri != null) {
-                                Text("HAPUS", color = Color(0xFFFFB4B4), fontSize = 8.sp,
-                                    modifier = Modifier.clickable(enabled = enabled, onClick = onRemoveOverlayImage))
+                                Icon(
+                                    imageVector = Icons.Outlined.Delete,
+                                    contentDescription = "Hapus visual overlay",
+                                    tint = Color(0xFFFF8A8A),
+                                    modifier = Modifier.size(16.dp)
+                                        .clickable(enabled = enabled, onClick = onRemoveOverlayImage)
+                                )
                             }
                         }
                     }
