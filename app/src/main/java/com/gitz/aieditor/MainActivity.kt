@@ -843,7 +843,6 @@ private fun GitzHome() {
                             }
                         } else {
                             previewStatus = "Pilih klip yang ingin dibagi terlebih dahulu."
-                            }
                         }
                     },
                     isExporting = isExporting)
