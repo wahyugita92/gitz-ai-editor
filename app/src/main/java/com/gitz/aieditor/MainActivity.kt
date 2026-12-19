@@ -155,7 +155,8 @@ private data class EditHistorySnapshot(
     val manualCutRanges: List<Pair<Long, Long>>,
     val visualUri: Uri?,
     val visualDurationSeconds: Int,
-    val overlayImageUri: Uri?
+    val overlayImageUri: Uri?,
+    val overlayTimeline: OverlayTimeline
 )
 
 private val Background = Color(0xFF090B10)
@@ -359,7 +360,8 @@ private fun GitzHome() {
         manualCutRanges = manualCutRanges.toList(),
         visualUri = visualUri,
         visualDurationSeconds = visualDurationSeconds,
-        overlayImageUri = overlayImageUri
+        overlayImageUri = overlayImageUri,
+        overlayTimeline = overlayTimeline
     )
 
     fun estimateHistorySnapshotBytes(snapshot: EditHistorySnapshot): Long {
@@ -379,6 +381,7 @@ private fun GitzHome() {
         bytes += snapshot.manualCutRanges.size * 32L
         bytes += snapshot.visualUri?.toString()?.length?.times(2L) ?: 0L
         bytes += snapshot.overlayImageUri?.toString()?.length?.times(2L) ?: 0L
+        snapshot.overlayTimeline.clips.forEach { clip -> bytes += 192L + (clip.id.length + clip.sourceUri.length + clip.label.length) * 2L }
         return bytes
     }
 
@@ -429,7 +432,9 @@ private fun GitzHome() {
         visualUri = snapshot.visualUri
         visualDurationSeconds = snapshot.visualDurationSeconds
         overlayImageUri = snapshot.overlayImageUri
-        savedPreferences.edit().putString("overlay_image_uri", overlayImageUri?.toString()).apply()
+        overlayTimeline = snapshot.overlayTimeline
+        savedPreferences.edit().putString("overlay_image_uri", overlayImageUri?.toString())
+            .putString("overlay_timeline_v1", OverlayTimelineCodec.encode(overlayTimeline)).apply()
         previewClips = null
         previewGeneration += 1L
         previewStatus = "Perubahan edit dipulihkan."
@@ -1142,7 +1147,7 @@ private fun GitzHome() {
         }
     }
 
-    LaunchedEffect(videoUri, format, captionWords, captionStyle, zoomKeyframes, manualCutRanges, transitionStyle, transitionDurationMs, voiceEnhancementStrength, visualUri, visualDurationSeconds, overlayImageUri, activeProjectId) {
+    LaunchedEffect(videoUri, format, captionWords, captionStyle, zoomKeyframes, manualCutRanges, transitionStyle, transitionDurationMs, voiceEnhancementStrength, visualUri, visualDurationSeconds, overlayImageUri, overlayTimeline, activeProjectId) {
         val source = videoUri
         val id = activeProjectId
         if (source != null && id != null) {
@@ -1173,6 +1178,7 @@ private fun GitzHome() {
                 .put("visualUri", visualUri?.toString().orEmpty())
                 .put("visualDurationSeconds", visualDurationSeconds)
                 .put("overlayImageUri", overlayImageUri?.toString().orEmpty())
+                .put("overlayTimeline", OverlayTimelineCodec.encode(overlayTimeline))
             runCatching {
                 val existing = projectStore.list().firstOrNull { it.id == id }
                 if (existing != null) {
@@ -1330,7 +1336,9 @@ private fun GitzHome() {
                     visualUri = null
                     visualDurationSeconds = 2
                     overlayImageUri = null
-                    savedPreferences.edit().remove("visual_uri").remove("overlay_image_uri").apply()
+                    overlayTimeline = OverlayTimeline()
+                    selectedOverlayClipId = null
+                    savedPreferences.edit().remove("visual_uri").remove("overlay_image_uri").remove("overlay_timeline_v1").apply()
                     previewStatus = "Proyek dikembalikan ke kondisi awal setelah impor footage."
                     captionStatus = "Semua pengaturan edit dikembalikan ke awal."
                     captionSuccessMessage = null
@@ -1448,7 +1456,10 @@ private fun GitzHome() {
                                         visualUri = state.optString("visualUri").takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
                                         visualDurationSeconds = state.optInt("visualDurationSeconds", 2).coerceIn(1, 30)
                                         overlayImageUri = state.optString("overlayImageUri").takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
-                                        savedPreferences.edit().putString("overlay_image_uri", overlayImageUri?.toString()).apply()
+                                        overlayTimeline = OverlayTimelineCodec.decode(state.optString("overlayTimeline"))
+                                        selectedOverlayClipId = overlayTimeline.clips.firstOrNull()?.id
+                                        savedPreferences.edit().putString("overlay_image_uri", overlayImageUri?.toString())
+                                            .putString("overlay_timeline_v1", OverlayTimelineCodec.encode(overlayTimeline)).apply()
                                         savedPreferences.edit().putString("last_video_uri", uri.toString()).apply()
                                         previewClips = null
                                         previewGeneration += 1L
