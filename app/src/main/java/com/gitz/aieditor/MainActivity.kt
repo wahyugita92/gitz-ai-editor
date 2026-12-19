@@ -2926,6 +2926,7 @@ private fun TimelineEditor(
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top) {
                 Column(Modifier.width(38.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Spacer(Modifier.height(34.dp))
                     if (captionWords.isNotEmpty()) {
                         Box(Modifier.height(24.dp), contentAlignment = Alignment.CenterStart) {
                             Text("TEKS", color = Color(0xFFD4BFFF), fontSize = 8.sp, fontWeight = FontWeight.Bold)
@@ -3002,32 +3003,6 @@ private fun TimelineEditor(
                         .horizontalScroll(timelineScroll),
                     verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    Box(
-                        Modifier.width(timelineWidthPx().coerceAtLeast(42f).dp).height(22.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(if (overlayImageUri != null) Color(0xFF17384A) else Color(0xFF171F29))
-                            .border(1.dp, Color(0xFF30485A), RoundedCornerShape(4.dp))
-                            .clickable(enabled = enabled, onClick = onAddOverlayImage),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(
-                                if (overlayImageUri != null) "GAMBAR OVERLAY · ketuk untuk ganti" else "Ketuk untuk tambah visual",
-                                color = if (overlayImageUri != null) Color(0xFFB9E8FF) else Muted,
-                                fontSize = 9.sp,
-                                maxLines = 1
-                            )
-                            if (overlayImageUri != null) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Delete,
-                                    contentDescription = "Hapus visual overlay",
-                                    tint = Color(0xFFFF8A8A),
-                                    modifier = Modifier.size(16.dp)
-                                        .clickable(enabled = enabled, onClick = onRemoveOverlayImage)
-                                )
-                            }
-                        }
-                    }
                     // Ruler: time labels on top, second ticks below, with a red synced playhead marker.
                     val rulerWidth = timelineWidthPx().coerceAtLeast(42f).dp
                     val rulerPlayheadMs = (trimModePlayheadMs ?: playheadPositionMs).coerceIn(0L, displayedTimelineDuration)
@@ -3138,6 +3113,32 @@ private fun TimelineEditor(
                                 close()
                             }
                             drawPath(marker, Color(0xFFFF5252))
+                        }
+                    }
+                    Box(
+                        Modifier.width(timelineWidthPx().coerceAtLeast(42f).dp).height(22.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(if (overlayImageUri != null) Color(0xFF17384A) else Color(0xFF171F29))
+                            .border(1.dp, Color(0xFF30485A), RoundedCornerShape(4.dp))
+                            .clickable(enabled = enabled, onClick = onAddOverlayImage),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(
+                                if (overlayImageUri != null) "GAMBAR OVERLAY · ketuk untuk ganti" else "Ketuk untuk tambah visual",
+                                color = if (overlayImageUri != null) Color(0xFFB9E8FF) else Muted,
+                                fontSize = 9.sp,
+                                maxLines = 1
+                            )
+                            if (overlayImageUri != null) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Delete,
+                                    contentDescription = "Hapus visual overlay",
+                                    tint = Color(0xFFFF8A8A),
+                                    modifier = Modifier.size(16.dp)
+                                        .clickable(enabled = enabled, onClick = onRemoveOverlayImage)
+                                )
+                            }
                         }
                     }
                     // Caption clips live on their own editing track directly above the footage track.
