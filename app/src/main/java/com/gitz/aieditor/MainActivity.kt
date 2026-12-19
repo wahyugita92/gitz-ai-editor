@@ -211,6 +211,7 @@ private fun GitzHome() {
     var renameProjectName by remember { mutableStateOf("") }
     var deleteProject by remember { mutableStateOf<GitzProject?>(null) }
     var resetEditDialogOpen by remember { mutableStateOf(false) }
+    var addMediaDialogOpen by remember { mutableStateOf(false) }
     var clearCacheDialogOpen by remember { mutableStateOf(false) }
     var visualUri by remember {
         mutableStateOf(savedPreferences.getString("visual_uri", null)?.let { saved -> runCatching { Uri.parse(saved) }.getOrNull() })
@@ -1021,7 +1022,7 @@ private fun GitzHome() {
                     }
                 },
                 enabled = !isExporting && !captionBusy,
-                onAdd = { footagePicker.launch(arrayOf("video/*")) },
+                onAdd = { addMediaDialogOpen = true },
                 onSelect = { clip ->
                     selectedFootageClipId = clip.id
                     val selected = Uri.parse(clip.sourceUri)
@@ -1211,6 +1212,41 @@ private fun GitzHome() {
             },
             dismissButton = {
                 TextButton(onClick = { trimDialogClipId = null }) { Text("Batal") }
+            },
+            containerColor = Panel,
+            titleContentColor = Color.White,
+            textContentColor = Muted
+        )
+    }
+
+    if (addMediaDialogOpen) {
+        AlertDialog(
+            onDismissRequest = { addMediaDialogOpen = false },
+            title = { Text("Tambah Media") },
+            text = {
+                Text(
+                    "Pilih lokasi media yang ingin ditambahkan ke timeline.",
+                    color = Muted
+                )
+            },
+            confirmButton = {
+                Column {
+                    TextButton(onClick = {
+                        addMediaDialogOpen = false
+                        footagePicker.launch(arrayOf("video/*"))
+                    }) {
+                        Text("VIDEO · Footage utama", color = Color.White)
+                    }
+                    TextButton(onClick = {
+                        addMediaDialogOpen = false
+                        overlayImagePicker.launch(arrayOf("image/*"))
+                    }) {
+                        Text("OVERLAY · Gambar", color = Color.White)
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { addMediaDialogOpen = false }) { Text("Batal") }
             },
             containerColor = Panel,
             titleContentColor = Color.White,
