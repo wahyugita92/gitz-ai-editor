@@ -205,35 +205,45 @@ private fun GitzHome() {
             }
         )
     }
-    var footageTimeline by remember {
-        mutableStateOf(
-            FootageTimeline(
-                savedPreferences.getString("footage_timeline_v1", null)
-                    .orEmpty().lines().filter { it.isNotBlank() }.mapIndexedNotNull { rowIndex, row ->
-                        val parts = row.split("\t")
-                        if (parts.size < 3) null else runCatching {
-                            val sourceDuration = parts[2].toLong()
-                            if (parts.size >= 6) {
-                                FootageClip(
-                                    parts[0], parts[1], sourceDuration,
-                                    trimStartMs = parts[3].toLong(),
-                                    trimEndMs = parts[4].toLong(),
-                                    label = parts[5],
-                                    colorIndex = parts.getOrNull(6)?.toIntOrNull() ?: rowIndex,
-                                    canvasScale = parts.getOrNull(7)?.toFloatOrNull()?.coerceIn(0.5f, 4f) ?: 1f,
-                                    canvasOffsetX = parts.getOrNull(8)?.toFloatOrNull()?.coerceIn(-100f, 100f) ?: 0f,
-                                    canvasOffsetY = parts.getOrNull(9)?.toFloatOrNull()?.coerceIn(-100f, 100f) ?: 0f,
-                                    canvasScaleLandscape = parts.getOrNull(10)?.toFloatOrNull()?.coerceIn(0.5f, 4f) ?: 1f,
-                                    canvasOffsetXLandscape = parts.getOrNull(11)?.toFloatOrNull()?.coerceIn(-100f, 100f) ?: 0f,
-                                    canvasOffsetYLandscape = parts.getOrNull(12)?.toFloatOrNull()?.coerceIn(-100f, 100f) ?: 0f
-                                )
-                            } else {
-                                FootageClip(parts[0], parts[1], sourceDuration, label = parts.getOrNull(3) ?: "Footage", colorIndex = rowIndex)
-                            }
-                        }.getOrNull()
-                    }
-            )
-        )
+    fun decodeFootageTimeline(serialized: String): FootageTimeline = FootageTimeline(
+        serialized.lines().filter { it.isNotBlank() }.mapIndexedNotNull { rowIndex, row ->
+            val parts = row.split("\t")
+            if (parts.size < 3) null else runCatching {
+                val sourceDuration = parts[2].toLong()
+                if (parts.size >= 6) {
+                    FootageClip(
+                        parts[0], parts[1], sourceDuration,
+                        trimStartMs = parts[3].toLong(),
+                        trimEndMs = parts[4].toLong(),
+                        label = parts[5],
+                        colorIndex = parts.getOrNull(6)?.toIntOrNull() ?: rowIndex,
+                        canvasScale = parts.getOrNull(7)?.toFloatOrNull()?.coerceIn(0.5f, 4f) ?: 1f,
+                        canvasOffsetX = parts.getOrNull(8)?.toFloatOrNull()?.coerceIn(-100f, 100f) ?: 0f,
+                        canvasOffsetY = parts.getOrNull(9)?.toFloatOrNull()?.coerceIn(-100f, 100f) ?: 0f,
+                        canvasScaleLandscape = parts.getOrNull(10)?.toFloatOrNull()?.coerceIn(0.5f, 4f) ?: 1f,
+                        canvasOffsetXLandscape = parts.getOrNull(11)?.toFloatOrNull()?.coerceIn(-100f, 100f) ?: 0f,
+                        canvasOffsetYLandscape = parts.getOrNull(12)?.toFloatOrNull()?.coerceIn(-100f, 100f) ?: 0f
+                    )
+                } else FootageClip(parts[0], parts[1], sourceDuration, label = parts.getOrNull(3) ?: "Footage", colorIndex = rowIndex)
+            }.getOrNull()
+        }
+    )
+    fun encodeFootageTimeline(timeline: FootageTimeline): String = timeline.clips.joinToString("\n") {
+        listOf(
+            it.id, it.sourceUri, it.sourceDurationMs.toString(),
+            it.trimStartMs.toString(), it.trimEndMs.toString(),
+            it.label.replace("\t", " "), it.colorIndex.toString(),
+            it.canvasScale.toString(), it.canvasOffsetX.toString(), it.canvasOffsetY.toString(),
+            it.canvasScaleLandscape.toString(), it.canvasOffsetXLandscape.toString(), it.canvasOffsetYLandscape.toString()
+        ).joinToString("\t")
+    }
+    val storedTimeline = savedPreferences.getString("footage_timeline_v1", "").orEmpty()
+    var footageTimeline by remember { mutableStateOf(decodeFootageTimeline(storedTimeline)) }
+    if (!savedPreferences.contains("footage_timeline_initial_v1") && storedTimeline.isNotBlank()) {
+        savedPreferences.edit().putString("footage_timeline_initial_v1", storedTimeline).apply()
+    }
+    if (!savedPreferences.contains("format_initial_v1")) {
+        savedPreferences.edit().putString("format_initial_v1", savedPreferences.getString("format", "9:16") ?: "9:16").apply()
     }
     var transitionConfigs by remember {
         mutableStateOf(
@@ -471,18 +481,7 @@ private fun GitzHome() {
 
     fun persistFootageTimeline(timeline: FootageTimeline) {
         footageTimeline = timeline
-        savedPreferences.edit().putString(
-            "footage_timeline_v1",
-            timeline.clips.joinToString("\n") {
-                listOf(
-                    it.id, it.sourceUri, it.sourceDurationMs.toString(),
-                    it.trimStartMs.toString(), it.trimEndMs.toString(),
-                    it.label.replace("\t", " "), it.colorIndex.toString(),
-                    it.canvasScale.toString(), it.canvasOffsetX.toString(), it.canvasOffsetY.toString(),
-                    it.canvasScaleLandscape.toString(), it.canvasOffsetXLandscape.toString(), it.canvasOffsetYLandscape.toString()
-                ).joinToString("\t")
-            }
-        ).apply()
+        savedPreferences.edit().putString("footage_timeline_v1", encodeFootageTimeline(timeline)).apply()
     }
     val footagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
@@ -509,6 +508,10 @@ private fun GitzHome() {
                 val wasEmpty = footageTimeline.clips.isEmpty()
                 var updated = footageTimeline
                 additions.forEach { updated = updated.add(it) }
+                val baseline = decodeFootageTimeline(savedPreferences.getString("footage_timeline_initial_v1", "").orEmpty())
+                var updatedBaseline = baseline
+                additions.forEach { clip -> updatedBaseline = updatedBaseline.add(clip) }
+                savedPreferences.edit().putString("footage_timeline_initial_v1", encodeFootageTimeline(updatedBaseline)).apply()
                 persistFootageTimeline(updated)
                 if (wasEmpty) {
                     val first = Uri.parse(additions.first().sourceUri)
@@ -594,6 +597,10 @@ private fun GitzHome() {
                     importedTimeline = importedTimeline.add(clip)
                 }
                 persistFootageTimeline(importedTimeline)
+                savedPreferences.edit()
+                    .putString("footage_timeline_initial_v1", encodeFootageTimeline(importedTimeline))
+                    .putString("format_initial_v1", format)
+                    .apply()
                 videoUri = firstUri
                 savedPreferences.edit().putString("last_video_uri", firstUri.toString()).apply()
                 selectedFootageClipId = importedClips.first().id
@@ -1112,14 +1119,27 @@ private fun GitzHome() {
             },
             confirmButton = {
                 TextButton(onClick = {
+                    previewIsPlaying = false
+                    trimModeActive = false
+                    previewPlayheadPositionMs = 0L
+                    previewSeekRequestMs = 0L
+                    previewSeekRequestToken += 1L
+                    previewAutoPlaySeekToken += 1L
+                    val initialTimeline = decodeFootageTimeline(
+                        savedPreferences.getString("footage_timeline_initial_v1", "").orEmpty()
+                    )
+                    persistFootageTimeline(initialTimeline)
+                    selectedFootageClipId = initialTimeline.clips.firstOrNull()?.id
+                    videoUri = initialTimeline.clips.firstOrNull()?.sourceUri?.let(Uri::parse)
+                    savedPreferences.edit()
+                        .putString("last_video_uri", videoUri?.toString())
+                        .apply()
                     captionWords = emptyList()
                     captionStyle = CaptionStyleConfig()
-                    format = "9:16"
-                    persistFootageTimeline(footageTimeline.copy(clips = footageTimeline.clips.map { clip ->
-                        clip.copy(canvasScale = 1f, canvasOffsetX = 0f, canvasOffsetY = 0f, canvasScaleLandscape = 1f, canvasOffsetXLandscape = 0f, canvasOffsetYLandscape = 0f)
-                    }))
+                    format = savedPreferences.getString("format_initial_v1", "9:16") ?: "9:16"
                     voiceEnhancementStrength = 0.8f
                     zoomKeyframes = emptyList()
+                    transitionConfigs = emptyMap()
                     transitionStyle = "Cut"
                     transitionDurationMs = 350
                     manualCutRanges = emptyList()
@@ -1128,6 +1148,7 @@ private fun GitzHome() {
                     visualUri = null
                     visualDurationSeconds = 2
                     savedPreferences.edit().remove("visual_uri").apply()
+                    previewStatus = "Proyek dikembalikan ke kondisi awal setelah impor footage."
                     captionStatus = "Semua pengaturan edit dikembalikan ke awal."
                     captionSuccessMessage = null
                     previewStatus = "Preview dikembalikan ke video asli."
