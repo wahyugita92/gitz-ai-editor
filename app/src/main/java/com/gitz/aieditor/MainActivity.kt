@@ -2026,11 +2026,7 @@ private fun VideoPreview(
     }
     var canvasGuideX by remember(playlist.map { it.id }) { mutableStateOf(0) }
     var canvasGuideY by remember(playlist.map { it.id }) { mutableStateOf(0) }
-    var canvasFillSnapEdges by remember(playlist.map { it.id }) { mutableStateOf(setOf<String>()) }
-    // A canvas-format change changes the FIT geometry. Clear guides from the old frame
-    // so no edge indicator survives with coordinates from the previous orientation.
     LaunchedEffect(outputFormat, sourceAspectRatio, activeClipIndex) {
-        canvasFillSnapEdges = emptySet()
         canvasGuideX = 0
         canvasGuideY = 0
     }
@@ -2338,8 +2334,8 @@ DisposableEffect(player) {
                               pan.x / size.width.coerceAtLeast(1).toFloat(),
                               pan.y / size.height.coerceAtLeast(1).toFloat()
                           )
-                          val snapDistanceX = 2.dp.toPx() / size.width.coerceAtLeast(1).toFloat()
-                          val snapDistanceY = 2.dp.toPx() / size.height.coerceAtLeast(1).toFloat()
+                          val snapDistanceX = 8.dp.toPx() / size.width.coerceAtLeast(1).toFloat()
+                          val snapDistanceY = 8.dp.toPx() / size.height.coerceAtLeast(1).toFloat()
 
                           // Use the actual FIT-rendered source bounds for each axis.
                           // A generic (scale - 1) offset is wrong whenever FIT letterboxes
@@ -2348,61 +2344,29 @@ DisposableEffect(player) {
                           val fitHeight = minOf(1f, previewRatio / sourceAspectRatio)
                           val effectiveScale = currentKeyframeScale * nextScale
                           fun snapAxis(
-                              raw: Float,
-                              fittedExtent: Float,
-                              snapDistance: Float
-                          ): Pair<Float, Int> {
-                              val edgeOffset = (fittedExtent * effectiveScale - 1f) / 2f
-                              val candidates = listOf(
-                                  Triple(0f, 1, kotlin.math.abs(raw)),
-                                  Triple(edgeOffset, 2, kotlin.math.abs(raw - edgeOffset)),
-                                  Triple(-edgeOffset, 2, kotlin.math.abs(raw + edgeOffset))
-                              )
-                              val nearest = candidates.minByOrNull { it.third }
-                              return if (nearest != null && nearest.third <= snapDistance) {
-                                  nearest.first to nearest.second
-                              } else {
-                                  raw to 0
-                              }
-                          }
+                               raw: Float,
+                               fittedExtent: Float,
+                               keyframeOffset: Float,
+                               snapDistance: Float
+                           ): Pair<Float, Int> {
+                               val halfExtent = fittedExtent * effectiveScale / 2f
+                               val keyOffset = keyframeOffset * 0.5f
+                               val candidates = listOf(
+                                   Triple(-keyOffset, 1, kotlin.math.abs(raw + keyOffset)),
+                                   Triple(-0.5f + halfExtent - keyOffset, 2, kotlin.math.abs(raw - (-0.5f + halfExtent - keyOffset))),
+                                   Triple(0.5f - halfExtent - keyOffset, 3, kotlin.math.abs(raw - (0.5f - halfExtent - keyOffset)))
+                               )
+                               val nearest = candidates.minByOrNull { it.third }
+                               return if (nearest != null && nearest.third <= snapDistance) nearest.first to nearest.second else raw to 0
+                           }
 
-                          val snappedX = snapAxis(rawOffset.x, fitWidth, snapDistanceX)
-                          val snappedY = snapAxis(rawOffset.y, fitHeight, snapDistanceY)
-                          manualCanvasOffsets[clipId] = Offset(snappedX.first, snappedY.first)
+                           val snappedX = snapAxis(rawOffset.x, fitWidth, currentKeyframeX, snapDistanceX)
+                           val snappedY = snapAxis(rawOffset.y, fitHeight, currentKeyframeY, snapDistanceY)
+                           manualCanvasOffsets[clipId] = Offset(snappedX.first, snappedY.first)
                           manualCanvasScales[clipId] = nextScale
                           onCanvasTransformLiveChange(clipId, nextScale, snappedX.first, snappedY.first)
                           canvasGuideX = snappedX.second
                           canvasGuideY = snappedY.second
-                          // Red border appears shortly before each transformed video edge
-                          // reaches the playback canvas boundary. This visual threshold is
-                          // independent from the 2dp Zoom magnet and Pan snap distances.
-                          // Match the exact translation applied by graphicsLayer:
-                          // manual offsets use full-frame units; keyframe offsets use half-frame units.
-                          val centerX = snappedX.first + currentKeyframeX * 0.5f
-                          val centerY = snappedY.first + currentKeyframeY * 0.5f
-                          // PlayerView uses FIT before the graphics-layer zoom. Calculate
-                          // the actual visible video bounds, including letterboxing, rather
-                          // than treating the source as if it always filled the preview frame.
-                          val halfVideoWidth = fitWidth * effectiveScale / 2f
-                          val halfVideoHeight = fitHeight * effectiveScale / 2f
-                          // Catch both near-contact samples and a gesture sample that jumps
-                          // across the exact boundary between two pointer events.
-                          val contactToleranceX = 4.dp.toPx() / size.width.coerceAtLeast(1).toFloat()
-                          val contactToleranceY = 4.dp.toPx() / size.height.coerceAtLeast(1).toFloat()
-                          val videoLeft = centerX - halfVideoWidth
-                          val videoRight = centerX + halfVideoWidth
-                          val videoTop = centerY - halfVideoHeight
-                          val videoBottom = centerY + halfVideoHeight
-                          // A side is red only while its current edge is actually at
-                          // the matching playback boundary. Crossing/passing the boundary
-                          // must never activate the indicator on its own.
-                          canvasFillSnapEdges = buildSet {
-                              if (kotlin.math.abs(videoLeft + 0.5f) <= contactToleranceX) add("left")
-                              if (kotlin.math.abs(videoRight - 0.5f) <= contactToleranceX) add("right")
-                              if (kotlin.math.abs(videoTop + 0.5f) <= contactToleranceY) add("top")
-                              if (kotlin.math.abs(videoBottom - 0.5f) <= contactToleranceY) add("bottom")
-                          }
-
                           guideClearJob?.cancel()
                           guideClearJob = guideScope.launch {
                               delay(300)
@@ -2467,24 +2431,6 @@ DisposableEffect(player) {
                 )
             )
         }
-        if (canvasFillSnapEdges.isNotEmpty()) {
-            Canvas(Modifier.fillMaxSize()) {
-                val red = Color.Red
-                val stroke = 1.5.dp.toPx()
-                if ("left" in canvasFillSnapEdges) {
-                    drawLine(red, Offset(stroke / 2f, 0f), Offset(stroke / 2f, size.height), stroke)
-                }
-                if ("right" in canvasFillSnapEdges) {
-                    drawLine(red, Offset(size.width - stroke / 2f, 0f), Offset(size.width - stroke / 2f, size.height), stroke)
-                }
-                if ("top" in canvasFillSnapEdges) {
-                    drawLine(red, Offset(0f, stroke / 2f), Offset(size.width, stroke / 2f), stroke)
-                }
-                if ("bottom" in canvasFillSnapEdges) {
-                    drawLine(red, Offset(0f, size.height - stroke / 2f), Offset(size.width, size.height - stroke / 2f), stroke)
-                }
-            }
-        }
         if (canvasGuideX != 0 || canvasGuideY != 0) {
             Canvas(Modifier.fillMaxSize()) {
                 val guideColor = Color(0xFF35D7FF)
@@ -2493,12 +2439,14 @@ DisposableEffect(player) {
                     drawLine(guideColor, Offset(size.width / 2f, 0f), Offset(size.width / 2f, size.height), guideWidth)
                 } else if (canvasGuideX == 2) {
                     drawLine(guideColor, Offset(1.dp.toPx(), 0f), Offset(1.dp.toPx(), size.height), guideWidth)
+                } else if (canvasGuideX == 3) {
                     drawLine(guideColor, Offset(size.width - 1.dp.toPx(), 0f), Offset(size.width - 1.dp.toPx(), size.height), guideWidth)
                 }
                 if (canvasGuideY == 1) {
                     drawLine(guideColor, Offset(0f, size.height / 2f), Offset(size.width, size.height / 2f), guideWidth)
                 } else if (canvasGuideY == 2) {
                     drawLine(guideColor, Offset(0f, 1.dp.toPx()), Offset(size.width, 1.dp.toPx()), guideWidth)
+                } else if (canvasGuideY == 3) {
                     drawLine(guideColor, Offset(0f, size.height - 1.dp.toPx()), Offset(size.width, size.height - 1.dp.toPx()), guideWidth)
                 }
             }
@@ -2522,20 +2470,10 @@ DisposableEffect(player) {
             val stroke = 1.5.dp.toPx()
             val inset = stroke / 2f
             val markLength = 4.dp.toPx()
-            // Draw white only on edges not currently replaced by the red Snap border.
-            // This keeps a single, consistent stroke instead of stacking white and red.
-            if ("top" !in canvasFillSnapEdges) {
-                drawLine(guideColor, Offset(inset, inset), Offset(size.width - inset, inset), stroke)
-            }
-            if ("bottom" !in canvasFillSnapEdges) {
-                drawLine(guideColor, Offset(inset, size.height - inset), Offset(size.width - inset, size.height - inset), stroke)
-            }
-            if ("left" !in canvasFillSnapEdges) {
-                drawLine(guideColor, Offset(inset, inset), Offset(inset, size.height - inset), stroke)
-            }
-            if ("right" !in canvasFillSnapEdges) {
-                drawLine(guideColor, Offset(size.width - inset, inset), Offset(size.width - inset, size.height - inset), stroke)
-            }
+            drawLine(guideColor, Offset(inset, inset), Offset(size.width - inset, inset), stroke)
+            drawLine(guideColor, Offset(inset, size.height - inset), Offset(size.width - inset, size.height - inset), stroke)
+            drawLine(guideColor, Offset(inset, inset), Offset(inset, size.height - inset), stroke)
+            drawLine(guideColor, Offset(size.width - inset, inset), Offset(size.width - inset, size.height - inset), stroke)
             val centerX = size.width / 2f
             val centerY = size.height / 2f
             // Each short mark touches the border and extends inward.
