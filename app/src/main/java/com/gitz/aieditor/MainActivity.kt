@@ -805,6 +805,40 @@ private fun GitzHome() {
                     onCaptionPositionChange = { x, y -> captionStyle = captionStyle.copy(offsetX = x, offsetY = y) },
                     onCaptionFontSizeChange = { size -> captionStyle = captionStyle.copy(fontSizeSp = size.coerceIn(12f, 48f)) },
                     onResetClick = { resetEditDialogOpen = true },
+                    onSplitClick = {
+                        val clipIndex = footageTimeline.clips.indexOfFirst { it.id == selectedFootageClipId }
+                        val clip = footageTimeline.clips.getOrNull(clipIndex)
+                        if (clip != null && clipIndex >= 0) {
+                            val clipStartMs = footageTimeline.clips.take(clipIndex).sumOf { it.durationMs }
+                            val offsetInClipMs = previewPlayheadPositionMs - clipStartMs
+                            if (offsetInClipMs > 0L && offsetInClipMs < clip.durationMs) {
+                                val splitSourceMs = clip.trimStartMs + offsetInClipMs
+                                val secondClipId = java.util.UUID.randomUUID().toString()
+                                val firstPart = clip.copy(trimEndMs = splitSourceMs)
+                                val secondPart = clip.copy(id = secondClipId, trimStartMs = splitSourceMs)
+                                val updatedClips = footageTimeline.clips.toMutableList().apply {
+                                    set(clipIndex, firstPart)
+                                    add(clipIndex + 1, secondPart)
+                                }
+                                val nextClip = footageTimeline.clips.getOrNull(clipIndex + 1)
+                                if (nextClip != null) {
+                                    val oldBoundary = "${clip.id}|${nextClip.id}"
+                                    val nextBoundary = "${secondClipId}|${nextClip.id}"
+                                    val oldTransition = transitionConfigs[oldBoundary]
+                                    if (oldTransition != null) {
+                                        transitionConfigs = transitionConfigs.toMutableMap().apply {
+                                            remove(oldBoundary)
+                                            put(nextBoundary, oldTransition)
+                                        }
+                                    }
+                                }
+                                persistFootageTimeline(FootageTimeline(updatedClips))
+                                previewGeneration += 1L
+                                previewClips = null
+                                captionStatus = "Klip berhasil dibagi pada posisi playhead."
+                            }
+                        }
+                    },
                     isExporting = isExporting)
                 }
             }
@@ -1946,6 +1980,7 @@ private fun VideoPreview(
     onCaptionPositionChange: (Float, Float) -> Unit,
     onCaptionFontSizeChange: (Float) -> Unit,
     onResetClick: () -> Unit,
+    onSplitClick: () -> Unit,
     isExporting: Boolean
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -2519,6 +2554,19 @@ DisposableEffect(player) {
           Spacer(Modifier.width(12.dp))
           Spacer(Modifier.width(8.dp))
           TextAction("Reset", enabled = !isExporting, onClick = onResetClick)
+      }
+      Row(
+          modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+          horizontalArrangement = Arrangement.Center,
+          verticalAlignment = Alignment.CenterVertically
+      ) {
+          TextAction("SPLIT", enabled = !isExporting, onClick = {
+              if (player.isPlaying || player.playWhenReady) {
+                  player.pause()
+                  isPlaying = false
+              }
+              onSplitClick()
+          })
       }
     }
 }
