@@ -15,7 +15,11 @@ data class FootageClip(
     /** Per-footage Canvas transform. Offsets are normalized to the output frame size. */
     val canvasScale: Float = 1f,
     val canvasOffsetX: Float = 0f,
-    val canvasOffsetY: Float = 0f
+    val canvasOffsetY: Float = 0f,
+    /** Independent 16:9 transform; legacy fields above remain the 9:16 transform. */
+    val canvasScaleLandscape: Float = 1f,
+    val canvasOffsetXLandscape: Float = 0f,
+    val canvasOffsetYLandscape: Float = 0f
 ) {
     init {
         require(id.isNotBlank()) { "Clip id cannot be blank." }
