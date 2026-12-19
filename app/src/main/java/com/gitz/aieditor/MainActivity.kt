@@ -849,7 +849,7 @@ private fun GitzHome() {
 
     Column(
         modifier = Modifier.fillMaxSize().background(Background).padding(horizontal = 5.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -2480,11 +2480,9 @@ DisposableEffect(player) {
               "16:9" -> 16f / 9f
               else -> sourceAspectRatio.coerceIn(0.35f, 3f)
           }
-          // Reserve enough vertical space for the PLAY/PAUSE row, fit/fill
-          // controls, and timeline. Previously only 8dp was reserved, so the
-          // preview frame consumed the entire weighted parent and clipped the
-          // playback controls on compact phones (including Android 8 devices).
-          val controlRoom = 96.dp
+          // Keep the playback row close to the tools below it while preserving
+          // enough room for touch controls on compact phones.
+          val controlRoom = 48.dp
           val guideScope = rememberCoroutineScope()
           val availablePreviewHeight = (maxHeight - controlRoom).coerceAtLeast(120.dp)
           val frameHeight = minOf(520.dp, maxWidth / previewRatio, availablePreviewHeight)
