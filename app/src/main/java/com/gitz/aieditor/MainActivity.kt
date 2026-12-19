@@ -922,7 +922,7 @@ private fun GitzHome() {
             } else {
                 Box(Modifier.fillMaxWidth()) {
                 VideoPreview(playlist = footageTimeline.clips.ifEmpty { listOf(FootageClip("single", videoUri!!.toString(), 1L, label = "Footage")) }, selectedClipId = selectedFootageClipId, words = captionWords, captionStyle = captionStyle, clips = if (footageTimeline.clips.size <= 1) previewClips else null,
-                    previewGeneration = previewGeneration, outputFormat = format, overlayImageUri = overlayImageUri,
+                    previewGeneration = previewGeneration, outputFormat = format, overlayImageUri = overlayImageUri, overlayClips = overlayTimeline.clips,
                     onCanvasTransformLiveChange = { clipId, scale, offsetX, offsetY ->
                         liveCanvasTransforms = liveCanvasTransforms + ((format + "|" + clipId) to Triple(scale, offsetX, offsetY))
                     },
@@ -2199,6 +2199,7 @@ private fun VideoPreview(
     previewGeneration: Long,
     outputFormat: String,
     overlayImageUri: Uri?,
+    overlayClips: List<OverlayClip>,
     onCanvasTransformLiveChange: (String, Float, Float, Float) -> Unit,
     onCanvasTransformChange: (String, Float, Float, Float) -> Unit,
     editingStyle: String,
@@ -2698,6 +2699,47 @@ DisposableEffect(player) {
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Fit
             )
+        }
+
+        // Timed still-image overlays are decoded off the UI thread and only
+        // composited while the playhead is inside each clip's timeline range.
+        val activeImageOverlays = overlayClips.filter {
+            it.mediaType == OverlayMediaType.IMAGE &&
+                positionMs >= it.positionMs && positionMs < it.endPositionMs
+        }
+        var timedOverlayBitmaps by remember { mutableStateOf<Map<String, Bitmap>>(emptyMap()) }
+        LaunchedEffect(activeImageOverlays.map { it.id to it.sourceUri }) {
+            timedOverlayBitmaps = withContext(Dispatchers.IO) {
+                activeImageOverlays.mapNotNull { clip ->
+                    val bitmap = runCatching {
+                        val uri = Uri.parse(clip.sourceUri)
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                        var sample = 1
+                        val largest = maxOf(bounds.outWidth, bounds.outHeight)
+                        while (largest > 1280 * sample && sample < 16) sample *= 2
+                        val options = BitmapFactory.Options().apply { inSampleSize = sample }
+                        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+                    }.getOrNull()
+                    if (bitmap != null) clip.id to bitmap else null
+                }.toMap()
+            }
+        }
+        activeImageOverlays.forEach { clip ->
+            timedOverlayBitmaps[clip.id]?.let { bitmap ->
+                Image(
+                    bitmap = bitmap.asImageBitmap(),
+                    contentDescription = clip.label,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize().graphicsLayer {
+                        alpha = clip.opacity
+                        scaleX = clip.scale
+                        scaleY = clip.scale
+                        translationX = clip.offsetX * size.width
+                        translationY = clip.offsetY * size.height
+                    }
+                )
+            }
         }
         activeDipOverlay?.let { (color, alpha) ->
             Box(
