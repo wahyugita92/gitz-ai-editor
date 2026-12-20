@@ -2673,8 +2673,11 @@ DisposableEffect(player) {
           // Keep the playback row close to the tools below it while preserving
           // enough room for touch controls on compact phones.
           val controlRoom = 48.dp
+          // Preserve the Portrait canvas size from before the timeline heading
+          // and selected-clip footer were removed; Landscape remains unchanged.
+          val removedTimelineUiRoom = if (outputFormat == "9:16") 48.dp else 0.dp
           val guideScope = rememberCoroutineScope()
-          val availablePreviewHeight = (maxHeight - controlRoom).coerceAtLeast(120.dp)
+          val availablePreviewHeight = (maxHeight - controlRoom - removedTimelineUiRoom).coerceAtLeast(120.dp)
           val frameHeight = minOf(520.dp, maxWidth / previewRatio, availablePreviewHeight)
           val frameWidth = frameHeight * previewRatio
           Box(
