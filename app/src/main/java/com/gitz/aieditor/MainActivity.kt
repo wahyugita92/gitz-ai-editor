@@ -1082,7 +1082,6 @@ private fun GitzHome() {
                 overlayClips = overlayTimeline.clips,
                 selectedOverlayClipId = selectedOverlayClipId,
                 onOverlayClipSelect = { selectedOverlayClipId = it; overlaySettingsOpen = true },
-                onAddOverlayMedia = { addMediaDialogOpen = true },
                 onRemoveOverlayClip = { id ->
                     persistOverlayTimeline(overlayTimeline.remove(id))
                     if (selectedOverlayClipId == id) {
@@ -3011,7 +3010,6 @@ private fun TimelineEditor(
     overlayClips: List<OverlayClip>,
     selectedOverlayClipId: String?,
     onOverlayClipSelect: (String) -> Unit,
-    onAddOverlayMedia: () -> Unit,
     onRemoveOverlayClip: (String) -> Unit,
     overlayImageUri: Uri?,
     onAddOverlayImage: () -> Unit,
@@ -3393,7 +3391,6 @@ private fun TimelineEditor(
                             .clip(RoundedCornerShape(4.dp))
                             .background(Color(0xFF111B25))
                             .border(1.dp, Color(0xFF30485A), RoundedCornerShape(4.dp))
-                            .clickable(enabled = enabled, onClick = onAddOverlayMedia)
                     ) {
                         overlayClips.forEach { overlay ->
                             val clipX = timelineTimeToPx(overlay.positionMs).dp
@@ -3428,7 +3425,7 @@ private fun TimelineEditor(
                             }
                         }
                         if (overlayClips.isEmpty()) {
-                            Text("Ketuk + untuk menambahkan gambar atau video", Modifier.align(Alignment.CenterStart).padding(horizontal = 7.dp),
+                            Text("Belum ada klip overlay", Modifier.align(Alignment.CenterStart).padding(horizontal = 7.dp),
                                 color = Color(0xFF8FAFC3), fontSize = 8.sp)
                         }
                     }
