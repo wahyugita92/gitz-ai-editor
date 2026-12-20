@@ -33,13 +33,25 @@ data class OverlayCompositionLayerPlan(
 data class BuiltOverlayCompositionLayer(
     val overlayId: String,
     val sequence: EditedMediaItemSequence,
-    val settings: OverlaySettings
+    val settings: OverlaySettings,
+    val timelineStartMs: Long,
+    val timelineEndMs: Long
 )
 
 internal fun overlayLayerIndexForInput(inputId: Int, layerCount: Int): Int =
     layerCount - 1 - inputId
 
 internal fun mainVideoInputIndex(inputCount: Int): Int = inputCount - 1
+
+internal fun isOverlayLayerVisibleAt(
+    presentationTimeUs: Long,
+    startMs: Long,
+    endMs: Long
+): Boolean {
+    val startUs = startMs * 1000L
+    val endUs = endMs * 1000L
+    return presentationTimeUs >= startUs && presentationTimeUs < endUs
+}
 
 object OverlayCompositionLayerPlanner {
     fun plan(
@@ -113,26 +125,44 @@ object OverlayCompositionLayerFactory {
                 .setOverlayFrameAnchor(0f, 0f)
                 .setBackgroundFrameAnchor(plan.offsetX, plan.offsetY)
                 .build()
-            BuiltOverlayCompositionLayer(plan.overlayId, sequenceBuilder.build(), settings)
+            BuiltOverlayCompositionLayer(
+                plan.overlayId,
+                sequenceBuilder.build(),
+                settings,
+                startMs,
+                endMs
+            )
         }
     }
 
     fun compositorSettings(
-        layerSettings: List<OverlaySettings>
+        layers: List<BuiltOverlayCompositionLayer>
     ): VideoCompositorSettings = object : VideoCompositorSettings {
-        // Composition's compositor draws the first registered input on top.
         // The main VIDEO sequence is deliberately placed last, so it is the bottom layer.
-        override fun getOutputSize(inputSizes: List<Size>): Size = inputSizes[mainVideoInputIndex(inputSizes.size)]
+        override fun getOutputSize(inputSizes: List<Size>): Size =
+            inputSizes[mainVideoInputIndex(inputSizes.size)]
 
         override fun getOverlaySettings(inputId: Int, presentationTimeUs: Long): OverlaySettings {
-            // Sequences are ordered highest-z overlay first, then lower-z overlays,
-            // with the main VIDEO sequence last.
-            val layerIndex = overlayLayerIndexForInput(inputId, layerSettings.size)
-            return if (layerIndex in layerSettings.indices) {
-                layerSettings[layerIndex]
+            // Composition inputs are registered in reverse OVERLAY order, with main VIDEO last.
+            // addGap() produces a placeholder frame, not transparency. Explicitly hide each
+            // overlay input outside its own active interval so another layer/main video shows
+            // through instead of a black/flash frame at clip boundaries.
+            val layerIndex = overlayLayerIndexForInput(inputId, layers.size)
+            if (layerIndex !in layers.indices) {
+                return VideoCompositorSettings.DEFAULT.getOverlaySettings(inputId, presentationTimeUs)
+            }
+            val layer = layers[layerIndex]
+            return if (
+                isOverlayLayerVisibleAt(
+                    presentationTimeUs,
+                    layer.timelineStartMs,
+                    layer.timelineEndMs
+                )
+            ) {
+                layer.settings
             } else {
-                VideoCompositorSettings.DEFAULT.getOverlaySettings(inputId, presentationTimeUs)
+                StaticOverlaySettings.Builder().setAlphaScale(0f).build()
             }
         }
     }
-}
+}}
