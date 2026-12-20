@@ -2873,8 +2873,21 @@ DisposableEffect(player) {
             }
         }?.takeIf { activeVideoOverlay.id !in readyVideoOverlayIds }
 
+        // Keep the final decoded frame of an overlay visible briefly after OUT.
+        // The same keyed player remains composed across the active -> ending
+        // transition, so the main preview cannot flash through while its frame
+        // catches up at the handoff.
+        val endingVideoOverlay = if (activeVideoOverlay == null) {
+            overlayClips.lastOrNull { clip ->
+                clip.isVideo &&
+                    positionMs >= clip.endPositionMs &&
+                    positionMs < clip.endPositionMs + overlayCutToleranceMs
+            }
+        } else null
+
         val videoPreviewLayers = buildList {
             outgoingVideoOverlay?.let { add(Triple(it, false, true)) }
+            endingVideoOverlay?.let { add(Triple(it, false, true)) }
             activeVideoOverlay?.let { add(Triple(it, true, true)) }
             nextVideoOverlay?.let { add(Triple(it, false, false)) }
         }
@@ -2888,7 +2901,7 @@ DisposableEffect(player) {
                     isMainPlaying = isPlaying,
                     isClipActive = clipIsActive,
                     showSurface = showSurface,
-                    holdLastFrame = !clipIsActive && clip.id == outgoingVideoOverlay?.id,
+                    holdLastFrame = !clipIsActive && (clip.id == outgoingVideoOverlay?.id || clip.id == endingVideoOverlay?.id),
                     onFirstFrameRendered = {
                         readyVideoOverlayIds = readyVideoOverlayIds + clip.id
                     },
