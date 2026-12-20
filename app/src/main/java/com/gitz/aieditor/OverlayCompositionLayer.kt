@@ -115,15 +115,18 @@ object OverlayCompositionLayerFactory {
     fun compositorSettings(
         layerSettings: List<OverlaySettings>
     ): VideoCompositorSettings = object : VideoCompositorSettings {
-        override fun getOutputSize(inputSizes: List<Size>): Size = inputSizes.first()
+        // Composition's compositor draws the first registered input on top.
+        // The main VIDEO sequence is deliberately placed last, so it is the bottom layer.
+        override fun getOutputSize(inputSizes: List<Size>): Size = inputSizes.last()
 
         override fun getOverlaySettings(inputId: Int, presentationTimeUs: Long): OverlaySettings {
-            // Input 0 is the main VIDEO track; each subsequent input is one OVERLAY slice.
-            return if (inputId == 0) {
-                VideoCompositorSettings.DEFAULT.getOverlaySettings(inputId, presentationTimeUs)
+            // Sequences are ordered highest-z overlay first, then lower-z overlays,
+            // with the main VIDEO sequence last.
+            val layerIndex = layerSettings.lastIndex - inputId
+            return if (layerIndex in layerSettings.indices) {
+                layerSettings[layerIndex]
             } else {
-                layerSettings.getOrNull(inputId - 1)
-                    ?: VideoCompositorSettings.DEFAULT.getOverlaySettings(inputId, presentationTimeUs)
+                VideoCompositorSettings.DEFAULT.getOverlaySettings(inputId, presentationTimeUs)
             }
         }
     }
