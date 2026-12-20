@@ -1082,7 +1082,7 @@ private fun GitzHome() {
                 overlayClips = overlayTimeline.clips,
                 selectedOverlayClipId = selectedOverlayClipId,
                 onOverlayClipSelect = { selectedOverlayClipId = it; overlaySettingsOpen = true },
-                onAddOverlayMedia = { overlayImagePicker.launch(arrayOf("image/*")) },
+                onAddOverlayMedia = { addMediaDialogOpen = true },
                 onRemoveOverlayClip = { id ->
                     persistOverlayTimeline(overlayTimeline.remove(id))
                     if (selectedOverlayClipId == id) {
