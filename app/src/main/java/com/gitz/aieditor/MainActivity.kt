@@ -780,6 +780,7 @@ private fun GitzHome() {
                             val totalDurationMs: Long
                             val removedDurationMs: Long
                             val outputClipCount: Int
+                            val renderSegments: List<OverlayRenderSegment>
                             val editedItems = if (renderTimeline.size == 1) {
                                 // A single timeline footage is exported as-is; do not silently run
                                 // silence analysis/Auto Cut unless the user explicitly chooses that workflow.
@@ -807,6 +808,7 @@ private fun GitzHome() {
                                     singleTimelineOffsetMs += segment.durationMs
                                     segment
                                 }
+                                renderSegments = singleRenderSegments
                                 val imageOverlayClips = overlayTimeline.clips.filter {
                                     it.mediaType == OverlayMediaType.IMAGE
                                 }
@@ -850,6 +852,14 @@ private fun GitzHome() {
                                 totalDurationMs = renderTimeline.sumOf { it.durationMs }
                                 removedDurationMs = 0L
                                 outputClipCount = renderTimeline.size
+                                var multiTimelineOffsetMs = 0L
+                                renderSegments = renderTimeline.map { clip ->
+                                    OverlayRenderSegment(
+                                        footageId = clip.id,
+                                        timelineStartMs = multiTimelineOffsetMs,
+                                        durationMs = clip.durationMs
+                                    ).also { multiTimelineOffsetMs += it.durationMs }
+                                }
                                 SilenceAutoEditor.createTimelineEditedItems(
                                     context = context,
                                     footage = renderTimeline,
@@ -880,7 +890,27 @@ private fun GitzHome() {
                             transformerHandler.post {
                                 try {
                                     val videoSequence = EditedMediaItemSequence.Builder(editedItems).build()
-                                    val composition = Composition.Builder(listOf(videoSequence)).build()
+                                    val videoOverlayPlans = OverlayVideoSequencePlanner.plan(
+                                        overlayTimeline.clips,
+                                        renderSegments
+                                    )
+                                    val builtVideoOverlays = OverlayVideoSequenceFactory.build(
+                                        videoOverlayPlans,
+                                        renderSegments.maxOfOrNull { it.timelineEndMs } ?: 0L
+                                    )
+                                    val compositionSequences = buildList {
+                                        add(videoSequence)
+                                        builtVideoOverlays.forEach { add(it.sequence) }
+                                    }
+                                    val compositionBuilder = Composition.Builder(compositionSequences)
+                                    if (builtVideoOverlays.isNotEmpty()) {
+                                        compositionBuilder.setVideoCompositorSettings(
+                                            OverlayVideoSequenceFactory.compositorSettings(
+                                                builtVideoOverlays.map { it.settings }
+                                            )
+                                        )
+                                    }
+                                    val composition = compositionBuilder.build()
                                     val transformer = Transformer.Builder(context)
                                         .addListener(object : Transformer.Listener {
                                             override fun onCompleted(composition: Composition, exportResult: ExportResult) {
