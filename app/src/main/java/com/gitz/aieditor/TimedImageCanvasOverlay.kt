@@ -76,20 +76,25 @@ class TimedImageCanvasOverlay(
     }
 
     private companion object {
-        fun decode(context: Context, uri: Uri): Bitmap? = try {
-            val resolver = context.contentResolver
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-            var sample = 1
-            while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 1280) sample *= 2
-            val options = BitmapFactory.Options().apply {
-                inSampleSize = sample
-                inPreferredConfig = Bitmap.Config.ARGB_8888
+        fun decode(context: Context, uri: Uri): Bitmap? {
+            return try {
+                val resolver = context.contentResolver
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                    null
+                } else {
+                    var sample = 1
+                    while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 1280) sample *= 2
+                    val options = BitmapFactory.Options().apply {
+                        inSampleSize = sample
+                        inPreferredConfig = Bitmap.Config.ARGB_8888
+                    }
+                    resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+                }
+            } catch (_: Exception) {
+                null
             }
-            resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
-        } catch (_: Exception) {
-            null
         }
     }
 }
