@@ -2842,6 +2842,21 @@ DisposableEffect(player) {
                 )
             }
         }
+
+        // Keep one video decoder active at a time for API 27 / low-memory devices.
+        // When multiple video overlays overlap, the last active video in lane order
+        // is the topmost visible video layer.
+        val activeVideoOverlay = overlayClips.lastOrNull {
+            it.isVideo && positionMs >= it.positionMs && positionMs < it.endPositionMs
+        }
+        activeVideoOverlay?.let { clip ->
+            TimedVideoOverlayPreview(
+                clip = clip,
+                timelinePositionMs = positionMs,
+                isMainPlaying = isPlaying,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
         // Release decoded preview bitmaps when the active overlay set changes
         // or the preview leaves composition. This prevents old images accumulating
         // in memory while scrubbing between overlay clips on low-memory devices.
