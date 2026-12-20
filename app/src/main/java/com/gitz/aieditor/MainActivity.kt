@@ -2869,38 +2869,27 @@ DisposableEffect(player) {
             }
         }?.takeIf { readyVideoOverlayId != activeVideoOverlay?.id }
 
-        outgoingVideoOverlay?.let { clip ->
-            TimedVideoOverlayPreview(
-                clip = clip,
-                timelinePositionMs = clip.endPositionMs,
-                isMainPlaying = false,
-                isClipActive = false,
-                showSurface = true,
-                modifier = Modifier.fillMaxSize()
-            )
+        val videoPreviewLayers = buildList {
+            outgoingVideoOverlay?.let { add(Triple(it, false, true)) }
+            activeVideoOverlay?.let { add(Triple(it, true, true)) }
+            nextVideoOverlay?.let { add(Triple(it, false, false)) }
         }
-        activeVideoOverlay?.let { clip ->
-            TimedVideoOverlayPreview(
-                clip = clip,
-                timelinePositionMs = positionMs,
-                isMainPlaying = isPlaying,
-                isClipActive = true,
-                showSurface = true,
-                onFirstFrameRendered = { readyVideoOverlayId = clip.id },
-                modifier = Modifier.fillMaxSize()
-            )
-        }
-        // Prepare B during A's final 750 ms, but do not let its pre-roll replace
-        // A in the visible preview before B's timeline position.
-        nextVideoOverlay?.let { clip ->
-            TimedVideoOverlayPreview(
-                clip = clip,
-                timelinePositionMs = clip.positionMs,
-                isMainPlaying = false,
-                isClipActive = false,
-                showSurface = false,
-                modifier = Modifier.fillMaxSize()
-            )
+        // A single keyed call site lets the preloaded B player become the active
+        // player without being destroyed/recreated at the cut.
+        videoPreviewLayers.forEach { (clip, clipIsActive, showSurface) ->
+            androidx.compose.runtime.key(clip.id) {
+                TimedVideoOverlayPreview(
+                    clip = clip,
+                    timelinePositionMs = if (clipIsActive) positionMs else clip.positionMs,
+                    isMainPlaying = isPlaying,
+                    isClipActive = clipIsActive,
+                    showSurface = showSurface,
+                    onFirstFrameRendered = if (clipIsActive) {
+                        { readyVideoOverlayId = clip.id }
+                    } else null,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
         }
         // Release decoded preview bitmaps when the active overlay set changes
         // or the preview leaves composition. This prevents old images accumulating
