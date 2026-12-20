@@ -2846,14 +2846,21 @@ DisposableEffect(player) {
         // Keep one video decoder active at a time for API 27 / low-memory devices.
         // When multiple video overlays overlap, the last active video in lane order
         // is the topmost visible video layer.
-        val activeVideoOverlay = overlayClips.lastOrNull {
-            it.isVideo && positionMs >= it.positionMs && positionMs < it.endPositionMs
+        // Prepare the next video overlay shortly before its first visible frame.
+        // This gives ExoPlayer time to initialize its decoder before the surface appears.
+        val videoOverlayPreloadWindowMs = 750L
+        val preloadedVideoOverlay = overlayClips.lastOrNull {
+            it.isVideo &&
+                positionMs >= (it.positionMs - videoOverlayPreloadWindowMs).coerceAtLeast(0L) &&
+                positionMs < it.endPositionMs
         }
-        activeVideoOverlay?.let { clip ->
+        preloadedVideoOverlay?.let { clip ->
+            val clipIsActive = positionMs >= clip.positionMs
             TimedVideoOverlayPreview(
                 clip = clip,
                 timelinePositionMs = positionMs,
                 isMainPlaying = isPlaying,
+                isClipActive = clipIsActive,
                 modifier = Modifier.fillMaxSize()
             )
         }
