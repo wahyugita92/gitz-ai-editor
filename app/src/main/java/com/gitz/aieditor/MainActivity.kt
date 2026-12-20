@@ -2838,6 +2838,17 @@ DisposableEffect(player) {
                 )
             }
         }
+        // Release decoded preview bitmaps when the active overlay set changes
+        // or the preview leaves composition. This prevents old images accumulating
+        // in memory while scrubbing between overlay clips on low-memory devices.
+        DisposableEffect(timedOverlayBitmaps) {
+            val bitmapsToRelease = timedOverlayBitmaps.values.toList()
+            onDispose {
+                bitmapsToRelease.forEach { bitmap ->
+                    if (!bitmap.isRecycled) bitmap.recycle()
+                }
+            }
+        }
         activeDipOverlay?.let { (color, alpha) ->
             Box(
                 modifier = Modifier.fillMaxSize()
