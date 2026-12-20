@@ -99,9 +99,10 @@ internal fun TimedVideoOverlayPreview(
     }
 
     Box(modifier = modifier.clipToBounds()) {
-        // The player is prepared during the short pre-roll window, but its
-        // surface is attached only once the clip reaches the playhead.
-        if (showSurface) AndroidView(
+        // Keep the TextureView attached during pre-roll so ExoPlayer can render
+        // and cache B's first frame before the timeline reaches its start.
+        // Alpha hides the preloaded surface without delaying decoder/surface setup.
+        AndroidView(
             factory = { viewContext ->
                 (android.view.LayoutInflater.from(viewContext)
                     .inflate(R.layout.player_preview, null, false) as PlayerView).apply {
@@ -126,7 +127,7 @@ internal fun TimedVideoOverlayPreview(
                 view.setBackgroundColor(AndroidColor.TRANSPARENT)
             },
             modifier = Modifier.fillMaxSize().graphicsLayer {
-                alpha = clip.opacity.coerceIn(0f, 1f)
+                alpha = if (showSurface) clip.opacity.coerceIn(0f, 1f) else 0f
                 scaleX = clip.scale
                 scaleY = clip.scale
                 translationX = clip.offsetX * size.width
