@@ -2,6 +2,10 @@ package com.gitz.aieditor
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertSame
+import androidx.media3.common.VideoCompositorSettings
+import androidx.media3.common.util.Size
+import androidx.media3.effect.StaticOverlaySettings
 import org.junit.Test
 
 class OverlayCompositionLayerPlannerTest {
@@ -83,4 +87,22 @@ class OverlayCompositionLayerPlannerTest {
         assertEquals(listOf(5000L, 9000L, 5000L, 9000L), plans.map { it.timelineEndMs })
         assertTrue(plans.all { it.sourceEndMs > it.sourceStartMs })
     }
+    @androidx.media3.common.util.UnstableApi
+    @Test
+    fun compositorMapsTopmostOverlayToFirstInputAndUsesMainVideoOutputSize() {
+        val bottomOverlay = StaticOverlaySettings.Builder().setScale(0.7f, 0.7f).build()
+        val topOverlay = StaticOverlaySettings.Builder().setScale(0.3f, 0.3f).build()
+        val compositor = OverlayCompositionLayerFactory.compositorSettings(
+            listOf(bottomOverlay, topOverlay)
+        )
+
+        assertSame(topOverlay, compositor.getOverlaySettings(0, 0L))
+        assertSame(bottomOverlay, compositor.getOverlaySettings(1, 0L))
+        assertEquals(Size(1920, 1080), compositor.getOutputSize(listOf(
+            Size(320, 180),
+            Size(640, 360),
+            Size(1920, 1080)
+        )))
+    }
+
 }
