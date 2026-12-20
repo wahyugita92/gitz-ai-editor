@@ -32,6 +32,7 @@ internal fun TimedVideoOverlayPreview(
     clip: OverlayClip,
     timelinePositionMs: Long,
     isMainPlaying: Boolean,
+    isClipActive: Boolean,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -56,8 +57,8 @@ internal fun TimedVideoOverlayPreview(
         }
     }
 
-    LaunchedEffect(clip.id, isMainPlaying) {
-        if (isMainPlaying) {
+    LaunchedEffect(clip.id, isMainPlaying, isClipActive) {
+        if (isMainPlaying && isClipActive) {
             player.playWhenReady = true
             player.play()
         } else {
@@ -85,7 +86,9 @@ internal fun TimedVideoOverlayPreview(
     }
 
     Box(modifier = modifier.clipToBounds()) {
-        AndroidView(
+        // The player is prepared during the short pre-roll window, but its
+        // surface is attached only once the clip reaches the playhead.
+        if (isClipActive) AndroidView(
             factory = { viewContext ->
                 (android.view.LayoutInflater.from(viewContext)
                     .inflate(R.layout.player_preview, null, false) as PlayerView).apply {
