@@ -33,6 +33,8 @@ internal fun TimedVideoOverlayPreview(
     timelinePositionMs: Long,
     isMainPlaying: Boolean,
     isClipActive: Boolean,
+    showSurface: Boolean = isClipActive,
+    onFirstFrameRendered: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -49,11 +51,15 @@ internal fun TimedVideoOverlayPreview(
 
     // Keep the secondary decoder aligned with the main editor playhead without
     // issuing a seek for every small clock difference (which causes visible stutter).
-    LaunchedEffect(clip.id, timelinePositionMs) {
-        val sourceTarget = (clip.trimStartMs + timelinePositionMs - clip.positionMs)
-            .coerceIn(clip.trimStartMs, clip.trimEndMs)
-        if (kotlin.math.abs(player.currentPosition - sourceTarget) > 450L) {
-            player.seekTo(sourceTarget)
+    LaunchedEffect(clip.id, timelinePositionMs, isClipActive) {
+        // Do not seek a held outgoing clip to its exact trim end: keeping its
+        // last decoded frame visible prevents the main footage flashing during handoff.
+        if (isClipActive) {
+            val sourceTarget = (clip.trimStartMs + timelinePositionMs - clip.positionMs)
+                .coerceIn(clip.trimStartMs, clip.trimEndMs)
+            if (kotlin.math.abs(player.currentPosition - sourceTarget) > 450L) {
+                player.seekTo(sourceTarget)
+            }
         }
     }
 
@@ -79,7 +85,14 @@ internal fun TimedVideoOverlayPreview(
     }
 
     DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onRenderedFirstFrame() {
+                onFirstFrameRendered?.invoke()
+            }
+        }
+        player.addListener(listener)
         onDispose {
+            player.removeListener(listener)
             player.pause()
             player.release()
         }
@@ -88,7 +101,7 @@ internal fun TimedVideoOverlayPreview(
     Box(modifier = modifier.clipToBounds()) {
         // The player is prepared during the short pre-roll window, but its
         // surface is attached only once the clip reaches the playhead.
-        if (isClipActive) AndroidView(
+        if (showSurface) AndroidView(
             factory = { viewContext ->
                 (android.view.LayoutInflater.from(viewContext)
                     .inflate(R.layout.player_preview, null, false) as PlayerView).apply {
