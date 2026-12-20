@@ -881,7 +881,7 @@ private fun GitzHome() {
                                     if (builtOverlayLayers.isNotEmpty()) {
                                         compositionBuilder.setVideoCompositorSettings(
                                             OverlayCompositionLayerFactory.compositorSettings(
-                                                builtOverlayLayers.map { it.settings }
+                                                builtOverlayLayers
                                             )
                                         )
                                     }
