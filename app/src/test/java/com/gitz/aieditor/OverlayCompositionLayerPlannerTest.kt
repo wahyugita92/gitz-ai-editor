@@ -90,4 +90,12 @@ class OverlayCompositionLayerPlannerTest {
         assertEquals(2, mainVideoInputIndex(inputCount = 3))
     }
 
+    @Test
+    fun overlayGapFramesAreHiddenAndActiveIntervalsAreHalfOpen() {
+        assertEquals(false, isOverlayLayerVisibleAt(999_999L, 1000L, 5000L))
+        assertEquals(true, isOverlayLayerVisibleAt(1_000_000L, 1000L, 5000L))
+        assertEquals(true, isOverlayLayerVisibleAt(4_999_999L, 1000L, 5000L))
+        assertEquals(false, isOverlayLayerVisibleAt(5_000_000L, 1000L, 5000L))
+    }
+
 }
