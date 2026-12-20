@@ -178,7 +178,8 @@ object SilenceAutoEditor {
         transitionDurationMs: Int,
         transitionConfigs: Map<String, ClipTransitionConfig> = emptyMap(),
         canvasFillMode: Boolean = false,
-        zoomKeyframes: List<ZoomKeyframe> = emptyList()
+        zoomKeyframes: List<ZoomKeyframe> = emptyList(),
+        overlayClips: List<OverlayClip> = emptyList()
     ): List<EditedMediaItem> {
         require(footage.isNotEmpty()) { "Tambahkan minimal satu footage." }
         val unsupportedTransitions = transitionConfigs.values
@@ -187,6 +188,12 @@ object SilenceAutoEditor {
         require(unsupportedTransitions.isEmpty()) {
             "Efek ${unsupportedTransitions.joinToString(", ")} belum tersedia untuk render. Pilih salah satu dari 7 transisi yang tersedia atau Cut."
         }
+        val renderSegments = footage.mapIndexed { index, clip ->
+            OverlayRenderSegment(clip.id, footage.take(index).sumOf { it.durationMs }, clip.durationMs)
+        }
+        val imageOverlays = overlayClips.filter { it.mediaType == OverlayMediaType.IMAGE }
+        val overlaySlicesByFootage = OverlayTimelineMapper.map(imageOverlays, renderSegments)
+            .groupBy { it.footageId }
         var timelineOffsetMs = 0L
         return footage.mapIndexed { index, clip ->
             val clipStartOnTimeline = timelineOffsetMs
@@ -272,6 +279,18 @@ object SilenceAutoEditor {
                 canvasOffsetX = clip.canvasOffsetX,
                 canvasOffsetY = clip.canvasOffsetY,
                 canvasFillMode = canvasFillMode,
+                timedImageOverlays = overlaySlicesByFootage[clip.id].orEmpty().mapNotNull { slice ->
+                    val overlay = imageOverlays.firstOrNull { it.id == slice.overlayId } ?: return@mapNotNull null
+                    TimedImageOverlaySpec(
+                        uri = Uri.parse(overlay.sourceUri),
+                        startMs = slice.itemStartMs,
+                        endMs = slice.itemEndMs,
+                        scale = overlay.scale,
+                        offsetX = overlay.offsetX,
+                        offsetY = overlay.offsetY,
+                        opacity = overlay.opacity
+                    )
+                }
             )
             timelineOffsetMs = clipEndOnTimeline
             items
@@ -307,6 +326,8 @@ object SilenceAutoEditor {
         canvasOffsetX: Float = 0f,
         canvasOffsetY: Float = 0f,
         canvasFillMode: Boolean = false,
+        timedImageOverlays: List<TimedImageOverlaySpec> = emptyList(),
+        timedImageOverlaysByClip: Map<Int, List<TimedImageOverlaySpec>> = emptyMap()
     ): List<EditedMediaItem> {
         var sequenceStartMs = 0L
         return clips.mapIndexed { index, (startMs, endMs) ->
@@ -380,6 +401,9 @@ object SilenceAutoEditor {
             // Cinematic style adds subtle widescreen-style black bars.
             val overlays = mutableListOf<androidx.media3.effect.TextureOverlay>()
             if (index == 0 && visualUri != null) overlays.add(ImageCutawayOverlay(context, visualUri, visualDurationSeconds * 1_000_000L))
+            (timedImageOverlays + timedImageOverlaysByClip[index].orEmpty()).forEach { spec ->
+                overlays.add(TimedImageCanvasOverlay(context, spec))
+            }
             if (editingStyle == "Cinematic") overlays.add(CinematicBarsOverlay())
             if (edgeFadeInColor != null && edgeFadeInDurationMs > 0) {
                 overlays.add(ClipFadeOverlay(
