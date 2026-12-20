@@ -36,6 +36,11 @@ data class BuiltOverlayCompositionLayer(
     val settings: OverlaySettings
 )
 
+internal fun overlayLayerIndexForInput(inputId: Int, layerCount: Int): Int =
+    layerCount - 1 - inputId
+
+internal fun mainVideoInputIndex(inputCount: Int): Int = inputCount - 1
+
 object OverlayCompositionLayerPlanner {
     fun plan(
         overlays: List<OverlayClip>,
@@ -117,12 +122,12 @@ object OverlayCompositionLayerFactory {
     ): VideoCompositorSettings = object : VideoCompositorSettings {
         // Composition's compositor draws the first registered input on top.
         // The main VIDEO sequence is deliberately placed last, so it is the bottom layer.
-        override fun getOutputSize(inputSizes: List<Size>): Size = inputSizes.last()
+        override fun getOutputSize(inputSizes: List<Size>): Size = inputSizes[mainVideoInputIndex(inputSizes.size)]
 
         override fun getOverlaySettings(inputId: Int, presentationTimeUs: Long): OverlaySettings {
             // Sequences are ordered highest-z overlay first, then lower-z overlays,
             // with the main VIDEO sequence last.
-            val layerIndex = layerSettings.lastIndex - inputId
+            val layerIndex = overlayLayerIndexForInput(inputId, layerSettings.size)
             return if (layerIndex in layerSettings.indices) {
                 layerSettings[layerIndex]
             } else {
