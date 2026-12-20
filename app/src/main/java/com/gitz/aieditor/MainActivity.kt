@@ -2843,24 +2843,62 @@ DisposableEffect(player) {
             }
         }
 
-        // Keep one video decoder active at a time for API 27 / low-memory devices.
-        // When multiple video overlays overlap, the last active video in lane order
-        // is the topmost visible video layer.
-        // Prepare the next video overlay shortly before its first visible frame.
-        // This gives ExoPlayer time to initialize its decoder before the surface appears.
+        // Keep the currently active clip visible while preparing the next one.
+        // The old implementation selected the preloaded clip instead of the active
+        // clip, hiding A up to 750 ms before B actually started.
         val videoOverlayPreloadWindowMs = 750L
-        val preloadedVideoOverlay = overlayClips.lastOrNull {
-            it.isVideo &&
-                positionMs >= (it.positionMs - videoOverlayPreloadWindowMs).coerceAtLeast(0L) &&
-                positionMs < it.endPositionMs
+        val activeVideoOverlay = overlayClips.lastOrNull {
+            it.isVideo && positionMs >= it.positionMs && positionMs < it.endPositionMs
         }
-        preloadedVideoOverlay?.let { clip ->
-            val clipIsActive = positionMs >= clip.positionMs
+        val nextVideoOverlay = overlayClips.lastOrNull {
+            it.isVideo &&
+                it.id != activeVideoOverlay?.id &&
+                positionMs >= (it.positionMs - videoOverlayPreloadWindowMs).coerceAtLeast(0L) &&
+                positionMs < it.positionMs
+        }
+        var readyVideoOverlayId by remember { mutableStateOf<String?>(null) }
+        LaunchedEffect(activeVideoOverlay?.id) {
+            readyVideoOverlayId = null
+        }
+        // For an exact A-to-B cut, hold A's last frame until B has actually
+        // rendered its first frame. This avoids exposing the main footage while
+        // B's decoder/surface is starting.
+        val outgoingVideoOverlay = activeVideoOverlay?.let { current ->
+            overlayClips.lastOrNull {
+                it.isVideo && it.id != current.id && it.endPositionMs == current.positionMs
+            }
+        }?.takeIf { readyVideoOverlayId != activeVideoOverlay?.id }
+
+        outgoingVideoOverlay?.let { clip ->
+            TimedVideoOverlayPreview(
+                clip = clip,
+                timelinePositionMs = clip.endPositionMs,
+                isMainPlaying = false,
+                isClipActive = false,
+                showSurface = true,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        activeVideoOverlay?.let { clip ->
             TimedVideoOverlayPreview(
                 clip = clip,
                 timelinePositionMs = positionMs,
                 isMainPlaying = isPlaying,
-                isClipActive = clipIsActive,
+                isClipActive = true,
+                showSurface = true,
+                onFirstFrameRendered = { readyVideoOverlayId = clip.id },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        // Prepare B during A's final 750 ms, but do not let its pre-roll replace
+        // A in the visible preview before B's timeline position.
+        nextVideoOverlay?.let { clip ->
+            TimedVideoOverlayPreview(
+                clip = clip,
+                timelinePositionMs = clip.positionMs,
+                isMainPlaying = false,
+                isClipActive = false,
+                showSurface = false,
                 modifier = Modifier.fillMaxSize()
             )
         }
