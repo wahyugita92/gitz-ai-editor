@@ -809,32 +809,6 @@ private fun GitzHome() {
                                     segment
                                 }
                                 renderSegments = singleRenderSegments
-                                val imageOverlayClips = overlayTimeline.clips.filter {
-                                    it.mediaType == OverlayMediaType.IMAGE
-                                }
-                                val singleOverlaySlices = OverlayTimelineMapper.map(
-                                    imageOverlayClips,
-                                    singleRenderSegments
-                                )
-                                val singleOverlaySpecsByClip = singleOverlaySlices
-                                    .groupBy { slice ->
-                                        singleRenderSegments.indexOfFirst { it.footageId == slice.footageId }
-                                    }
-                                    .mapValues { (_, slices) ->
-                                        slices.mapNotNull { slice ->
-                                            val overlay = imageOverlayClips.firstOrNull { it.id == slice.overlayId }
-                                                ?: return@mapNotNull null
-                                            TimedImageOverlaySpec(
-                                                uri = Uri.parse(overlay.sourceUri),
-                                                startMs = slice.itemStartMs,
-                                                endMs = slice.itemEndMs,
-                                                scale = overlay.scale,
-                                                offsetX = overlay.offsetX,
-                                                offsetY = overlay.offsetY,
-                                                opacity = overlay.opacity
-                                            )
-                                        }
-                                    }
                                 SilenceAutoEditor.createEditedItems(
                                     context, sourceUri, finalClips, enhanceVoice, format, "Standard",
                                     captionWords, captionStyle, visualUri,
@@ -844,7 +818,6 @@ private fun GitzHome() {
                                     canvasOffsetX = onlyClip.canvasOffsetX,
                                     canvasOffsetY = onlyClip.canvasOffsetY,
                                     canvasFillMode = false,
-                                    timedImageOverlaysByClip = singleOverlaySpecsByClip
                                 )
                             } else {
                                 // For multiple sources, keep each clip intact and preserve timeline order.
@@ -874,7 +847,7 @@ private fun GitzHome() {
                                     transitionConfigs = transitionConfigs,
                                     canvasFillMode = false,
                                     zoomKeyframes = zoomKeyframes,
-                                    overlayClips = overlayTimeline.clips
+                                    overlayClips = emptyList()
                                 )
                             }
                             val moviesFolder = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir
