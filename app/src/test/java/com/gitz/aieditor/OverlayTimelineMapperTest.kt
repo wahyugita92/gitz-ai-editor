@@ -21,7 +21,7 @@ class OverlayTimelineMapperTest {
 
     @Test
     fun mapsOverlayAcrossTwoAdjacentFootageItems() {
-        val overlay = image("overlay", 8_000L, 1_000L, 6_000L)
+        val overlay = image("overlay", 8_000L, 1_000L, 7_000L)
         val segments = listOf(
             OverlayRenderSegment("footage-a", 0L, 10_000L),
             OverlayRenderSegment("footage-b", 10_000L, 10_000L)
