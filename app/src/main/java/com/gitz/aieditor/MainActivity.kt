@@ -3227,11 +3227,6 @@ private fun TimelineEditor(
     }
     Column(Modifier.fillMaxWidth().padding(top = 5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text("TIMELINE", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Text("${clips.size} klip · ${totalDuration / 1000L} detik · pinch 2 jari untuk zoom", color = Muted, fontSize = 9.sp)
-            }
-        }
         if (clips.isEmpty()) {
             Box(Modifier.fillMaxWidth().height(76.dp).clip(RoundedCornerShape(9.dp)).background(Panel).border(1.dp, Color(0xFF303849), RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {
                 TextAction("+ Tambah footage", enabled = enabled, onClick = onAdd)
