@@ -34,6 +34,7 @@ internal fun TimedVideoOverlayPreview(
     isMainPlaying: Boolean,
     isClipActive: Boolean,
     showSurface: Boolean = isClipActive,
+    holdLastFrame: Boolean = false,
     onFirstFrameRendered: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -51,15 +52,22 @@ internal fun TimedVideoOverlayPreview(
 
     // Keep the secondary decoder aligned with the main editor playhead without
     // issuing a seek for every small clock difference (which causes visible stutter).
-    LaunchedEffect(clip.id, timelinePositionMs, isClipActive) {
-        // Do not seek a held outgoing clip to its exact trim end: keeping its
-        // last decoded frame visible prevents the main footage flashing during handoff.
+    LaunchedEffect(clip.id, timelinePositionMs, isClipActive, holdLastFrame) {
         if (isClipActive) {
             val sourceTarget = (clip.trimStartMs + timelinePositionMs - clip.positionMs)
                 .coerceIn(clip.trimStartMs, clip.trimEndMs)
             if (kotlin.math.abs(player.currentPosition - sourceTarget) > 450L) {
                 player.seekTo(sourceTarget)
             }
+        } else if (holdLastFrame) {
+            // Freeze on a decodable frame just before OUT. Seeking to the exact
+            // duration can produce ENDED and clear the outgoing TextureView.
+            val lastVisibleFrameMs = (clip.trimEndMs - 80L).coerceAtLeast(clip.trimStartMs)
+            if (kotlin.math.abs(player.currentPosition - lastVisibleFrameMs) > 40L) {
+                player.seekTo(lastVisibleFrameMs)
+            }
+            player.pause()
+            player.playWhenReady = false
         }
     }
 
