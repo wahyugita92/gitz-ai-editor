@@ -863,23 +863,23 @@ private fun GitzHome() {
                             transformerHandler.post {
                                 try {
                                     val videoSequence = EditedMediaItemSequence.Builder(editedItems).build()
-                                    val videoOverlayPlans = OverlayVideoSequencePlanner.plan(
+                                    val overlayLayerPlans = OverlayCompositionLayerPlanner.plan(
                                         overlayTimeline.clips,
                                         renderSegments
                                     )
-                                    val builtVideoOverlays = OverlayVideoSequenceFactory.build(
-                                        videoOverlayPlans,
+                                    val builtOverlayLayers = OverlayCompositionLayerFactory.build(
+                                        overlayLayerPlans,
                                         renderSegments.maxOfOrNull { it.timelineEndMs } ?: 0L
                                     )
                                     val compositionSequences = buildList {
                                         add(videoSequence)
-                                        builtVideoOverlays.forEach { add(it.sequence) }
+                                        builtOverlayLayers.forEach { add(it.sequence) }
                                     }
                                     val compositionBuilder = Composition.Builder(compositionSequences)
-                                    if (builtVideoOverlays.isNotEmpty()) {
+                                    if (builtOverlayLayers.isNotEmpty()) {
                                         compositionBuilder.setVideoCompositorSettings(
-                                            OverlayVideoSequenceFactory.compositorSettings(
-                                                builtVideoOverlays.map { it.settings }
+                                            OverlayCompositionLayerFactory.compositorSettings(
+                                                builtOverlayLayers.map { it.settings }
                                             )
                                         )
                                     }
