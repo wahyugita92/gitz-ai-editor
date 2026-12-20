@@ -2856,17 +2856,22 @@ DisposableEffect(player) {
                 positionMs >= (it.positionMs - videoOverlayPreloadWindowMs).coerceAtLeast(0L) &&
                 positionMs < it.positionMs
         }
-        var readyVideoOverlayId by remember { mutableStateOf<String?>(null) }
+        var readyVideoOverlayIds by remember { mutableStateOf<Set<String>>(emptySet()) }
         // Readiness is recorded during the hidden pre-roll too, so the outgoing
         // clip does not need to cover a decoder startup gap at the cut.
         // For an exact A-to-B cut, hold A's last frame until B has actually
         // rendered its first frame. This avoids exposing the main footage while
         // B's decoder/surface is starting.
+        // Metadata durations and millisecond timeline positions can differ by a
+        // few milliseconds after rounding. Strict equality can expose the main
+        // footage for a frame even when the overlay blocks visually touch.
+        val overlayCutToleranceMs = 120L
         val outgoingVideoOverlay = activeVideoOverlay?.let { current ->
-            overlayClips.lastOrNull {
-                it.isVideo && it.id != current.id && it.endPositionMs == current.positionMs
+            overlayClips.lastOrNull { previous ->
+                previous.isVideo && previous.id != current.id &&
+                    kotlin.math.abs(previous.endPositionMs - current.positionMs) <= overlayCutToleranceMs
             }
-        }?.takeIf { readyVideoOverlayId != activeVideoOverlay?.id }
+        }?.takeIf { activeVideoOverlay.id !in readyVideoOverlayIds }
 
         val videoPreviewLayers = buildList {
             outgoingVideoOverlay?.let { add(Triple(it, false, true)) }
@@ -2883,7 +2888,10 @@ DisposableEffect(player) {
                     isMainPlaying = isPlaying,
                     isClipActive = clipIsActive,
                     showSurface = showSurface,
-                    onFirstFrameRendered = { readyVideoOverlayId = clip.id },
+                    holdLastFrame = !clipIsActive && clip.id == outgoingVideoOverlay?.id,
+                    onFirstFrameRendered = {
+                        readyVideoOverlayIds = readyVideoOverlayIds + clip.id
+                    },
                     modifier = Modifier.fillMaxSize()
                 )
             }
