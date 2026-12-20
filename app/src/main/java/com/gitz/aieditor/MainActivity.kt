@@ -2857,9 +2857,8 @@ DisposableEffect(player) {
                 positionMs < it.positionMs
         }
         var readyVideoOverlayId by remember { mutableStateOf<String?>(null) }
-        LaunchedEffect(activeVideoOverlay?.id) {
-            readyVideoOverlayId = null
-        }
+        // Readiness is recorded during the hidden pre-roll too, so the outgoing
+        // clip does not need to cover a decoder startup gap at the cut.
         // For an exact A-to-B cut, hold A's last frame until B has actually
         // rendered its first frame. This avoids exposing the main footage while
         // B's decoder/surface is starting.
@@ -2884,9 +2883,7 @@ DisposableEffect(player) {
                     isMainPlaying = isPlaying,
                     isClipActive = clipIsActive,
                     showSurface = showSurface,
-                    onFirstFrameRendered = if (clipIsActive) {
-                        { readyVideoOverlayId = clip.id }
-                    } else null,
+                    onFirstFrameRendered = { readyVideoOverlayId = clip.id },
                     modifier = Modifier.fillMaxSize()
                 )
             }
