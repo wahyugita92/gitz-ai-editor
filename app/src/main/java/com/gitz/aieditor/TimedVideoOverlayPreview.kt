@@ -92,16 +92,22 @@ internal fun TimedVideoOverlayPreview(
             factory = { viewContext ->
                 (android.view.LayoutInflater.from(viewContext)
                     .inflate(R.layout.player_preview, null, false) as PlayerView).apply {
-                    this.player = player
+                    // Disable the XML controller before attaching the player.
+                    // Otherwise PlayerView briefly creates its central Play button.
                     useController = false
+                    controllerAutoShow = false
+                    hideController()
+                    this.player = player
                     resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                     setShutterBackgroundColor(AndroidColor.TRANSPARENT)
                     setBackgroundColor(AndroidColor.TRANSPARENT)
                 }
             },
             update = { view ->
-                view.player = player
                 view.useController = false
+                view.controllerAutoShow = false
+                view.hideController()
+                view.player = player
                 view.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                 view.setShutterBackgroundColor(AndroidColor.TRANSPARENT)
                 view.setBackgroundColor(AndroidColor.TRANSPARENT)
