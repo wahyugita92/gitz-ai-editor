@@ -140,6 +140,7 @@ private const val TIMELINE_RULER_HEIGHT_DP = 34
 private const val TIMELINE_CAPTION_LANE_HEIGHT_DP = 24
 private const val TIMELINE_OVERLAY_LANE_HEIGHT_DP = 22
 private const val TIMELINE_FOOTAGE_LANE_HEIGHT_DP = 40
+private const val TIMELINE_PLACEHOLDER_LANE_HEIGHT_DP = 20
 private const val MAX_EDIT_HISTORY_STEPS = 30
 private const val MAX_EDIT_HISTORY_BYTES = 8L * 1024L * 1024L
 
@@ -3241,22 +3242,26 @@ private fun TimelineEditor(
             }
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top) {
-                // This label column mirrors the timeline lane sequence below one-for-one.
-                // Keep the empty ruler slot explicit so conditional caption visibility cannot
-                // shift TEKS, OVERLAY, or VIDEO away from its matching lane.
-                Column(Modifier.width(38.dp), verticalArrangement = Arrangement.spacedBy(TIMELINE_LANE_GAP_DP.dp)) {
-                    // Corresponds to the ruler row in the timeline column; intentionally unlabeled.
+                // Labels mirror the six visible timeline tracks below.
+                Column(Modifier.width(50.dp), verticalArrangement = Arrangement.spacedBy(TIMELINE_LANE_GAP_DP.dp)) {
                     Box(Modifier.height(TIMELINE_RULER_HEIGHT_DP.dp))
-                    if (captionWords.isNotEmpty()) {
-                        Box(Modifier.height(TIMELINE_CAPTION_LANE_HEIGHT_DP.dp), contentAlignment = Alignment.CenterStart) {
-                            Text("TEKS", color = Color(0xFFD4BFFF), fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                        }
+                    Box(Modifier.height(TIMELINE_PLACEHOLDER_LANE_HEIGHT_DP.dp), contentAlignment = Alignment.CenterStart) {
+                        Text("TEXT", color = Color(0xFFD6DCE8), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Box(Modifier.height(TIMELINE_CAPTION_LANE_HEIGHT_DP.dp), contentAlignment = Alignment.CenterStart) {
+                        Text("CAPTION", color = Color(0xFFD4BFFF), fontSize = 7.sp, fontWeight = FontWeight.Bold)
                     }
                     Box(Modifier.height(TIMELINE_OVERLAY_LANE_HEIGHT_DP.dp), contentAlignment = Alignment.CenterStart) {
-                        Text("OVERLAY", color = Color(0xFF8FD7FF), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        Text("OVERLAY", color = Color(0xFF8FD7FF), fontSize = 7.sp, fontWeight = FontWeight.Bold)
                     }
                     Box(Modifier.height(TIMELINE_FOOTAGE_LANE_HEIGHT_DP.dp), contentAlignment = Alignment.CenterStart) {
-                        Text("VIDEO", color = Color(0xFFB8C7DD), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        Text("MAIN VIDEO", color = Color(0xFFB8C7DD), fontSize = 7.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                    Box(Modifier.height(TIMELINE_PLACEHOLDER_LANE_HEIGHT_DP.dp), contentAlignment = Alignment.CenterStart) {
+                        Text("AUDIO", color = Color(0xFF9DD7B3), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Box(Modifier.height(TIMELINE_PLACEHOLDER_LANE_HEIGHT_DP.dp), contentAlignment = Alignment.CenterStart) {
+                        Text("MUSIC", color = Color(0xFFE6C58C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 Column(
@@ -3435,25 +3440,31 @@ private fun TimelineEditor(
                             drawPath(marker, Color(0xFFFF5252))
                         }
                     }
-                    // Caption clips live on their own editing track directly above the footage track.
-                    if (captionWords.isNotEmpty()) {
-                        val captionTrackWidth = timelineWidthPx().coerceAtLeast(42f).dp
-                        Box(Modifier.width(captionTrackWidth).height(TIMELINE_CAPTION_LANE_HEIGHT_DP.dp)) {
-                            captionWords.forEach { word ->
-                                val wordX = timelineTimeToPx(word.startMs).dp
-                                val wordWidth = (timelineTimeToPx(word.endMs) - timelineTimeToPx(word.startMs)).coerceAtLeast(16f).dp
-                                Box(
-                                    Modifier.offset(x = wordX).width(wordWidth).height(21.dp)
-                                        .clip(RoundedCornerShape(3.dp))
-                                        .background(Color(0xFF7153B5))
-                                        .border(1.dp, Color(0xFF9B83DC), RoundedCornerShape(3.dp)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(word.text, color = Color.White, fontSize = 7.sp, maxLines = 1)
-                                }
+                    // Caption clips retain their existing behavior; the lane stays visible when empty.
+                    val captionTrackWidth = timelineWidthPx().coerceAtLeast(42f).dp
+                    Box(Modifier.width(captionTrackWidth).height(TIMELINE_CAPTION_LANE_HEIGHT_DP.dp)) {
+                        captionWords.forEach { word ->
+                            val wordX = timelineTimeToPx(word.startMs).dp
+                            val wordWidth = (timelineTimeToPx(word.endMs) - timelineTimeToPx(word.startMs)).coerceAtLeast(16f).dp
+                            Box(
+                                Modifier.offset(x = wordX).width(wordWidth).height(21.dp)
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(Color(0xFF7153B5))
+                                    .border(1.dp, Color(0xFF9B83DC), RoundedCornerShape(3.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(word.text, color = Color.White, fontSize = 7.sp, maxLines = 1)
                             }
                         }
                     }
+                    // Empty TEXT track: visual placeholder only, with no editing behavior.
+                    Box(
+                        Modifier.width(timelineWidthPx().coerceAtLeast(42f).dp)
+                            .height(TIMELINE_PLACEHOLDER_LANE_HEIGHT_DP.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color(0xFF151B24))
+                            .border(1.dp, Color(0xFF303849), RoundedCornerShape(4.dp))
+                    )
                     // One multimedia OVERLAY lane. Images and videos share this row;
                     // clip positions and durations are expressed on the main timeline.
                     Box(
@@ -4118,6 +4129,21 @@ private fun TimelineEditor(
                     Box(Modifier.offset(x = (playheadX - 1.dp).coerceAtLeast(0.dp)).width(2.dp).height(40.dp).background(Color(0xFFFF5252)))
                     Box(Modifier.offset(x = (playheadX - 4.dp).coerceAtLeast(0.dp)).width(8.dp).height(7.dp).clip(RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp)).background(Color(0xFFFF5252)))
                     }
+                    // AUDIO and MUSIC are empty visual placeholders only.
+                    Box(
+                        Modifier.width(timelineWidthPx().coerceAtLeast(42f).dp)
+                            .height(TIMELINE_PLACEHOLDER_LANE_HEIGHT_DP.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color(0xFF151D19))
+                            .border(1.dp, Color(0xFF355343), RoundedCornerShape(4.dp))
+                    )
+                    Box(
+                        Modifier.width(timelineWidthPx().coerceAtLeast(42f).dp)
+                            .height(TIMELINE_PLACEHOLDER_LANE_HEIGHT_DP.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color(0xFF211D16))
+                            .border(1.dp, Color(0xFF57452A), RoundedCornerShape(4.dp))
+                    )
                 }
             }
         }
