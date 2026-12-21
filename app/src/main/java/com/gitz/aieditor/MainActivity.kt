@@ -1034,24 +1034,24 @@ private fun GitzHome() {
                     isExporting = isExporting,
                     toolsContent = {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             CompactTool("Auto Cut", "Potong jeda", enabled = videoUri != null && !previewBusy && !isExporting,
                                 onClick = { videoUri?.let { prepareEditPreview(it) } },
-                                onLongClick = { toolDialog = "cut" }, modifier = Modifier.weight(1f))
+                                onLongClick = { toolDialog = "cut" }, modifier = Modifier.width(64.dp))
                             CompactTool(if (captionBusy) "Proses..." else "Caption", "Transkripsi", enabled = videoUri != null && !captionBusy && !isExporting,
                                 onClick = { startCaption() },
-                                onLongClick = { toolDialog = "caption" }, modifier = Modifier.weight(1f))
+                                onLongClick = { toolDialog = "caption" }, modifier = Modifier.width(64.dp))
                             CompactTool("Audio", "Voice clean", enabled = videoUri != null,
-                                onClick = { toolDialog = "audio" }, onLongClick = { toolDialog = "audio" }, modifier = Modifier.weight(1f))
+                                onClick = { toolDialog = "audio" }, onLongClick = { toolDialog = "audio" }, modifier = Modifier.width(64.dp))
                             CompactTool("Style", captionStyle.font.displayName, enabled = true,
-                                onClick = { toolDialog = "caption" }, onLongClick = { toolDialog = "caption" }, modifier = Modifier.weight(1f))
+                                onClick = { toolDialog = "caption" }, onLongClick = { toolDialog = "caption" }, modifier = Modifier.width(64.dp))
                             CompactTool("Canvas", format, enabled = videoUri != null,
-                                onClick = { toolDialog = "format" }, onLongClick = { toolDialog = "format" }, modifier = Modifier.weight(1f))
+                                onClick = { toolDialog = "format" }, onLongClick = { toolDialog = "format" }, modifier = Modifier.width(64.dp))
                             CompactTool("Transisi", "Pengaturan", enabled = videoUri != null,
-                                onClick = { toolDialog = "transition" }, onLongClick = { toolDialog = "transition" }, modifier = Modifier.weight(1f))
+                                onClick = { toolDialog = "transition" }, onLongClick = { toolDialog = "transition" }, modifier = Modifier.width(64.dp))
                         }
                     })
                 }
