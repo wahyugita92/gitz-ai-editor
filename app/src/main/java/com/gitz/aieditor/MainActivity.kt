@@ -2663,24 +2663,15 @@ DisposableEffect(player) {
           modifier = Modifier.fillMaxWidth(),
           contentAlignment = Alignment.Center
       ) {
-          // Canvas defines the output frame independently of source orientation.
-          // The source remains undistorted inside this frame; Fit/Fill controls how it is shown.
-          val previewRatio = when (outputFormat) {
-              "9:16" -> 9f / 16f
-              "16:9" -> 16f / 9f
-              else -> sourceAspectRatio.coerceIn(0.35f, 3f)
-          }
-          // Keep the playback row close to the tools below it while preserving
-          // enough room for touch controls on compact phones.
+          // Playback is a square viewing area for every source/output orientation.
+          // The video itself remains undistorted and is fitted inside this square.
+          val previewRatio = 1f
           val controlRoom = 48.dp
-          // Preserve the Portrait canvas size from before the timeline heading
-          // and selected-clip footer were removed; Landscape remains unchanged.
-          val removedTimelineUiRoom = if (outputFormat == "9:16") 48.dp else 0.dp
           val guideScope = rememberCoroutineScope()
-          val availablePreviewHeight = (maxHeight - controlRoom - removedTimelineUiRoom).coerceAtLeast(120.dp)
-          val maxCanvasHeight = if (outputFormat == "9:16") 400.dp else 520.dp
-          val frameHeight = minOf(maxCanvasHeight, maxWidth / previewRatio, availablePreviewHeight)
-          val frameWidth = frameHeight * previewRatio
+          val availablePreviewHeight = (maxHeight - controlRoom).coerceAtLeast(120.dp)
+          val frameSide = minOf(520.dp, maxWidth, availablePreviewHeight)
+          val frameHeight = frameSide
+          val frameWidth = frameSide
           Box(
               modifier = Modifier.width(frameWidth).height(frameHeight)
                   .clip(RoundedCornerShape(0.dp))
