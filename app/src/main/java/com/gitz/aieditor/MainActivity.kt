@@ -1040,7 +1040,7 @@ private fun GitzHome() {
         }
 
         Row(
-            modifier = Modifier.fillMaxWidth().offset(y = (-4).dp),
+            modifier = Modifier.fillMaxWidth().offset(y = (-8).dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
