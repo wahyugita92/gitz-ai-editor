@@ -2669,7 +2669,7 @@ DisposableEffect(player) {
           val controlRoom = 48.dp
           val guideScope = rememberCoroutineScope()
           val availablePreviewHeight = (maxHeight - controlRoom).coerceAtLeast(120.dp)
-          val frameSide = minOf(520.dp, maxWidth, availablePreviewHeight)
+          val frameSide = minOf(320.dp, maxWidth, availablePreviewHeight)
           val frameHeight = frameSide
           val frameWidth = frameSide
           Box(
