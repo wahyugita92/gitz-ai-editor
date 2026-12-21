@@ -1052,6 +1052,9 @@ private fun GitzHome() {
                                 onClick = { toolDialog = "format" }, onLongClick = { toolDialog = "format" }, modifier = Modifier.width(64.dp))
                             CompactTool("Transisi", "Pengaturan", enabled = videoUri != null,
                                 onClick = { toolDialog = "transition" }, onLongClick = { toolDialog = "transition" }, modifier = Modifier.width(64.dp))
+                            Text("Overlay", modifier = Modifier.width(64.dp).padding(horizontal = 1.dp, vertical = 5.dp), color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            Text("Add Text", modifier = Modifier.width(64.dp).padding(horizontal = 1.dp, vertical = 5.dp), color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            Text("Music", modifier = Modifier.width(64.dp).padding(horizontal = 1.dp, vertical = 5.dp), color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                         }
                     })
                 }
