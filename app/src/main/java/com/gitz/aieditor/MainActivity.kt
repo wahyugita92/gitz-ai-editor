@@ -1034,32 +1034,32 @@ private fun GitzHome() {
                             previewStatus = "Pilih klip yang ingin dibagi terlebih dahulu."
                         }
                     },
-                    isExporting = isExporting)
+                    isExporting = isExporting,
+                    toolsContent = {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CompactTool("Auto Cut", "Potong jeda", enabled = videoUri != null && !previewBusy && !isExporting,
+                                onClick = { videoUri?.let { prepareEditPreview(it) } },
+                                onLongClick = { toolDialog = "cut" }, modifier = Modifier.weight(1f))
+                            CompactTool(if (captionBusy) "Proses..." else "Caption", "Transkripsi", enabled = videoUri != null && !captionBusy && !isExporting,
+                                onClick = { startCaption() },
+                                onLongClick = { toolDialog = "caption" }, modifier = Modifier.weight(1f))
+                            CompactTool("Audio", "Voice clean", enabled = videoUri != null,
+                                onClick = { toolDialog = "audio" }, onLongClick = { toolDialog = "audio" }, modifier = Modifier.weight(1f))
+                            CompactTool("Style", captionStyle.font.displayName, enabled = true,
+                                onClick = { toolDialog = "caption" }, onLongClick = { toolDialog = "caption" }, modifier = Modifier.weight(1f))
+                            CompactTool("Canvas", format, enabled = videoUri != null,
+                                onClick = { toolDialog = "format" }, onLongClick = { toolDialog = "format" }, modifier = Modifier.weight(1f))
+                            CompactTool("Transisi", "Pengaturan", enabled = videoUri != null,
+                                onClick = { toolDialog = "transition" }, onLongClick = { toolDialog = "transition" }, modifier = Modifier.weight(1f))
+                        }
+                    })
                 }
             }
         }
-
-        Row(
-            modifier = Modifier.fillMaxWidth().offset(y = (-8).dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            CompactTool("Auto Cut", "Potong jeda", enabled = videoUri != null && !previewBusy && !isExporting,
-                onClick = { videoUri?.let { prepareEditPreview(it) } },
-                onLongClick = { toolDialog = "cut" }, modifier = Modifier.weight(1f))
-            CompactTool(if (captionBusy) "Proses..." else "Caption", "Transkripsi", enabled = videoUri != null && !captionBusy && !isExporting,
-                onClick = { startCaption() },
-                onLongClick = { toolDialog = "caption" }, modifier = Modifier.weight(1f))
-            CompactTool("Audio", "Voice clean", enabled = videoUri != null,
-                onClick = { toolDialog = "audio" }, onLongClick = { toolDialog = "audio" }, modifier = Modifier.weight(1f))
-            CompactTool("Style", captionStyle.font.displayName, enabled = true,
-                onClick = { toolDialog = "caption" }, onLongClick = { toolDialog = "caption" }, modifier = Modifier.weight(1f))
-            CompactTool("Canvas", format, enabled = videoUri != null,
-                onClick = { toolDialog = "format" }, onLongClick = { toolDialog = "format" }, modifier = Modifier.weight(1f))
-            CompactTool("Transisi", "Pengaturan", enabled = videoUri != null,
-                onClick = { toolDialog = "transition" }, onLongClick = { toolDialog = "transition" }, modifier = Modifier.weight(1f))
-        }
-
 
         if (videoUri != null) {
             TimelineEditor(
@@ -2321,7 +2321,8 @@ private fun VideoPreview(
     canRedo: Boolean,
     onDeleteSelectedClick: () -> Unit,
     onSplitClick: (Long) -> Unit,
-    isExporting: Boolean
+    isExporting: Boolean,
+    toolsContent: @Composable () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val playlistMediaKey = remember(playlist) {
@@ -3044,6 +3045,7 @@ DisposableEffect(player) {
           })
           PreviewIconControl(Icons.Outlined.Delete, "Delete footage", selectedClipId != null && !isExporting, onDeleteSelectedClick)
       }
+      toolsContent()
     }
 }
 
