@@ -740,14 +740,17 @@ private fun GitzHome() {
                 videoUri = firstUri
                 savedPreferences.edit().putString("last_video_uri", firstUri.toString()).apply()
                 selectedFootageClipId = importedClips.first().id
-                val createdProject = runCatching {
-                    projectStore.create(
-                        "Proyek " + (projectStore.list().size + 1),
-                        firstUri.toString(),
-                        format
-                    )
-                }.getOrNull()
-                activeProjectId = createdProject?.id
+                val existingProject = projectStore.list().firstOrNull { it.id == activeProjectId }
+                if (existingProject != null) {
+                    runCatching {
+                        projectStore.update(existingProject.copy(sourceUri = firstUri.toString(), outputFormat = format))
+                    }
+                } else {
+                    val createdProject = runCatching {
+                        projectStore.create("Proyek " + (projectStore.list().size + 1), firstUri.toString(), format)
+                    }.getOrNull()
+                    activeProjectId = createdProject?.id
+                }
                 projects = projectStore.list()
                 previewClips = null
                 previewGeneration += 1L
@@ -945,7 +948,7 @@ private fun GitzHome() {
             }
             PreviewIconControl(Icons.Outlined.RestartAlt, "Reset", !isExporting && videoUri != null) { resetEditDialogOpen = true }
             TextAction("Render", enabled = !isExporting && videoUri != null, accent = true, onClick = renderAction)
-            TextAction("Proyek", onClick = { projectDialogOpen = true })
+            TextAction("Proyek", onClick = { showProjectPage = true })
             TextAction("Setelan", onClick = { settingsDialogOpen = true })
         }
 
