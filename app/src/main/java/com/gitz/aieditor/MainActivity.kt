@@ -208,6 +208,9 @@ private fun GitzHome() {
     }
     val projectStore = remember { ProjectStore(context) }
     var projects by remember { mutableStateOf(projectStore.list()) }
+    var showProjectPage by remember { mutableStateOf(true) }
+    var createProjectDialogOpen by remember { mutableStateOf(false) }
+    var newProjectName by remember { mutableStateOf("") }
     var activeProjectId by remember { mutableStateOf<String?>(null) }
     var projectDialogOpen by remember { mutableStateOf(false) }
     var renameProject by remember { mutableStateOf<GitzProject?>(null) }
@@ -1456,6 +1459,124 @@ private fun GitzHome() {
             containerColor = Panel,
             titleContentColor = Color.White,
             textContentColor = Muted
+        )
+    }
+
+    if (showProjectPage) {
+        Box(
+            modifier = Modifier.fillMaxSize().background(Background).zIndex(20f).padding(20.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Box(
+                    modifier = Modifier.size(72.dp).clip(RoundedCornerShape(20.dp))
+                        .background(Brush.linearGradient(listOf(Accent, Color(0xFF22D3EE)))),
+                    contentAlignment = Alignment.Center
+                ) { Text("G", fontSize = 42.sp, fontWeight = FontWeight.Black, color = Color.White) }
+                Text("PROYEK GITZ", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                if (projects.isEmpty()) {
+                    Text("Belum ada proyek.", color = Muted)
+                } else {
+                    projects.forEach { project ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                .background(Panel).clickable {
+                                    if (project.sourceUri.isBlank()) {
+                                        activeProjectId = project.id
+                                        footageTimeline = FootageTimeline()
+                                        videoUri = null
+                                        selectedFootageClipId = null
+                                        captionWords = emptyList()
+                                        manualCutRanges = emptyList()
+                                        previewClips = null
+                                        previewGeneration += 1L
+                                        savedPreferences.edit().remove("last_video_uri")
+                                            .putString("footage_timeline_v1", "")
+                                            .putString("footage_timeline_initial_v1", "")
+                                            .apply()
+                                        showProjectPage = false
+                                    } else {
+                                        showProjectPage = false
+                                        projectDialogOpen = true
+                                    }
+                                }.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(project.name, fontWeight = FontWeight.SemiBold)
+                                Text(if (project.sourceUri.isBlank()) "Belum ada video" else "Proyek tersimpan", color = Muted, fontSize = 11.sp)
+                            }
+                            Text("Buka", color = Color(0xFFB9A1FF))
+                        }
+                    }
+                }
+                Button(
+                    onClick = { newProjectName = ""; createProjectDialogOpen = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Tambah Proyek") }
+            }
+        }
+    }
+
+    if (createProjectDialogOpen) {
+        AlertDialog(
+            onDismissRequest = { createProjectDialogOpen = false },
+            title = { Text("Nama Proyek") },
+            text = {
+                OutlinedTextField(
+                    value = newProjectName,
+                    onValueChange = { newProjectName = it },
+                    singleLine = true,
+                    label = { Text("Nama proyek") },
+                    placeholder = { Text("Masukkan nama proyek") }
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = newProjectName.isNotBlank(),
+                    onClick = {
+                        runCatching {
+                            projectStore.create(newProjectName.trim(), "", "9:16")
+                        }.onSuccess { created ->
+                            projects = projectStore.list()
+                            activeProjectId = created.id
+                            footageTimeline = FootageTimeline()
+                            videoUri = null
+                            selectedFootageClipId = null
+                            captionWords = emptyList()
+                            captionStyle = CaptionStyleConfig()
+                            manualCutRanges = emptyList()
+                            zoomKeyframes = emptyList()
+                            transitionConfigs = emptyMap()
+                            transitionStyle = "Cut"
+                            transitionDurationMs = 350
+                            visualUri = null
+                            overlayImageUri = null
+                            overlayTimeline = OverlayTimeline()
+                            previewClips = null
+                            previewGeneration += 1L
+                            savedPreferences.edit()
+                                .remove("last_video_uri").remove("visual_uri").remove("overlay_image_uri")
+                                .putString("footage_timeline_v1", "")
+                                .putString("footage_timeline_initial_v1", "")
+                                .putString("overlay_timeline_v1", "")
+                                .apply()
+                            createProjectDialogOpen = false
+                            showProjectPage = false
+                        }.onFailure {
+                            previewStatus = "Gagal membuat proyek: " + (it.message ?: "kesalahan")
+                        }
+                    }
+                ) { Text("Buat") }
+            },
+            dismissButton = {
+                TextButton(onClick = { createProjectDialogOpen = false }) { Text("Batal") }
+            },
+            containerColor = Panel
         )
     }
 
