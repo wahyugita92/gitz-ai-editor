@@ -2663,17 +2663,28 @@ DisposableEffect(player) {
           modifier = Modifier.fillMaxWidth(),
           contentAlignment = Alignment.Center
       ) {
-          // Playback is a square viewing area for every source/output orientation.
-          // The video itself remains undistorted and is fitted inside this square.
-          val previewRatio = 1f
+          // Playback remains a square viewing area; the actual canvas inside it
+          // follows the selected export ratio and is visibly bounded.
+          val previewRatio = when (outputFormat) {
+              "9:16" -> 9f / 16f
+              "16:9" -> 16f / 9f
+              else -> sourceAspectRatio.coerceIn(0.1f, 10f)
+          }
           val controlRoom = 48.dp
           val guideScope = rememberCoroutineScope()
           val availablePreviewHeight = (maxHeight - controlRoom).coerceAtLeast(120.dp)
           val frameSide = minOf(320.dp, maxWidth, availablePreviewHeight)
           val frameHeight = frameSide
           val frameWidth = frameSide
+          val canvasWidth = if (previewRatio < 1f) frameSide * previewRatio else frameSide
+          val canvasHeight = if (previewRatio > 1f) frameSide / previewRatio else frameSide
           Box(
               modifier = Modifier.width(frameWidth).height(frameHeight)
+                  .background(Color(0xFF090909)),
+              contentAlignment = Alignment.Center
+          ) {
+          Box(
+              modifier = Modifier.width(canvasWidth).height(canvasHeight)
                   .clip(RoundedCornerShape(0.dp))
                   .pointerInput(canvasTransformKey, activeClipIndex, sourceAspectRatio, previewRatio) {
                       var guideClearJob: kotlinx.coroutines.Job? = null
@@ -2991,6 +3002,7 @@ DisposableEffect(player) {
             drawLine(guideColor, Offset(inset, centerY), Offset(inset + markLength, centerY), stroke)
             drawLine(guideColor, Offset(size.width - inset, centerY), Offset(size.width - inset - markLength, centerY), stroke)
         }
+          }
           }
       }
       }
