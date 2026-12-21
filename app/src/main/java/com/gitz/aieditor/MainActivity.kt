@@ -946,7 +946,7 @@ private fun GitzHome() {
             TextAction("Setelan", onClick = { settingsDialogOpen = true })
         }
 
-        Box(modifier = Modifier.weight(1f, fill = true).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             if (videoUri == null) {
                 Box(
                     modifier = Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(16.dp))
