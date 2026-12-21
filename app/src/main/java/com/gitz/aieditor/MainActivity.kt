@@ -2678,7 +2678,8 @@ DisposableEffect(player) {
           val removedTimelineUiRoom = if (outputFormat == "9:16") 48.dp else 0.dp
           val guideScope = rememberCoroutineScope()
           val availablePreviewHeight = (maxHeight - controlRoom - removedTimelineUiRoom).coerceAtLeast(120.dp)
-          val frameHeight = minOf(520.dp, maxWidth / previewRatio, availablePreviewHeight)
+          val maxCanvasHeight = if (outputFormat == "9:16") 400.dp else 520.dp
+          val frameHeight = minOf(maxCanvasHeight, maxWidth / previewRatio, availablePreviewHeight)
           val frameWidth = frameHeight * previewRatio
           Box(
               modifier = Modifier.width(frameWidth).height(frameHeight)
