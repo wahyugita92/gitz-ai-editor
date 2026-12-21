@@ -3415,7 +3415,7 @@ private fun TimelineEditor(
                                 val major = second % 5 == 0
                                 drawLine(
                                     color = if (major) Color(0xFFB8C7DD) else Color(0xFF657184),
-                                    start = androidx.compose.ui.geometry.Offset(x, if (major) 16.dp.toPx() else 24.dp.toPx()),
+                                    start = androidx.compose.ui.geometry.Offset(x, if (major) 9.dp.toPx() else 12.dp.toPx()),
                                     end = androidx.compose.ui.geometry.Offset(x, size.height),
                                     strokeWidth = if (major) 1.3.dp.toPx() else 0.8.dp.toPx()
                                 )
@@ -3423,14 +3423,14 @@ private fun TimelineEditor(
                             val playX = (trimModePlayheadFixedX ?: timelineTimeToPx(rulerPlayheadMs)) * density
                             drawLine(
                                 color = Color(0xFFFF5252),
-                                start = androidx.compose.ui.geometry.Offset(playX, 12.dp.toPx()),
+                                start = androidx.compose.ui.geometry.Offset(playX, 7.dp.toPx()),
                                 end = androidx.compose.ui.geometry.Offset(playX, size.height),
                                 strokeWidth = 2.dp.toPx()
                             )
                             val marker = androidx.compose.ui.graphics.Path().apply {
-                                moveTo(playX, 12.dp.toPx())
-                                lineTo(playX - 4.dp.toPx(), 7.dp.toPx())
-                                lineTo(playX + 4.dp.toPx(), 7.dp.toPx())
+                                moveTo(playX, 7.dp.toPx())
+                                lineTo(playX - 4.dp.toPx(), 2.dp.toPx())
+                                lineTo(playX + 4.dp.toPx(), 2.dp.toPx())
                                 close()
                             }
                             drawPath(marker, Color(0xFFFF5252))
