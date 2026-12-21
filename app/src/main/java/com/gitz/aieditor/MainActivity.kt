@@ -750,11 +750,7 @@ private fun GitzHome() {
                 previewGeneration += 1L
                 previewStatus = null
                 captionWords = emptyList()
-                captionStatus = if (importedClips.size == 1) {
-                    "1 video berhasil ditambahkan ke Timeline."
-                } else {
-                    "${importedClips.size} video berhasil ditambahkan ke Timeline."
-                }
+                captionStatus = null
                 manualCutRanges = emptyList()
             } else {
                 captionStatus = "Video tidak dapat dibaca. Coba pilih file video lain."
