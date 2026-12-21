@@ -3231,7 +3231,7 @@ private fun TimelineEditor(
         }
         return 1f
     }
-    Column(Modifier.fillMaxWidth().padding(top = 0.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    Column(Modifier.fillMaxWidth().offset(y = (-4).dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         if (clips.isEmpty()) {
             Box(Modifier.fillMaxWidth().height(76.dp).clip(RoundedCornerShape(9.dp)).background(Panel).border(1.dp, Color(0xFF303849), RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {
                 TextAction("+ Tambah footage", enabled = enabled, onClick = onAdd)
