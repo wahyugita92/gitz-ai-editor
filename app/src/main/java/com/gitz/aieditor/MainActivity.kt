@@ -136,7 +136,7 @@ import androidx.media3.ui.PlayerView
 
 private const val TIMELINE_LANE_GAP_DP = 3
 private const val TIMELINE_IMAGE_LANE_HEIGHT_DP = 22
-private const val TIMELINE_RULER_HEIGHT_DP = 34
+private const val TIMELINE_RULER_HEIGHT_DP = 17
 private const val TIMELINE_CAPTION_LANE_HEIGHT_DP = 24
 private const val TIMELINE_OVERLAY_LANE_HEIGHT_DP = 22
 private const val TIMELINE_FOOTAGE_LANE_HEIGHT_DP = 40
