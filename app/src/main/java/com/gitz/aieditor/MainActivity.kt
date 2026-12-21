@@ -208,7 +208,7 @@ private fun GitzHome() {
     }
     val projectStore = remember { ProjectStore(context) }
     var projects by remember { mutableStateOf(projectStore.list()) }
-    var showProjectPage by remember { mutableStateOf(true) }
+    var showProjectPage by remember { mutableStateOf(false) }
     var createProjectDialogOpen by remember { mutableStateOf(false) }
     var newProjectName by remember { mutableStateOf("") }
     var activeProjectId by remember { mutableStateOf<String?>(null) }
