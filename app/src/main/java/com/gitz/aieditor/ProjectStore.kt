@@ -30,7 +30,6 @@ class ProjectStore(context: Context) {
                     val item = array.optJSONObject(index) ?: continue
                     val id = item.optString("id").takeIf { it.isNotBlank() } ?: continue
                     val source = item.optString("sourceUri")
-                    if (source.isBlank()) continue
                     add(
                         GitzProject(
                             id = id,
@@ -48,7 +47,6 @@ class ProjectStore(context: Context) {
 
     @Synchronized
     fun create(name: String, sourceUri: String, outputFormat: String, editStateJson: String = "{}"): GitzProject {
-        require(sourceUri.isNotBlank()) { "Video sumber belum dipilih." }
         val project = GitzProject(
             id = UUID.randomUUID().toString(),
             name = name.trim().ifBlank { "Proyek " + (list().size + 1) },
@@ -64,7 +62,6 @@ class ProjectStore(context: Context) {
     @Synchronized
     fun update(project: GitzProject): GitzProject {
         require(project.id.isNotBlank()) { "ID proyek tidak valid." }
-        require(project.sourceUri.isNotBlank()) { "Video sumber belum dipilih." }
         val updated = project.copy(
             name = project.name.trim().ifBlank { "Proyek tanpa nama" },
             updatedAt = System.currentTimeMillis(),
