@@ -173,6 +173,15 @@ private val FootagePalette = listOf(
 )
 private fun footageColor(index: Int): Color = if (index in FootagePalette.indices) FootagePalette[index] else Color.hsv((index * 137.508f) % 360f, 0.68f, 0.84f)
 
+private const val DEFAULT_IMAGE_FOOTAGE_DURATION_MS = 5_000L
+
+private fun detectFootageMediaType(context: android.content.Context, uri: Uri): FootageMediaType {
+    val mimeType = runCatching { context.contentResolver.getType(uri) }.getOrNull()?.lowercase()
+    if (mimeType?.startsWith("image/") == true) return FootageMediaType.IMAGE
+    val extension = uri.lastPathSegment?.substringAfterLast('.', "")?.lowercase()
+    return if (extension in setOf("jpg", "jpeg", "png", "webp", "heic", "heif")) FootageMediaType.IMAGE else FootageMediaType.VIDEO
+}
+
 private fun readVideoDuration(context: android.content.Context, uri: Uri): Long {
     val retriever = MediaMetadataRetriever()
     return try {
@@ -258,7 +267,8 @@ private fun GitzHome() {
                         canvasOffsetY = parts.getOrNull(9)?.toFloatOrNull()?.coerceIn(-100f, 100f) ?: 0f,
                         canvasScaleLandscape = parts.getOrNull(10)?.toFloatOrNull()?.coerceIn(0.5f, 4f) ?: 1f,
                         canvasOffsetXLandscape = parts.getOrNull(11)?.toFloatOrNull()?.coerceIn(-100f, 100f) ?: 0f,
-                        canvasOffsetYLandscape = parts.getOrNull(12)?.toFloatOrNull()?.coerceIn(-100f, 100f) ?: 0f
+                        canvasOffsetYLandscape = parts.getOrNull(12)?.toFloatOrNull()?.coerceIn(-100f, 100f) ?: 0f,
+                        mediaType = parts.getOrNull(13)?.let { runCatching { FootageMediaType.valueOf(it) }.getOrNull() } ?: FootageMediaType.VIDEO
                     )
                 } else FootageClip(parts[0], parts[1], sourceDuration, label = parts.getOrNull(3) ?: "Footage", colorIndex = rowIndex)
             }.getOrNull()
@@ -270,7 +280,8 @@ private fun GitzHome() {
             it.trimStartMs.toString(), it.trimEndMs.toString(),
             it.label.replace("\t", " "), it.colorIndex.toString(),
             it.canvasScale.toString(), it.canvasOffsetX.toString(), it.canvasOffsetY.toString(),
-            it.canvasScaleLandscape.toString(), it.canvasOffsetXLandscape.toString(), it.canvasOffsetYLandscape.toString()
+            it.canvasScaleLandscape.toString(), it.canvasOffsetXLandscape.toString(), it.canvasOffsetYLandscape.toString(),
+            it.mediaType.name
         ).joinToString("\t")
     }
     val storedTimeline = savedPreferences.getString("footage_timeline_v1", "").orEmpty()
@@ -551,11 +562,12 @@ private fun GitzHome() {
         val sources = footageTimeline.clips.ifEmpty {
             listOfNotNull(videoUri?.let { uri ->
                 runCatching {
-                    val duration = readVideoDuration(context, uri)
-                    FootageClip("single-${uri.hashCode()}", uri.toString(), duration, label = "Footage")
+                    val type = detectFootageMediaType(context, uri)
+                    val duration = if (type == FootageMediaType.IMAGE) DEFAULT_IMAGE_FOOTAGE_DURATION_MS else readVideoDuration(context, uri)
+                    FootageClip("single-${uri.hashCode()}", uri.toString(), duration, label = "Footage", mediaType = type)
                 }.getOrNull()
             })
-        }
+        }.filter { it.mediaType == FootageMediaType.VIDEO }
         if (sources.isEmpty()) {
             captionStatus = "Tambahkan video terlebih dahulu."
             return
@@ -632,12 +644,14 @@ private fun GitzHome() {
                 } catch (_: UnsupportedOperationException) {
                 }
                 runCatching {
+                    val mediaType = detectFootageMediaType(context, uri)
                     FootageClip(
                         id = "clip_" + System.nanoTime().toString() + "_" + footageTimeline.clips.size,
                         sourceUri = uri.toString(),
-                        sourceDurationMs = readVideoDuration(context, uri),
-                        label = "Footage " + (footageTimeline.clips.size + index + 1),
-                        colorIndex = firstNewColorIndex + index
+                        sourceDurationMs = if (mediaType == FootageMediaType.IMAGE) DEFAULT_IMAGE_FOOTAGE_DURATION_MS else readVideoDuration(context, uri),
+                        label = (if (mediaType == FootageMediaType.IMAGE) "Foto " else "Video ") + (footageTimeline.clips.size + index + 1),
+                        colorIndex = firstNewColorIndex + index,
+                        mediaType = mediaType
                     )
                 }.getOrNull()
             }
@@ -673,14 +687,16 @@ private fun GitzHome() {
             } catch (_: UnsupportedOperationException) {
             }
             runCatching {
-                val duration = readVideoDuration(context, uri)
+                val mediaType = detectFootageMediaType(context, uri)
+                val duration = if (mediaType == FootageMediaType.IMAGE) DEFAULT_IMAGE_FOOTAGE_DURATION_MS else readVideoDuration(context, uri)
                 val currentClip = footageTimeline.clips.firstOrNull { it.id == clipId }
                     ?: error("Klip yang akan diganti tidak ditemukan.")
                 val updated = footageTimeline.replaceSource(
                     clipId = clipId,
                     sourceUri = uri.toString(),
                     sourceDurationMs = duration,
-                    label = currentClip.label
+                    label = if (mediaType == FootageMediaType.IMAGE) "Foto" else "Video",
+                    mediaType = mediaType
                 )
                 persistFootageTimeline(updated)
                 if (videoUri?.toString() == currentClip.sourceUri) {
@@ -716,13 +732,15 @@ private fun GitzHome() {
                     // Some document providers do not support persistable grants.
                 }
                 runCatching {
-                    val duration = readVideoDuration(context, uri)
+                    val mediaType = detectFootageMediaType(context, uri)
+                    val duration = if (mediaType == FootageMediaType.IMAGE) DEFAULT_IMAGE_FOOTAGE_DURATION_MS else readVideoDuration(context, uri)
                     FootageClip(
                         id = "clip_" + System.nanoTime().toString() + "_" + index,
                         sourceUri = uri.toString(),
                         sourceDurationMs = duration,
-                        label = "Footage " + (index + 1),
-                        colorIndex = index
+                        label = (if (mediaType == FootageMediaType.IMAGE) "Foto " else "Video ") + (index + 1),
+                        colorIndex = index,
+                        mediaType = mediaType
                     )
                 }.getOrNull()
             }
@@ -791,7 +809,9 @@ private fun GitzHome() {
                                 // Preserve the saved IN/OUT trim and any manual cut ranges.
                                 val onlyClip = renderTimeline.single()
                                 val sourceUri = Uri.parse(onlyClip.sourceUri)
-                                val finalClips = subtractClipRanges(
+                                val finalClips = if (onlyClip.mediaType == FootageMediaType.IMAGE) {
+                                    listOf(0L to onlyClip.durationMs)
+                                } else subtractClipRanges(
                                     listOf(onlyClip.trimStartMs to onlyClip.trimEndMs),
                                     manualCutRanges
                                 )
@@ -822,6 +842,7 @@ private fun GitzHome() {
                                     canvasOffsetX = onlyClip.canvasOffsetX,
                                     canvasOffsetY = onlyClip.canvasOffsetY,
                                     canvasFillMode = false,
+                                    imageInput = onlyClip.mediaType == FootageMediaType.IMAGE,
                                 )
                             } else {
                                 // For multiple sources, keep each clip intact and preserve timeline order.
@@ -965,14 +986,14 @@ private fun GitzHome() {
                 Box(
                     modifier = Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(16.dp))
                         .background(Panel).border(1.dp, Color(0xFF343B4B), RoundedCornerShape(16.dp))
-                        .clickable { videoPicker.launch(arrayOf("video/*")) },
+                        .clickable { videoPicker.launch(arrayOf("video/*", "image/*")) },
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         androidx.compose.material3.Icon(Icons.Outlined.FolderOpen, null, tint = Color(0xFFB9A1FF), modifier = Modifier.size(30.dp))
                         Spacer(Modifier.height(8.dp))
-                        Text("Pilih video", fontWeight = FontWeight.SemiBold)
-                        Text("MP4 · MOV · Video lainnya", fontSize = 10.sp, color = Muted)
+                        Text("Pilih media", fontWeight = FontWeight.SemiBold)
+                        Text("MP4 · MOV · JPG · JPEG · PNG", fontSize = 10.sp, color = Muted)
                     }
                 }
             } else {
@@ -1052,13 +1073,15 @@ private fun GitzHome() {
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            CompactTool("Auto Cut", "Potong jeda", enabled = videoUri != null && !previewBusy && !isExporting,
-                                onClick = { videoUri?.let { prepareEditPreview(it) } },
+                            val hasVideoFootage = footageTimeline.clips.any { it.mediaType == FootageMediaType.VIDEO } || (footageTimeline.clips.isEmpty() && videoUri != null)
+                            val firstVideoUri = footageTimeline.clips.firstOrNull { it.mediaType == FootageMediaType.VIDEO }?.sourceUri?.let { Uri.parse(it) }
+                            CompactTool("Auto Cut", "Potong jeda", enabled = hasVideoFootage && !previewBusy && !isExporting,
+                                onClick = { (firstVideoUri ?: videoUri)?.let { prepareEditPreview(it) } },
                                 onLongClick = { toolDialog = "cut" }, modifier = Modifier.width(64.dp))
-                            CompactTool(if (captionBusy) "Proses..." else "Caption", "Transkripsi", enabled = videoUri != null && !captionBusy && !isExporting,
+                            CompactTool(if (captionBusy) "Proses..." else "Caption", "Transkripsi", enabled = hasVideoFootage && !captionBusy && !isExporting,
                                 onClick = { startCaption() },
                                 onLongClick = { toolDialog = "caption" }, modifier = Modifier.width(64.dp))
-                            CompactTool("Audio", "Voice clean", enabled = videoUri != null,
+                            CompactTool("Audio", "Voice clean", enabled = hasVideoFootage,
                                 onClick = { toolDialog = "audio" }, onLongClick = { toolDialog = "audio" }, modifier = Modifier.width(64.dp))
                             CompactTool("Style", captionStyle.font.displayName, enabled = true,
                                 onClick = { toolDialog = "caption" }, onLongClick = { toolDialog = "caption" }, modifier = Modifier.width(64.dp))
@@ -1131,7 +1154,7 @@ private fun GitzHome() {
                 },
                 onReplace = { clip ->
                     pendingReplacementClipId = clip.id
-                    replaceFootagePicker.launch(arrayOf("video/*"))
+                    replaceFootagePicker.launch(arrayOf("video/*", "image/*"))
                 },
                 onTrimRange = { clip, startMs, endMs ->
                     runCatching {
@@ -1386,6 +1409,12 @@ private fun GitzHome() {
                         footagePicker.launch(arrayOf("video/*"))
                     }) {
                         Text("VIDEO · Footage utama", color = Color.White)
+                    }
+                    TextButton(onClick = {
+                        addMediaDialogOpen = false
+                        footagePicker.launch(arrayOf("image/*"))
+                    }) {
+                        Text("FOTO · Footage utama", color = Color.White)
                     }
                     TextButton(onClick = {
                         addMediaDialogOpen = false
@@ -2465,25 +2494,28 @@ private fun VideoPreview(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val playlistMediaKey = remember(playlist) {
-        playlist.map { listOf(it.id, it.sourceUri, it.trimStartMs, it.trimEndMs) }
+        playlist.map { listOf(it.id, it.sourceUri, it.trimStartMs, it.trimEndMs, it.mediaType.name) }
     }
     val playlistUris = remember(playlistMediaKey) { playlist.map { Uri.parse(it.sourceUri) } }
     val playlistItems = remember(playlistMediaKey) {
         playlist.map { clip ->
-            MediaItem.Builder()
-                .setUri(Uri.parse(clip.sourceUri))
-                .setClippingConfiguration(
+            val itemBuilder = MediaItem.Builder().setUri(Uri.parse(clip.sourceUri))
+            if (clip.mediaType == FootageMediaType.IMAGE) {
+                itemBuilder.setImageDurationMs(clip.durationMs)
+            } else {
+                itemBuilder.setClippingConfiguration(
                     MediaItem.ClippingConfiguration.Builder()
                         .setStartPositionMs(clip.trimStartMs)
                         .setEndPositionMs(clip.trimEndMs)
                         .build()
                 )
-                .build()
+            }
+            itemBuilder.build()
         }
     }
     val playlistDurations = remember(playlist) { playlist.map { it.durationMs.coerceAtLeast(1L) } }
     val totalPlaylistDuration = playlistDurations.sum().coerceAtLeast(1L)
-    val player = remember(playlistUris) { ExoPlayer.Builder(context).build() }
+    val player = remember(playlistMediaKey) { ExoPlayer.Builder(context).build() }
     // Prefer Media3's resolved clipped-window durations when available. Metadata
     // durations remain the fallback while a source window is still unresolved.
     fun currentPlaybackDurations(): List<Long> {
@@ -3393,7 +3425,7 @@ private fun TimelineEditor(
                         Text("OVERLAY", color = Color(0xFF8FD7FF), fontSize = 7.sp, fontWeight = FontWeight.Bold)
                     }
                     Box(Modifier.height(TIMELINE_FOOTAGE_LANE_HEIGHT_DP.dp), contentAlignment = Alignment.CenterStart) {
-                        Text("MAIN VIDEO", color = Color(0xFFB8C7DD), fontSize = 7.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text("MAIN MEDIA", color = Color(0xFFB8C7DD), fontSize = 7.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                     Box(Modifier.height(TIMELINE_PLACEHOLDER_LANE_HEIGHT_DP.dp), contentAlignment = Alignment.CenterStart) {
                         Text("AUDIO", color = Color(0xFF9DD7B3), fontSize = 8.sp, fontWeight = FontWeight.Bold)
