@@ -67,6 +67,7 @@ import androidx.compose.ui.draganddrop.DragAndDropTransferData
 import androidx.compose.ui.draganddrop.toAndroidDragEvent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.FolderOpen
@@ -940,7 +941,14 @@ private fun GitzHome() {
                 modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp))
                     .background(Brush.linearGradient(listOf(Accent, Color(0xFF22D3EE)))),
                 contentAlignment = Alignment.Center
-            ) { Text("G", fontSize = 21.sp, fontWeight = FontWeight.Black, color = Color.White) }
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.gitz_launcher_foreground),
+                    contentDescription = "Logo Gitz owl ungu",
+                    modifier = Modifier.fillMaxSize().padding(2.dp),
+                    contentScale = ContentScale.Fit
+                )
+            }
             Spacer(Modifier.width(8.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text("GITZ AI EDITOR", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.7.sp)
