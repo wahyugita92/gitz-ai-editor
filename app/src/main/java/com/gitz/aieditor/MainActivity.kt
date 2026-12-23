@@ -175,10 +175,16 @@ private fun footageColor(index: Int): Color = if (index in FootagePalette.indice
 
 private const val DEFAULT_IMAGE_FOOTAGE_DURATION_MS = 5_000L
 
-private fun detectFootageMediaType(context: android.content.Context, uri: Uri): FootageMediaType {
+private fun detectFootageMediaType(context: android.content.Context, uri: Uri): FootageMediaType? {
     val mimeType = runCatching { context.contentResolver.getType(uri) }.getOrNull()?.lowercase()
     val extension = uri.lastPathSegment?.substringAfterLast('.', "")?.lowercase()
-    return if (mimeType in setOf("image/jpeg", "image/png", "image/jpg") || extension in setOf("jpg", "jpeg", "png")) FootageMediaType.IMAGE else FootageMediaType.VIDEO
+    val supportedImage = mimeType in setOf("image/jpeg", "image/png", "image/jpg") || extension in setOf("jpg", "jpeg", "png")
+    val looksLikeImage = mimeType?.startsWith("image/") == true || extension in setOf("jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "bmp", "avif")
+    return when {
+        supportedImage -> FootageMediaType.IMAGE
+        looksLikeImage -> null
+        else -> FootageMediaType.VIDEO
+    }
 }
 
 private fun readVideoDuration(context: android.content.Context, uri: Uri): Long {
@@ -561,7 +567,7 @@ private fun GitzHome() {
         val sources = footageTimeline.clips.ifEmpty {
             listOfNotNull(videoUri?.let { uri ->
                 runCatching {
-                    val type = detectFootageMediaType(context, uri)
+                    val type = detectFootageMediaType(context, uri) ?: error("Format gambar tidak didukung. Gunakan JPG, JPEG, atau PNG.")
                     val duration = if (type == FootageMediaType.IMAGE) DEFAULT_IMAGE_FOOTAGE_DURATION_MS else readVideoDuration(context, uri)
                     FootageClip("single-${uri.hashCode()}", uri.toString(), duration, label = "Footage", mediaType = type)
                 }.getOrNull()
@@ -643,7 +649,7 @@ private fun GitzHome() {
                 } catch (_: UnsupportedOperationException) {
                 }
                 runCatching {
-                    val mediaType = detectFootageMediaType(context, uri)
+                    val mediaType = detectFootageMediaType(context, uri) ?: return@mapIndexedNotNull null
                     FootageClip(
                         id = "clip_" + System.nanoTime().toString() + "_" + footageTimeline.clips.size,
                         sourceUri = uri.toString(),
@@ -686,7 +692,7 @@ private fun GitzHome() {
             } catch (_: UnsupportedOperationException) {
             }
             runCatching {
-                val mediaType = detectFootageMediaType(context, uri)
+                val mediaType = detectFootageMediaType(context, uri) ?: error("Format gambar tidak didukung. Gunakan JPG, JPEG, atau PNG.")
                 val duration = if (mediaType == FootageMediaType.IMAGE) DEFAULT_IMAGE_FOOTAGE_DURATION_MS else readVideoDuration(context, uri)
                 val currentClip = footageTimeline.clips.firstOrNull { it.id == clipId }
                     ?: error("Klip yang akan diganti tidak ditemukan.")
@@ -731,7 +737,7 @@ private fun GitzHome() {
                     // Some document providers do not support persistable grants.
                 }
                 runCatching {
-                    val mediaType = detectFootageMediaType(context, uri)
+                    val mediaType = detectFootageMediaType(context, uri) ?: return@mapIndexedNotNull null
                     val duration = if (mediaType == FootageMediaType.IMAGE) DEFAULT_IMAGE_FOOTAGE_DURATION_MS else readVideoDuration(context, uri)
                     FootageClip(
                         id = "clip_" + System.nanoTime().toString() + "_" + index,
