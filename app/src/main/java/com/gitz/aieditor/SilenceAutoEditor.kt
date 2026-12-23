@@ -208,7 +208,8 @@ object SilenceAutoEditor {
                 )
             }
             // Keyframes are authored on the assembled timeline used by Preview.
-            // Convert them to each clip's original-source timestamps for Transformer.
+            // Convert them to source timestamps; still images start at local time zero.
+            val clipSourceStartMs = if (clip.mediaType == FootageMediaType.IMAGE) 0L else clip.trimStartMs
             val clipZoomKeyframes = if (zoomKeyframes.isEmpty()) {
                 emptyList()
             } else {
@@ -217,10 +218,10 @@ object SilenceAutoEditor {
                     // keyframes placed on earlier footage, then retain future points so
                     // interpolation does not stop at this clip's OUT point.
                     ManualZoomEffect.interpolateKeyframe(zoomKeyframes, clipStartOnTimeline)?.let { atStart ->
-                        add(atStart.copy(timeMs = clip.trimStartMs))
+                        add(atStart.copy(timeMs = clipSourceStartMs))
                     }
                     zoomKeyframes.filter { it.timeMs > clipStartOnTimeline }.forEach { point ->
-                        add(point.copy(timeMs = clip.trimStartMs + (point.timeMs - clipStartOnTimeline)))
+                        add(point.copy(timeMs = clipSourceStartMs + (point.timeMs - clipStartOnTimeline)))
                     }
                 }.distinctBy { it.timeMs }.sortedBy { it.timeMs }
             }
