@@ -503,7 +503,7 @@ private fun GitzHome() {
     }
 
     fun runCaptionTranscription(footage: List<FootageClip>, apiKey: String) {
-        captionStatus = "Menyiapkan ${footage.size} footage untuk Auto Caption..."
+        captionStatus = "Menyiapkan ${footage.count { it.mediaType == FootageMediaType.VIDEO }} video untuk Auto Caption..."
         Thread {
             try {
                 val words = GroqTranscriptionPipeline.transcribeTimeline(
@@ -567,9 +567,9 @@ private fun GitzHome() {
                     FootageClip("single-${uri.hashCode()}", uri.toString(), duration, label = "Footage", mediaType = type)
                 }.getOrNull()
             })
-        }.filter { it.mediaType == FootageMediaType.VIDEO }
-        if (sources.isEmpty()) {
-            captionStatus = "Tambahkan video terlebih dahulu."
+        }
+        if (sources.none { it.mediaType == FootageMediaType.VIDEO }) {
+            captionStatus = "Tambahkan video terlebih dahulu untuk membuat Auto Caption."
             return
         }
         captionBusy = true
@@ -2075,7 +2075,8 @@ private fun GitzHome() {
                 },
                 confirmButton = {
                     TextButton(onClick = {
-                        val source = videoUri
+                        val source = footageTimeline.clips.firstOrNull { it.mediaType == FootageMediaType.VIDEO }?.sourceUri?.let { Uri.parse(it) }
+                            ?: videoUri?.takeIf { detectFootageMediaType(context, it) == FootageMediaType.VIDEO }
                         if (source != null && !previewBusy) {
                             previewBusy = true
                             previewStatus = "Menerapkan potongan manual..."
