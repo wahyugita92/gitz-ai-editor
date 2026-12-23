@@ -1487,7 +1487,14 @@ private fun GitzHome() {
                     modifier = Modifier.size(72.dp).clip(RoundedCornerShape(20.dp))
                         .background(Brush.linearGradient(listOf(Accent, Color(0xFF22D3EE)))),
                     contentAlignment = Alignment.Center
-                ) { Text("G", fontSize = 42.sp, fontWeight = FontWeight.Black, color = Color.White) }
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.gitz_launcher_foreground),
+                        contentDescription = "Logo Gitz owl ungu",
+                        modifier = Modifier.fillMaxSize().padding(4.dp),
+                        contentScale = ContentScale.Fit
+                    )
+                }
                 Text("PROYEK GITZ", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
                 if (projects.isEmpty()) {
                     Text("Belum ada proyek.", color = Muted)
