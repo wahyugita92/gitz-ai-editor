@@ -198,7 +198,7 @@ object SilenceAutoEditor {
         return footage.mapIndexed { index, clip ->
             val clipStartOnTimeline = timelineOffsetMs
             val clipEndOnTimeline = clipStartOnTimeline + clip.durationMs
-            val localCaptionWords = captionWords.mapNotNull { word ->
+            val localCaptionWords = if (clip.mediaType == FootageMediaType.IMAGE) emptyList() else captionWords.mapNotNull { word ->
                 val overlapStart = maxOf(word.startMs, clipStartOnTimeline)
                 val overlapEnd = minOf(word.endMs, clipEndOnTimeline)
                 if (overlapEnd <= overlapStart) null else CaptionWord(
@@ -253,8 +253,8 @@ object SilenceAutoEditor {
             val items = createEditedItems(
                 context = context,
                 uri = Uri.parse(clip.sourceUri),
-                clips = listOf(clip.trimStartMs to clip.trimEndMs),
-                enhanceVoice = true,
+                clips = listOf(if (clip.mediaType == FootageMediaType.IMAGE) 0L to clip.durationMs else clip.trimStartMs to clip.trimEndMs),
+                enhanceVoice = clip.mediaType == FootageMediaType.VIDEO,
                 outputFormat = outputFormat,
                 editingStyle = "Standard",
                 captionWords = localCaptionWords,
@@ -279,6 +279,7 @@ object SilenceAutoEditor {
                 canvasOffsetX = clip.canvasOffsetX,
                 canvasOffsetY = clip.canvasOffsetY,
                 canvasFillMode = canvasFillMode,
+                imageInput = clip.mediaType == FootageMediaType.IMAGE,
                 timedImageOverlays = overlaySlicesByFootage[clip.id].orEmpty().mapNotNull { slice ->
                     val overlay = imageOverlays.firstOrNull { it.id == slice.overlayId } ?: return@mapNotNull null
                     TimedImageOverlaySpec(
@@ -327,22 +328,27 @@ object SilenceAutoEditor {
         canvasOffsetY: Float = 0f,
         canvasFillMode: Boolean = false,
         timedImageOverlays: List<TimedImageOverlaySpec> = emptyList(),
-        timedImageOverlaysByClip: Map<Int, List<TimedImageOverlaySpec>> = emptyMap()
+        timedImageOverlaysByClip: Map<Int, List<TimedImageOverlaySpec>> = emptyMap(),
+        imageInput: Boolean = false
     ): List<EditedMediaItem> {
         var sequenceStartMs = 0L
         return clips.mapIndexed { index, (startMs, endMs) ->
             val currentSequenceStartMs = sequenceStartMs
             sequenceStartMs += (endMs - startMs).coerceAtLeast(0L)
-            val clipping = MediaItem.ClippingConfiguration.Builder()
-                .setStartPositionMs(startMs)
-                .setEndPositionMs(endMs)
-                .build()
-            val item = MediaItem.Builder()
-                .setUri(uri)
-                .setClippingConfiguration(clipping)
-                .build()
+            val itemBuilder = MediaItem.Builder().setUri(uri)
+            if (imageInput) {
+                itemBuilder.setImageDurationMs((endMs - startMs).coerceAtLeast(1L))
+            } else {
+                val clipping = MediaItem.ClippingConfiguration.Builder()
+                    .setStartPositionMs(startMs)
+                    .setEndPositionMs(endMs)
+                    .build()
+                itemBuilder.setClippingConfiguration(clipping)
+            }
+            val item = itemBuilder.build()
 
             val builder = EditedMediaItem.Builder(item)
+            if (imageInput) builder.setFrameRate(30).setRemoveAudio(true)
             // Apply the selected aspect ratio to every retained clip.
             val videoEffects = mutableListOf<androidx.media3.common.Effect>()
             val targetAspectRatio = when (outputFormat) {
@@ -492,7 +498,7 @@ object SilenceAutoEditor {
             if (overlays.isNotEmpty()) videoEffects.add(OverlayEffect(overlays))
 
             // Podcast polish is applied to every retained clip, with a fresh processor instance per item.
-            val audioProcessors = if (enhanceVoice) listOf(PodcastVoiceProcessor(voiceEnhancementStrength)) else emptyList()
+            val audioProcessors = if (enhanceVoice && !imageInput) listOf(PodcastVoiceProcessor(voiceEnhancementStrength)) else emptyList()
             if (audioProcessors.isNotEmpty() || videoEffects.isNotEmpty()) {
                 builder.setEffects(Effects(audioProcessors, videoEffects))
             }
