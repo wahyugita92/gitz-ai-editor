@@ -53,14 +53,21 @@ object GroqTranscriptionPipeline {
         require(footage.isNotEmpty()) { "Belum ada footage di timeline." }
         val combined = ArrayList<CaptionWord>()
         var timelineOffsetMs = 0L
+        val videoClips = footage.filter { it.mediaType == FootageMediaType.VIDEO }
+        require(videoClips.isNotEmpty()) { "Timeline tidak memiliki video untuk dianalisis." }
         footage.forEachIndexed { index, clip ->
-            onClipStarted?.invoke(index + 1, footage.size)
+            if (clip.mediaType == FootageMediaType.IMAGE) {
+                timelineOffsetMs += clip.durationMs
+                return@forEachIndexed
+            }
+            val videoIndex = videoClips.indexOfFirst { it.id == clip.id } + 1
+            onClipStarted?.invoke(videoIndex, videoClips.size)
             val sourceWords = transcribeVideo(
                 context = context,
                 videoUri = Uri.parse(clip.sourceUri),
                 apiKey = apiKey,
-                onChunkStarted = { chunk -> onChunkStarted?.invoke(index + 1, chunk) },
-                onChunkCompleted = { chunk, count -> onChunkCompleted?.invoke(index + 1, chunk, count) }
+                onChunkStarted = { chunk -> onChunkStarted?.invoke(videoIndex, chunk) },
+                onChunkCompleted = { chunk, count -> onChunkCompleted?.invoke(videoIndex, chunk, count) }
             )
             sourceWords.forEach { word ->
                 // Whisper timestamps are relative to the original source file.
