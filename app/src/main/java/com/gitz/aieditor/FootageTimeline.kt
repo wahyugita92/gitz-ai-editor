@@ -1,5 +1,7 @@
 package com.gitz.aieditor
 
+enum class FootageMediaType { VIDEO, IMAGE }
+
 /**
  * Immutable edit-timeline model. Each clip keeps its own source URI and trim range,
  * so reordering clips never changes the identity of its source audio/caption timing.
@@ -19,7 +21,8 @@ data class FootageClip(
     /** Independent 16:9 transform; legacy fields above remain the 9:16 transform. */
     val canvasScaleLandscape: Float = 1f,
     val canvasOffsetXLandscape: Float = 0f,
-    val canvasOffsetYLandscape: Float = 0f
+    val canvasOffsetYLandscape: Float = 0f,
+    val mediaType: FootageMediaType = FootageMediaType.VIDEO
 ) {
     init {
         require(id.isNotBlank()) { "Clip id cannot be blank." }
@@ -69,21 +72,25 @@ data class FootageTimeline(val clips: List<FootageClip> = emptyList()) {
         clipId: String,
         sourceUri: String,
         sourceDurationMs: Long,
-        label: String = "Footage"
+        label: String = "Footage",
+        mediaType: FootageMediaType? = null
     ): FootageTimeline {
         require(sourceUri.isNotBlank()) { "Replacement source cannot be blank." }
         require(sourceDurationMs > 0L) { "Replacement duration must be positive." }
         val index = clips.indexOfFirst { it.id == clipId }
         require(index >= 0) { "Clip was not found." }
         val old = clips[index]
-        val start = old.trimStartMs.coerceAtMost(sourceDurationMs - 1L)
-        val end = old.trimEndMs.coerceIn(start + 1L, sourceDurationMs)
+        val nextType = mediaType ?: old.mediaType
+        val typeChanged = nextType != old.mediaType
+        val start = if (typeChanged) 0L else old.trimStartMs.coerceAtMost(sourceDurationMs - 1L)
+        val end = if (typeChanged) sourceDurationMs else old.trimEndMs.coerceIn(start + 1L, sourceDurationMs)
         val updated = old.copy(
             sourceUri = sourceUri,
             sourceDurationMs = sourceDurationMs,
             trimStartMs = start,
             trimEndMs = end,
-            label = label
+            label = label,
+            mediaType = nextType
         )
         return copy(clips = clips.toMutableList().apply { set(index, updated) })
     }
