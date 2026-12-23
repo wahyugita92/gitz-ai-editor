@@ -177,9 +177,8 @@ private const val DEFAULT_IMAGE_FOOTAGE_DURATION_MS = 5_000L
 
 private fun detectFootageMediaType(context: android.content.Context, uri: Uri): FootageMediaType {
     val mimeType = runCatching { context.contentResolver.getType(uri) }.getOrNull()?.lowercase()
-    if (mimeType?.startsWith("image/") == true) return FootageMediaType.IMAGE
     val extension = uri.lastPathSegment?.substringAfterLast('.', "")?.lowercase()
-    return if (extension in setOf("jpg", "jpeg", "png", "webp", "heic", "heif")) FootageMediaType.IMAGE else FootageMediaType.VIDEO
+    return if (mimeType in setOf("image/jpeg", "image/png", "image/jpg") || extension in setOf("jpg", "jpeg", "png")) FootageMediaType.IMAGE else FootageMediaType.VIDEO
 }
 
 private fun readVideoDuration(context: android.content.Context, uri: Uri): Long {
@@ -1073,7 +1072,7 @@ private fun GitzHome() {
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            val hasVideoFootage = footageTimeline.clips.any { it.mediaType == FootageMediaType.VIDEO } || (footageTimeline.clips.isEmpty() && videoUri != null)
+                            val hasVideoFootage = footageTimeline.clips.any { it.mediaType == FootageMediaType.VIDEO } || (footageTimeline.clips.isEmpty() && videoUri?.let { detectFootageMediaType(context, it) == FootageMediaType.VIDEO } == true)
                             val firstVideoUri = footageTimeline.clips.firstOrNull { it.mediaType == FootageMediaType.VIDEO }?.sourceUri?.let { Uri.parse(it) }
                             CompactTool("Auto Cut", "Potong jeda", enabled = hasVideoFootage && !previewBusy && !isExporting,
                                 onClick = { (firstVideoUri ?: videoUri)?.let { prepareEditPreview(it) } },
