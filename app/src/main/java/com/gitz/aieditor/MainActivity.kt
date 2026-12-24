@@ -148,8 +148,8 @@ private const val MAX_EDIT_HISTORY_BYTES = 8L * 1024L * 1024L
 private data class EditHistorySnapshot(
     val footageTimeline: FootageTimeline,
     val transitionConfigs: Map<String, ClipTransitionConfig>,
-    val captionWords: List<CaptionWord>,
-    val captionStyle: CaptionStyleConfig,
+    val captionWords: List<CaptionsWord>,
+    val captionStyle: CaptionsStyleConfig,
     val format: String,
     val voiceEnhancementStrength: Float,
     val zoomKeyframes: List<ZoomKeyframe>,
@@ -391,17 +391,17 @@ private fun GitzHome() {
     var captionBusy by remember { mutableStateOf(false) }
     var captionStatus by remember { mutableStateOf<String?>(null) }
     var captionSuccessMessage by remember { mutableStateOf<String?>(null) }
-    var captionWords by remember { mutableStateOf<List<CaptionWord>>(emptyList()) }
+    var captionWords by remember { mutableStateOf<List<CaptionsWord>>(emptyList()) }
     var captionProgress by remember { mutableStateOf(0) }
     var settingsDialogOpen by remember { mutableStateOf(false) }
     var toolDialog by remember { mutableStateOf<String?>(null) }
     var pendingTimelineTransition by remember { mutableStateOf<String?>(null) }
     var selectedTransitionFolder by remember { mutableStateOf("Basic") }
     var groqApiKey by remember { mutableStateOf(GroqApiKeyStore.load(context).orEmpty()) }
-    var captionStyle by remember { mutableStateOf(CaptionStyleConfig()) }
-    var customCaptionColorHex by remember { mutableStateOf("FFD54F") }
-    var editingCaptionLineIndex by remember { mutableStateOf<Int?>(null) }
-    var editingCaptionLineText by remember { mutableStateOf("") }
+    var captionStyle by remember { mutableStateOf(CaptionsStyleConfig()) }
+    var customCaptionsColorHex by remember { mutableStateOf("FFD54F") }
+    var editingCaptionsLineIndex by remember { mutableStateOf<Int?>(null) }
+    var editingCaptionsLineText by remember { mutableStateOf("") }
     var voiceEnhancementStrength by remember { mutableStateOf(0.8f) }
     var zoomKeyframes by remember { mutableStateOf<List<ZoomKeyframe>>(emptyList()) }
     // Keep the newest pinch transform available to Render immediately; the persisted timeline is debounced. 
@@ -420,7 +420,7 @@ private fun GitzHome() {
     var previewBusy by remember { mutableStateOf(false) }
     var previewStatus by remember { mutableStateOf<String?>(null) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
-    val transcriptLines = remember(captionWords) { buildCaptionLines(captionWords) }
+    val transcriptLines = remember(captionWords) { buildCaptionsLines(captionWords) }
     var undoHistory by remember { mutableStateOf<List<EditHistorySnapshot>>(emptyList()) }
     var redoHistory by remember { mutableStateOf<List<EditHistorySnapshot>>(emptyList()) }
     var lastHistorySnapshot by remember { mutableStateOf<EditHistorySnapshot?>(null) }
@@ -453,7 +453,7 @@ private fun GitzHome() {
         snapshot.captionWords.forEach { word ->
             bytes += 48L + word.text.length * 2L
         }
-        bytes += 128L // Caption style and format values.
+        bytes += 128L // Captions style and format values.
         bytes += snapshot.format.length * 2L
         bytes += snapshot.zoomKeyframes.size * 96L
         bytes += snapshot.manualCutRanges.size * 32L
@@ -556,14 +556,14 @@ private fun GitzHome() {
             } catch (error: Throwable) {
                 mainHandler.post {
                     previewBusy = false
-                    previewStatus = "Gagal menyiapkan preview: " + (error.message ?: error.javaClass.simpleName)
+                    previewStatus = "Failed to prepare preview: " + (error.message ?: error.javaClass.simpleName)
                 }
             }
         }.start()
     }
 
-    fun runCaptionTranscription(footage: List<FootageClip>, apiKey: String) {
-        captionStatus = "Preparing ${footage.count { it.mediaType == FootageMediaType.VIDEO }} videos for Auto Caption..."
+    fun runCaptionsTranscription(footage: List<FootageClip>, apiKey: String) {
+        captionStatus = "Preparing ${footage.count { it.mediaType == FootageMediaType.VIDEO }} videos for Auto Captions..."
         Thread {
             try {
                 val words = GroqTranscriptionPipeline.transcribeTimeline(
@@ -588,30 +588,30 @@ private fun GitzHome() {
                     captionStatus = if (words.isEmpty()) {
                         "No speech was detected for captions. Try a video with clearer audio."
                     } else {
-                        "Auto Caption Created · ${words.size} kata."
+                        "Auto Captions created · ${words.size} words."
                     }
                     captionSuccessMessage = if (words.isNotEmpty()) {
-                        "Auto Caption Created!\n\n${words.size} kata berhasil dikenali. Caption sekarang aktif di preview dan akan disertakan saat Render MP4."
+                        "Auto Captions created!\n\n${words.size} words recognized. Captionss are now active in the preview and will be included in the MP4 render."
                     } else null
                 }
             } catch (error: Throwable) {
                 val root = generateSequence(error) { it.cause }.last()
                 val detail = when (root) {
                     is java.net.UnknownHostException -> "Unable to connect to the internet/DNS. Check your connection and try again."
-                    is java.net.SocketTimeoutException -> "Koneksi ke Groq timeout. Coba jaringan lain atau ulangi beberapa saat lagi."
-                    is javax.net.ssl.SSLException -> "Koneksi HTTPS ke Groq gagal: " + (root.message ?: "masalah sertifikat/jaringan")
-                    is java.io.IOException -> "Gagal membaca atau mengirim audio: " + (root.message ?: root.javaClass.simpleName)
+                    is java.net.SocketTimeoutException -> "Connection to Groq timed out. Try another network or try again later."
+                    is javax.net.ssl.SSLException -> "HTTPS connection to Groq failed: " + (root.message ?: "certificate or network issue")
+                    is java.io.IOException -> "Failed to read or upload audio: " + (root.message ?: root.javaClass.simpleName)
                     else -> error.message ?: error.javaClass.simpleName
                 }
                 mainHandler.post {
                     captionBusy = false
-                    captionStatus = "Auto Caption gagal: $detail"
+                    captionStatus = "Auto Captions failed: $detail"
                 }
             }
         }.start()
     }
 
-    fun startCaption() {
+    fun startCaptions() {
         if (captionBusy) return
         val apiKey = groqApiKey.trim()
         if (apiKey.isBlank()) {
@@ -629,14 +629,14 @@ private fun GitzHome() {
             })
         }
         if (sources.none { it.mediaType == FootageMediaType.VIDEO }) {
-            captionStatus = "Add a video before creating Auto Captions."
+            captionStatus = "Add a video before creating Auto Captionss."
             return
         }
         captionBusy = true
         captionProgress = 0
         // Keep the previous transcript visible until the replacement succeeds.
         // A failed re-transcription must not erase captions the user already edited.
-        runCaptionTranscription(sources, apiKey)
+        runCaptionsTranscription(sources, apiKey)
     }
 
     val visualPicker = rememberLauncherForActivityResult(
@@ -766,7 +766,7 @@ private fun GitzHome() {
                 previewClips = null
                 previewGeneration += 1L
                 captionWords = emptyList()
-                captionStatus = "Footage replaced. Recreate Auto Captions to match the new audio."
+                captionStatus = "Footage replaced. Recreate Auto Captionss to match the new audio."
                 previewStatus = "Footage source updated."
             }.onFailure { error ->
                 captionStatus = "Failed to replace footage: " + (error.message ?: error.javaClass.simpleName)
@@ -975,7 +975,7 @@ private fun GitzHome() {
                                         .addListener(object : Transformer.Listener {
                                             override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                                                 val removedSeconds = removedDurationMs / 1000.0
-                                                val message = "RENDER MP4 selesai!\n\nDurasi timeline: ${totalDurationMs / 1000.0} detik\nBagian yang dipotong: ${"%.1f".format(java.util.Locale.US, removedSeconds)} detik\nJumlah klip: ${outputClipCount}\n\nFile MP4 tersimpan di:\n${output.absolutePath}\n\n${if (enhanceVoice) "Podcast Voice Enhance: aktif (noise reduction ringan, EQ, compression, limiter)." else "Voice enhancement selalu aktif."}"
+                                                val message = "MP4 RENDER COMPLETE!\n\nTimeline duration: ${totalDurationMs / 1000.0} seconds\nRemoved duration: ${"%.1f".format(java.util.Locale.US, removedSeconds)} seconds\nClip count: ${outputClipCount}\n\nMP4 file saved at:\n${output.absolutePath}\n\n${if (enhanceVoice) "Podcast Voice Enhance: aktif (noise reduction ringan, EQ, compression, limiter)." else "Voice enhancement selalu aktif."}"
                                                 mainHandler.post {
                                                     isExporting = false
                                                     lastExportFile = output
@@ -985,7 +985,7 @@ private fun GitzHome() {
                                             }
 
                                             override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
-                                                val message = "Gagal merender MP4: " + (exportException.message ?: "format video belum didukung")
+                                                val message = "Failed to render MP4: " + (exportException.message ?: "unsupported video format")
                                                 mainHandler.post {
                                                     isExporting = false
                                                     exportMessage = message
@@ -995,7 +995,7 @@ private fun GitzHome() {
                                         }).build()
                                     transformer.start(composition, output.absolutePath)
                                 } catch (e: Exception) {
-                                    val message = "Gagal memulai Transformer: " + (e.message ?: e.javaClass.simpleName)
+                                    val message = "Failed to start Transformer: " + (e.message ?: e.javaClass.simpleName)
                                     mainHandler.post {
                                         isExporting = false
                                         exportMessage = message
@@ -1006,7 +1006,7 @@ private fun GitzHome() {
                         } catch (e: Exception) {
                             Handler(Looper.getMainLooper()).post {
                                 isExporting = false
-                                exportMessage = "Render MP4 gagal saat analisis: " + (e.message ?: e.javaClass.simpleName)
+                                exportMessage = "MP4 render failed during analysis: " + (e.message ?: e.javaClass.simpleName)
                             }
                         }
                     }.start()
@@ -1037,7 +1037,7 @@ private fun GitzHome() {
             }
             PreviewIconControl(Icons.Outlined.RestartAlt, "Reset", !isExporting && videoUri != null) { resetEditDialogOpen = true }
             TextAction("Render", enabled = !isExporting && videoUri != null, accent = true, onClick = renderAction)
-            TextAction("Proyek", onClick = {
+            TextAction("Project", onClick = {
                 context.startActivity(android.content.Intent(context, ProjectActivity::class.java))
                 (context as? android.app.Activity)?.finish()
             })
@@ -1081,8 +1081,8 @@ private fun GitzHome() {
                     pauseForTrimMode = trimModeActive,
                     onPositionChange = { previewPlayheadPositionMs = it },
                     onPlaybackStateChange = { previewIsPlaying = it },
-                    onCaptionPositionChange = { x, y -> captionStyle = captionStyle.copy(offsetX = x, offsetY = y) },
-                    onCaptionFontSizeChange = { size -> captionStyle = captionStyle.copy(fontSizeSp = size.coerceIn(12f, 48f)) },
+                    onCaptionsPositionChange = { x, y -> captionStyle = captionStyle.copy(offsetX = x, offsetY = y) },
+                    onCaptionsFontSizeChange = { size -> captionStyle = captionStyle.copy(fontSizeSp = size.coerceIn(12f, 48f)) },
                     onResetClick = { resetEditDialogOpen = true },
                     onUndoClick = { undoEdit() },
                     onRedoClick = { redoEdit() },
@@ -1141,8 +1141,8 @@ private fun GitzHome() {
                             CompactTool("Auto Cut", "Cut Pauses", enabled = hasVideoFootage && !previewBusy && !isExporting,
                                 onClick = { (firstVideoUri ?: videoUri)?.let { prepareEditPreview(it) } },
                                 onLongClick = { toolDialog = "cut" }, modifier = Modifier.width(64.dp))
-                            CompactTool(if (captionBusy) "Proses..." else "Caption", "Transkripsi", enabled = hasVideoFootage && !captionBusy && !isExporting,
-                                onClick = { startCaption() },
+                            CompactTool(if (captionBusy) "Processing..." else "Captions", "Transcription", enabled = hasVideoFootage && !captionBusy && !isExporting,
+                                onClick = { startCaptions() },
                                 onLongClick = { toolDialog = "caption" }, modifier = Modifier.width(64.dp))
                             CompactTool("Audio", "Voice clean", enabled = hasVideoFootage,
                                 onClick = { toolDialog = "audio" }, onLongClick = { toolDialog = "audio" }, modifier = Modifier.width(64.dp))
@@ -1257,7 +1257,7 @@ private fun GitzHome() {
         if (previewBusy || captionBusy || previewStatus != null || captionStatus != null) {
             Text(
                 when {
-                    captionBusy -> captionStatus ?: "Membuat caption..."
+                    captionBusy -> captionStatus ?: "Creating captions..."
                     previewBusy -> "Analyzing video pauses..."
                     captionStatus?.startsWith("Success") == true -> captionStatus!!
                     else -> previewStatus ?: captionStatus.orEmpty()
@@ -1438,10 +1438,10 @@ private fun GitzHome() {
                         previewClips = null
                         previewGeneration += 1L
                         captionWords = emptyList()
-                        captionStatus = "Trim diperbarui. Buat ulang Auto Caption agar waktunya sesuai."
+                        captionStatus = "Trim updated. Recreate Auto Captionss to match the new timing."
                         previewStatus = "Footage range updated."
                     }.onFailure {
-                        captionStatus = "Gagal menyimpan trim: " + (it.message ?: "kesalahan")
+                        captionStatus = "Failed to save trim: " + (it.message ?: "error")
                     }
                     trimDialogClipId = null
                 }) { Text("Save") }
@@ -1530,7 +1530,7 @@ private fun GitzHome() {
                         .putString("last_video_uri", videoUri?.toString())
                         .apply()
                     captionWords = emptyList()
-                    captionStyle = CaptionStyleConfig()
+                    captionStyle = CaptionsStyleConfig()
                     format = savedPreferences.getString("format_initial_v1", "9:16") ?: "9:16"
                     voiceEnhancementStrength = 0.8f
                     zoomKeyframes = emptyList()
@@ -1658,7 +1658,7 @@ private fun GitzHome() {
                             videoUri = null
                             selectedFootageClipId = null
                             captionWords = emptyList()
-                            captionStyle = CaptionStyleConfig()
+                            captionStyle = CaptionsStyleConfig()
                             manualCutRanges = emptyList()
                             zoomKeyframes = emptyList()
                             transitionConfigs = emptyMap()
@@ -1678,7 +1678,7 @@ private fun GitzHome() {
                             createProjectDialogOpen = false
                             showProjectPage = false
                         }.onFailure {
-                            previewStatus = "Failed to create project: " + (it.message ?: "kesalahan")
+                            previewStatus = "Failed to create project: " + (it.message ?: "error")
                         }
                     }
                 ) { Text("Buat") }
@@ -1722,7 +1722,7 @@ private fun GitzHome() {
                                             project.editStateJson
                                         )
                                     }.onSuccess { projects = projectStore.list() }
-                                        .onFailure { previewStatus = "Failed to duplicate project: " + (it.message ?: "kesalahan") }
+                                        .onFailure { previewStatus = "Failed to duplicate project: " + (it.message ?: "error") }
                                 }) { Text("Duplicate") }
                                 TextButton(onClick = { deleteProject = project }) { Text("Delete", color = Color(0xFFF87171)) }
                                 TextButton(onClick = {
@@ -1738,7 +1738,7 @@ private fun GitzHome() {
                                                     val text = item.optString("text")
                                                     val start = item.optLong("startMs", 0L)
                                                     val end = item.optLong("endMs", 0L)
-                                                    if (text.isNotBlank() && end > start) add(CaptionWord(text, start, end))
+                                                    if (text.isNotBlank() && end > start) add(CaptionsWord(text, start, end))
                                                 }
                                             }
                                         }.orEmpty()
@@ -1769,12 +1769,12 @@ private fun GitzHome() {
                                         activeProjectId = project.id
                                         format = project.outputFormat
                                         captionWords = restoredWords
-                                        captionStyle = CaptionStyleConfig(
-                                            font = runCatching { CaptionFontPreset.valueOf(state.optString("captionFont")) }.getOrDefault(CaptionFontPreset.POPPINS_SEMIBOLD),
-                                            animation = runCatching { CaptionAnimationMode.valueOf(state.optString("captionAnimation")) }.getOrDefault(CaptionAnimationMode.WORD_HIGHLIGHT),
+                                        captionStyle = CaptionsStyleConfig(
+                                            font = runCatching { CaptionsFontPreset.valueOf(state.optString("captionFont")) }.getOrDefault(CaptionsFontPreset.POPPINS_SEMIBOLD),
+                                            animation = runCatching { CaptionsAnimationMode.valueOf(state.optString("captionAnimation")) }.getOrDefault(CaptionsAnimationMode.WORD_HIGHLIGHT),
                                             activeWordColor = state.optLong("captionActiveColor", 0xFFFFD54FL),
                                             inactiveWordColor = state.optLong("captionInactiveColor", 0xFFFFFFFFL),
-                                            position = runCatching { CaptionPosition.valueOf(state.optString("captionPosition")) }.getOrDefault(CaptionPosition.BOTTOM_CENTER),
+                                            position = runCatching { CaptionsPosition.valueOf(state.optString("captionPosition")) }.getOrDefault(CaptionsPosition.BOTTOM_CENTER),
                                             fontSizeSp = state.optDouble("captionFontSize", 16.0).toFloat().coerceIn(12f, 48f),
                                             wordsPerLine = state.optInt("captionWordsPerLine", 3).coerceIn(1, 10),
                                             offsetX = state.optDouble("captionOffsetX", 0.0).toFloat().coerceIn(-0.45f, 0.45f),
@@ -1830,7 +1830,7 @@ private fun GitzHome() {
                         runCatching {
                             projectStore.update(selected.copy(name = renameProjectName.trim()))
                         }.onSuccess { projects = projectStore.list() }
-                            .onFailure { previewStatus = "Failed to rename: " + (it.message ?: "kesalahan") }
+                            .onFailure { previewStatus = "Failed to rename: " + (it.message ?: "error") }
                     }
                     renameProject = null
                 }, enabled = renameProjectName.isNotBlank()) { Text("Save") }
@@ -1843,7 +1843,7 @@ private fun GitzHome() {
     if (deleteProject != null) {
         AlertDialog(
             onDismissRequest = { deleteProject = null },
-            title = { Text("Delete proyek?") },
+            title = { Text("Delete Project?") },
             text = { Text("This project's editing data will be removed from the list. Source videos and rendered files will not be deleted.") },
             confirmButton = {
                 TextButton(onClick = {
@@ -1854,7 +1854,7 @@ private fun GitzHome() {
                                 projects = projectStore.list()
                                 if (activeProjectId == selected.id) activeProjectId = null
                             }
-                            .onFailure { previewStatus = "Failed to delete project: " + (it.message ?: "kesalahan") }
+                            .onFailure { previewStatus = "Failed to delete project: " + (it.message ?: "error") }
                     }
                     deleteProject = null
                 }) { Text("Delete", color = Color(0xFFF87171)) }
@@ -1868,26 +1868,26 @@ private fun GitzHome() {
         when (toolDialog) {
             "caption" -> AlertDialog(
                 onDismissRequest = { toolDialog = null },
-                title = { Text("Caption Settings") },
+                title = { Text("Captions Settings") },
                 text = {
                     Column(
                         modifier = Modifier.verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text("Font", color = Muted, fontSize = 12.sp)
-                        listOf(CaptionFontPreset.POPPINS_SEMIBOLD, CaptionFontPreset.MONTSERRAT, CaptionFontPreset.INTER, CaptionFontPreset.ROBOTO_CONDENSED).forEach { font ->
+                        listOf(CaptionsFontPreset.POPPINS_SEMIBOLD, CaptionsFontPreset.MONTSERRAT, CaptionsFontPreset.INTER, CaptionsFontPreset.ROBOTO_CONDENSED).forEach { font ->
                             TextButton(onClick = { captionStyle = captionStyle.copy(font = font) }) {
                                 Text((if (captionStyle.font == font) "✓ " else "") + font.displayName)
                             }
                         }
                         Text("Animation", color = Muted, fontSize = 12.sp)
-                        listOf(CaptionAnimationMode.WORD_HIGHLIGHT to "Highlight kata aktif", CaptionAnimationMode.WORD_REPLACE to "Satu kata bergantian", CaptionAnimationMode.WORD_ACCUMULATE to "Kata bertahap").forEach { (mode,label) ->
+                        listOf(CaptionsAnimationMode.WORD_HIGHLIGHT to "Active word highlight", CaptionsAnimationMode.WORD_REPLACE to "One word at a time", CaptionsAnimationMode.WORD_ACCUMULATE to "Progressive words").forEach { (mode,label) ->
                             TextButton(onClick = { captionStyle = captionStyle.copy(animation = mode) }) {
                                 Text((if (captionStyle.animation == mode) "✓ " else "") + label)
                             }
                         }
                         Text("Position", color = Muted, fontSize = 12.sp)
-                        listOf(CaptionPosition.TOP_CENTER to "Atas", CaptionPosition.CENTER to "Tengah", CaptionPosition.BOTTOM_CENTER to "Bawah").forEach { (pos,label) ->
+                        listOf(CaptionsPosition.TOP_CENTER to "Atas", CaptionsPosition.CENTER to "Tengah", CaptionsPosition.BOTTOM_CENTER to "Bawah").forEach { (pos,label) ->
                             TextButton(onClick = { captionStyle = captionStyle.copy(position = pos) }) {
                                 Text((if (captionStyle.position == pos) "✓ " else "") + label)
                             }
@@ -2114,7 +2114,7 @@ private fun GitzHome() {
                         Text("Enter the start and end times (seconds). The section between them will be removed.", color = Muted, fontSize = 12.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(value = manualCutStartInput, onValueChange = { manualCutStartInput = it.filter { ch -> ch.isDigit() || ch == '.' }.take(9) }, label = { Text("Start (seconds)") }, modifier = Modifier.weight(1f), singleLine = true)
-                            OutlinedTextField(value = manualCutEndInput, onValueChange = { manualCutEndInput = it.filter { ch -> ch.isDigit() || ch == '.' }.take(9) }, label = { Text("Done (detik)") }, modifier = Modifier.weight(1f), singleLine = true)
+                            OutlinedTextField(value = manualCutEndInput, onValueChange = { manualCutEndInput = it.filter { ch -> ch.isDigit() || ch == '.' }.take(9) }, label = { Text("End (seconds)") }, modifier = Modifier.weight(1f), singleLine = true)
                         }
                         TextButton(onClick = {
                             val start = manualCutStartInput.toDoubleOrNull()
@@ -2142,7 +2142,7 @@ private fun GitzHome() {
                             ?: videoUri?.takeIf { detectFootageMediaType(context, it) == FootageMediaType.VIDEO }
                         if (source != null && !previewBusy) {
                             previewBusy = true
-                            previewStatus = "Menerapkan potongan manual..."
+                            previewStatus = "Applying manual cuts..."
                             val ranges = manualCutRanges
                             Thread {
                                 try {
@@ -2159,7 +2159,7 @@ private fun GitzHome() {
                                 } catch (error: Throwable) {
                                     mainHandler.post {
                                         previewBusy = false
-                                        previewStatus = "Gagal menerapkan potongan: " + (error.message ?: error.javaClass.simpleName)
+                                        previewStatus = "Failed to apply cuts: " + (error.message ?: error.javaClass.simpleName)
                                     }
                                 }
                             }.start()
@@ -2182,11 +2182,11 @@ private fun GitzHome() {
     if (settingsDialogOpen) {
         AlertDialog(
             onDismissRequest = { settingsDialogOpen = false },
-            title = { Text("Auto Caption Settings") },
+            title = { Text("Auto Captions Settings") },
             text = {
                 Column {
                     Text(
-                        "Auto Caption uses Groq Whisper Turbo online. The API key is stored encrypted on the device. Caption editing and export remain offline.",
+                        "Auto Captions uses Groq Whisper Turbo online. The API key is stored encrypted on the device. Captions editing and export remain offline.",
                         color = Muted,
                         fontSize = 12.sp
                     )
@@ -2202,7 +2202,7 @@ private fun GitzHome() {
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "Buat API key gratis di console.groq.com. Kuota dan batas pemakaian ditentukan oleh Groq.",
+                        "Get a free API key at console.groq.com. Usage quotas and limits are determined by Groq.",
                         color = Muted,
                         fontSize = 11.sp
                     )
@@ -2216,15 +2216,15 @@ private fun GitzHome() {
                     }.onSuccess {
                         settingsDialogOpen = false
                         if (keyToSave.isBlank()) {
-                            captionStatus = "API key dihapus."
+                            captionStatus = "API key removed."
                         } else {
-                            captionStatus = "API key tersimpan. Auto Caption dimulai..."
-                            startCaption()
+                            captionStatus = "API key saved. Starting Auto Captions..."
+                            startCaptions()
                         }
                     }.onFailure { error ->
-                        captionStatus = "Gagal menyimpan API key: " + (error.message ?: "kesalahan penyimpanan")
+                        captionStatus = "Failed to save API key: " + (error.message ?: "error penyimpanan")
                     }
-                }) { Text("Save & Mulai") }
+                }) { Text("Save & Start") }
             },
             dismissButton = {
                 Row {
@@ -2232,7 +2232,7 @@ private fun GitzHome() {
                         groqApiKey = ""
                         runCatching { GroqApiKeyStore.delete(context) }
                         settingsDialogOpen = false
-                        captionStatus = "API key dihapus."
+                        captionStatus = "API key removed."
                     }) { Text("Delete key") }
                     TextButton(onClick = { settingsDialogOpen = false; clearCacheDialogOpen = true }) { Text("Clear Cache") }
                     TextButton(onClick = { settingsDialogOpen = false }) { Text("Close") }
@@ -2270,10 +2270,10 @@ private fun GitzHome() {
     if (captionSuccessMessage != null) {
         AlertDialog(
             onDismissRequest = { captionSuccessMessage = null },
-            title = { Text("Auto Caption Created", color = Color(0xFF86EFAC)) },
+            title = { Text("Auto Captions Created", color = Color(0xFF86EFAC)) },
             text = { Text(captionSuccessMessage!!) },
             confirmButton = {
-                TextButton(onClick = { captionSuccessMessage = null }) { Text("Lihat caption") }
+                TextButton(onClick = { captionSuccessMessage = null }) { Text("View Captionss") }
             },
             containerColor = Panel,
             titleContentColor = Color.White,
@@ -2281,17 +2281,17 @@ private fun GitzHome() {
         )
     }
 
-    if (editingCaptionLineIndex != null) {
+    if (editingCaptionsLineIndex != null) {
         AlertDialog(
-            onDismissRequest = { editingCaptionLineIndex = null },
-            title = { Text("Edit teks caption") },
+            onDismissRequest = { editingCaptionsLineIndex = null },
+            title = { Text("Edit Captions Text") },
             text = {
                 Column {
                     Text("Word timing is preserved if the word count stays the same.", color = Muted, fontSize = 12.sp)
                     Spacer(Modifier.height(10.dp))
                     OutlinedTextField(
-                        value = editingCaptionLineText,
-                        onValueChange = { editingCaptionLineText = it },
+                        value = editingCaptionsLineText,
+                        onValueChange = { editingCaptionsLineText = it },
                         modifier = Modifier.fillMaxWidth(),
                         minLines = 2,
                         maxLines = 4
@@ -2300,22 +2300,22 @@ private fun GitzHome() {
             },
             confirmButton = {
                 TextButton(onClick = {
-                    val index = editingCaptionLineIndex
+                    val index = editingCaptionsLineIndex
                     if (index != null) {
                         runCatching {
-                            replaceCaptionLineText(captionWords, index, editingCaptionLineText)
+                            replaceCaptionsLineText(captionWords, index, editingCaptionsLineText)
                         }.onSuccess { updated ->
                             captionWords = updated
-                            captionStatus = "Caption text updated."
-                            editingCaptionLineIndex = null
+                            captionStatus = "Captions text updated."
+                            editingCaptionsLineIndex = null
                         }.onFailure { error ->
-                            captionStatus = "Unable to save captions: " + (error.message ?: "periksa teks")
+                            captionStatus = "Unable to save captions: " + (error.message ?: "check the text")
                         }
                     }
                 }) { Text("Save") }
             },
             dismissButton = {
-                TextButton(onClick = { editingCaptionLineIndex = null }) { Text("Cancel") }
+                TextButton(onClick = { editingCaptionsLineIndex = null }) { Text("Cancel") }
             },
             containerColor = Panel,
             titleContentColor = Color.White,
@@ -2326,7 +2326,7 @@ private fun GitzHome() {
     if (exportMessage != null) {
         AlertDialog(
             onDismissRequest = { if (!isExporting) exportMessage = null },
-            title = { Text(if (exportMessage!!.startsWith("Video processed successfully")) "Done diproses" else "Video Processing") },
+            title = { Text(if (exportMessage!!.startsWith("Video processed successfully")) "Processing Complete" else "Video Processing") },
             text = { Text(exportMessage!!) },
             confirmButton = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2334,9 +2334,9 @@ private fun GitzHome() {
                         TextButton(onClick = {
                             try {
                                 val outputFile = lastExportFile
-                                    ?: throw IllegalStateException("File hasil tidak ditemukan")
+                                    ?: throw IllegalStateException("Output file not found")
                                 if (!outputFile.exists() || outputFile.length() <= 0L) {
-                                    throw IllegalStateException("File hasil belum tersedia atau kosong")
+                                    throw IllegalStateException("Output file is unavailable or empty")
                                 }
                                 val videoUri = androidx.core.content.FileProvider.getUriForFile(
                                     context, context.packageName + ".fileprovider", outputFile
@@ -2526,8 +2526,8 @@ private fun subtractClipRanges(clips: List<Pair<Long, Long>>, removalRanges: Lis
 private fun VideoPreview(
     playlist: List<FootageClip>,
     selectedClipId: String?,
-    words: List<CaptionWord>,
-    captionStyle: CaptionStyleConfig,
+    words: List<CaptionsWord>,
+    captionStyle: CaptionsStyleConfig,
     clips: List<Pair<Long, Long>>?,
     previewGeneration: Long,
     outputFormat: String,
@@ -2544,8 +2544,8 @@ private fun VideoPreview(
     pauseForTrimMode: Boolean,
     onPositionChange: (Long) -> Unit,
     onPlaybackStateChange: (Boolean) -> Unit,
-    onCaptionPositionChange: (Float, Float) -> Unit,
-    onCaptionFontSizeChange: (Float) -> Unit,
+    onCaptionsPositionChange: (Float, Float) -> Unit,
+    onCaptionsFontSizeChange: (Float) -> Unit,
     onResetClick: () -> Unit,
     onUndoClick: () -> Unit,
     onRedoClick: () -> Unit,
@@ -2737,8 +2737,8 @@ DisposableEffect(player) {
     // Keep caption timestamps on the original source timeline. ExoPlayer reports
     // currentPosition relative to each clipped media item, so add that clip's source
     // start time before resolving the active caption line.
-    val captionLines = remember(words, captionStyle.wordsPerLine) { buildCaptionLines(words, captionStyle.wordsPerLine) }
-    val activeLineIndex = activeCaptionLineIndex(captionLines, positionMs)
+    val captionLines = remember(words, captionStyle.wordsPerLine) { buildCaptionsLines(words, captionStyle.wordsPerLine) }
+    val activeLineIndex = activeCaptionsLineIndex(captionLines, positionMs)
     // Preview Dip transitions as a color overlay centered on each clip boundary.
     // The same per-boundary settings are consumed by the export pipeline.
     val activeDipOverlay = run {
@@ -3207,13 +3207,13 @@ DisposableEffect(player) {
                 }
             }
         }
-        CaptionPreviewOverlay(
+        CaptionsPreviewOverlay(
             line = captionLines.getOrNull(activeLineIndex),
             positionMs = positionMs,
             style = captionStyle,
             modifier = Modifier.fillMaxSize(),
-            onPositionChange = onCaptionPositionChange,
-            onFontSizeChange = onCaptionFontSizeChange
+            onPositionChange = onCaptionsPositionChange,
+            onFontSizeChange = onCaptionsFontSizeChange
         )
         if (editingStyle == "Cinematic") {
             Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().fillMaxHeight(0.075f).background(Color.Black))
@@ -3317,7 +3317,7 @@ private fun TimelineEditor(
     onTrimModeChange: (Boolean) -> Unit,
     onPlayheadSeek: (Long) -> Unit,
     onTimelineTap: (Long) -> Unit,
-    captionWords: List<CaptionWord>,
+    captionWords: List<CaptionsWord>,
     overlayClips: List<OverlayClip>,
     selectedOverlayClipId: String?,
     onOverlayClipSelect: (String) -> Unit,
@@ -3472,7 +3472,7 @@ private fun TimelineEditor(
     Column(Modifier.fillMaxWidth().offset(y = (-4).dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         if (clips.isEmpty()) {
             Box(Modifier.fillMaxWidth().height(76.dp).clip(RoundedCornerShape(9.dp)).background(Panel).border(1.dp, Color(0xFF303849), RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {
-                TextAction("+ Tambah footage", enabled = enabled, onClick = onAdd)
+                TextAction("+ Add Footage", enabled = enabled, onClick = onAdd)
             }
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top) {
@@ -3674,7 +3674,7 @@ private fun TimelineEditor(
                             drawPath(marker, Color(0xFFFF5252))
                         }
                     }
-                    // Caption clips retain their existing behavior; the lane stays visible when empty.
+                    // Captions clips retain their existing behavior; the lane stays visible when empty.
                     val captionTrackWidth = timelineWidthPx().coerceAtLeast(42f).dp
                     Box(Modifier.width(captionTrackWidth).height(TIMELINE_CAPTION_LANE_HEIGHT_DP.dp)) {
                         captionWords.forEach { word ->
