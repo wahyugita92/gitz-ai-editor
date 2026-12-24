@@ -20,7 +20,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.material3.Text as MaterialText
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
@@ -40,19 +40,28 @@ class ProjectActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(
-                primary = Color(0xFFB9A1FF),
-                background = Color(0xFF090B10),
-                surface = Color(0xFF151923),
-                onBackground = Color.White,
-                onSurface = Color.White
-            )) {
-                ProjectListScreen(
-                    onOpen = { projectId ->
-                        startActivity(Intent(this, MainActivity::class.java).putExtra("project_id", projectId))
-                        finish()
-                    }
-                )
+            var appLanguage by remember { mutableStateOf(AppLanguageStore.read(this@ProjectActivity)) }
+            ProvideAppLanguage(
+                language = appLanguage,
+                onLanguageChange = { selected ->
+                    appLanguage = selected
+                    AppLanguageStore.write(this@ProjectActivity, selected)
+                }
+            ) {
+                MaterialTheme(colorScheme = darkColorScheme(
+                    primary = Color(0xFFB9A1FF),
+                    background = Color(0xFF090B10),
+                    surface = Color(0xFF151923),
+                    onBackground = Color.White,
+                    onSurface = Color.White
+                )) {
+                    ProjectListScreen(
+                        onOpen = { projectId ->
+                            startActivity(Intent(this@ProjectActivity, MainActivity::class.java).putExtra("project_id", projectId))
+                            finish()
+                        }
+                    )
+                }
             }
         }
     }
@@ -71,11 +80,11 @@ private fun ProjectListScreen(onOpen: (String) -> Unit) {
 
     Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF090B10)) {
         Column(modifier = Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text("GITZ PROJECTS", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
-            Text("Select a project to start editing.", color = Color(0xFF9CA3AF), fontSize = 13.sp)
+            AppText("GITZ PROJECTS", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+            AppText("Select a project to start editing.", color = Color(0xFF9CA3AF), fontSize = 13.sp)
             if (projects.isEmpty()) {
                 Column(modifier = Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("No projects yet.", color = Color(0xFF9CA3AF))
+                    AppText("No projects yet.", color = Color(0xFF9CA3AF))
                 }
             } else {
                 LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -85,47 +94,47 @@ private fun ProjectListScreen(onOpen: (String) -> Unit) {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(project.name, color = Color.White, fontWeight = FontWeight.SemiBold)
-                                Text(if (project.sourceUri.isBlank()) "No media added" else "Project saved", color = Color(0xFF9CA3AF), fontSize = 11.sp)
+                                AppText(project.name, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                AppText(if (project.sourceUri.isBlank()) "No media added" else "Project saved", color = Color(0xFF9CA3AF), fontSize = 11.sp)
                             }
-                            TextButton(onClick = { onOpen(project.id) }) { Text("Open") }
-                            TextButton(onClick = { renameTarget = project; renameValue = project.name }) { Text("Rename") }
-                            TextButton(onClick = { deleteTarget = project }) { Text("Delete", color = Color(0xFFF87171)) }
+                            TextButton(onClick = { onOpen(project.id) }) { AppText("Open") }
+                            TextButton(onClick = { renameTarget = project; renameValue = project.name }) { AppText("Rename") }
+                            TextButton(onClick = { deleteTarget = project }) { AppText("Delete", color = Color(0xFFF87171)) }
                         }
                     }
                 }
             }
-            Button(onClick = { newName = ""; createDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("Add Project") }
+            Button(onClick = { newName = ""; createDialog = true }, modifier = Modifier.fillMaxWidth()) { AppText("Add Project") }
         }
     }
     if (createDialog) AlertDialog(
         onDismissRequest = { createDialog = false },
-        title = { Text("Project Name") },
-        text = { OutlinedTextField(value = newName, onValueChange = { newName = it }, singleLine = true, label = { Text("Project name") }) },
+        title = { AppText("Project Name") },
+        text = { OutlinedTextField(value = newName, onValueChange = { newName = it }, singleLine = true, label = { AppText("Project name") }) },
         confirmButton = { TextButton(enabled = newName.isNotBlank(), onClick = {
             runCatching { store.create(newName.trim(), "", "9:16") }.onSuccess { created -> projects = store.list(); createDialog = false; onOpen(created.id) }
-        }) { Text("Create") } },
-        dismissButton = { TextButton(onClick = { createDialog = false }) { Text("Cancel") } }
+        }) { AppText("Create") } },
+        dismissButton = { TextButton(onClick = { createDialog = false }) { AppText("Cancel") } }
     )
     if (renameTarget != null) AlertDialog(
         onDismissRequest = { renameTarget = null },
-        title = { Text("Rename Project") },
+        title = { AppText("Rename Project") },
         text = { OutlinedTextField(value = renameValue, onValueChange = { renameValue = it }, singleLine = true) },
         confirmButton = { TextButton(enabled = renameValue.isNotBlank(), onClick = {
             renameTarget?.let { target -> runCatching { store.update(target.copy(name = renameValue.trim())) }.onSuccess { projects = store.list() } }
             renameTarget = null
-        }) { Text("Save") } },
-        dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("Cancel") } }
+        }) { AppText("Save") } },
+        dismissButton = { TextButton(onClick = { renameTarget = null }) { AppText("Cancel") } }
     )
     if (deleteTarget != null) AlertDialog(
         onDismissRequest = { deleteTarget = null },
-        title = { Text("Delete Project?") },
-        text = { Text("Source videos and rendered files will not be deleted.") },
+        title = { AppText("Delete Project?") },
+        text = { AppText("Source videos and rendered files will not be deleted.") },
         confirmButton = { TextButton(onClick = {
             deleteTarget?.let { store.delete(it.id) }
             projects = store.list()
             deleteTarget = null
-        }) { Text("Delete", color = Color(0xFFF87171)) } },
-        dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } }
+        }) { AppText("Delete", color = Color(0xFFF87171)) } },
+        dismissButton = { TextButton(onClick = { deleteTarget = null }) { AppText("Cancel") } }
     )
 }
