@@ -28,7 +28,7 @@ object GroqTranscriptionPipeline {
         onChunkStarted: ((chunkNumber: Int) -> Unit)? = null,
         onChunkCompleted: ((chunkNumber: Int, wordsFound: Int) -> Unit)? = null
     ): List<CaptionWord> {
-        require(apiKey.isNotBlank()) { "Groq API key belum diisi. Buka Pengaturan." }
+        require(apiKey.isNotBlank()) { "Groq API key is missing. Open Settings." }
 
         val allWords = ArrayList<CaptionWord>()
         var chunkNumber = 0
@@ -50,11 +50,11 @@ object GroqTranscriptionPipeline {
         onChunkStarted: ((clipNumber: Int, chunkNumber: Int) -> Unit)? = null,
         onChunkCompleted: ((clipNumber: Int, chunkNumber: Int, wordsFound: Int) -> Unit)? = null
     ): List<CaptionWord> {
-        require(footage.isNotEmpty()) { "Belum ada footage di timeline." }
+        require(footage.isNotEmpty()) { "There are no clips on the timeline." }
         val combined = ArrayList<CaptionWord>()
         var timelineOffsetMs = 0L
         val videoClips = footage.filter { it.mediaType == FootageMediaType.VIDEO }
-        require(videoClips.isNotEmpty()) { "Timeline tidak memiliki video untuk dianalisis." }
+        require(videoClips.isNotEmpty()) { "There is no video on the timeline to analyze." }
         footage.forEachIndexed { index, clip ->
             if (clip.mediaType == FootageMediaType.IMAGE) {
                 timelineOffsetMs += clip.durationMs
@@ -118,17 +118,17 @@ object GroqTranscriptionPipeline {
                     JSONObject(responseText).optJSONObject("error")?.optString("message")
                 }.getOrNull().orEmpty()
                 when (status) {
-                    401 -> error("Groq menolak API key (HTTP 401). Pastikan key masih aktif, tidak dicabut, dan disalin lengkap di Pengaturan.")
-                    403 -> error("Akun atau project Groq tidak memiliki izin untuk permintaan ini (HTTP 403)." + if (detail.isNotBlank()) " Detail dari Groq: $detail" else " Periksa akses project/model di Groq Console.")
-                    413 -> error("Audio terlalu besar untuk dikirim. Coba video yang lebih pendek.")
-                    429 -> error("Kuota gratis Groq sedang mencapai batas. Coba lagi setelah kuota tersedia.")
-                    else -> error("Layanan caption mengembalikan HTTP $status" + if (detail.isNotBlank()) ": $detail" else "")
+                    401 -> error("Groq rejected the API key (HTTP 401). Make sure the key is active, has not been revoked, and was copied in full in Settings.")
+                    403 -> error("The Groq account or project does not have permission for this request (HTTP 403)." + if (detail.isNotBlank()) " Details from Groq: $detail" else " Check project/model access in the Groq Console.")
+                    413 -> error("The audio file is too large to upload. Try a shorter video.")
+                    429 -> error("The Groq free-tier quota limit has been reached. Try again when quota is available.")
+                    else -> error("The caption service returned HTTP $status" + if (detail.isNotBlank()) ": $detail" else "")
                 }
             }
 
             val json = JSONObject(responseText)
             val wordArray = json.optJSONArray("words")
-                ?: error("Layanan tidak mengirim timestamp per kata. Coba lagi beberapa saat.")
+                ?: error("The service did not return word-level timestamps. Please try again in a moment.")
             val result = ArrayList<CaptionWord>(wordArray.length())
             for (index in 0 until wordArray.length()) {
                 val item = wordArray.optJSONObject(index) ?: continue
