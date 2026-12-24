@@ -1194,6 +1194,13 @@ private fun GitzHome() {
                     previewAutoPlaySeekToken += 1L
                 },
                 captionWords = captionWords,
+                onCaptionWordTap = { word ->
+                    val lineIndex = transcriptLines.indexOfFirst { line -> line.words.contains(word) }
+                    if (lineIndex >= 0) {
+                        editingCaptionLineIndex = lineIndex
+                        editingCaptionLineText = transcriptLines[lineIndex].text
+                    }
+                },
                 overlayClips = overlayTimeline.clips,
                 selectedOverlayClipId = selectedOverlayClipId,
                 onOverlayClipSelect = { selectedOverlayClipId = it; overlaySettingsOpen = true },
@@ -3496,6 +3503,7 @@ private fun TimelineEditor(
     onPlayheadSeek: (Long) -> Unit,
     onTimelineTap: (Long) -> Unit,
     captionWords: List<CaptionWord>,
+    onCaptionWordTap: (CaptionWord) -> Unit,
     overlayClips: List<OverlayClip>,
     selectedOverlayClipId: String?,
     onOverlayClipSelect: (String) -> Unit,
@@ -3860,20 +3868,29 @@ private fun TimelineEditor(
                             .background(Color(0xFF151B24))
                             .border(1.dp, Color(0xFF303849), RoundedCornerShape(4.dp))
                     )
-                    // Captions clips retain their existing behavior; the lane stays visible when empty.
+                    // Caption visuals keep their original size; a wider transparent hit target makes
+                    // short word blocks selectable even when the timeline is fully zoomed out.
                     val captionTrackWidth = timelineWidthPx().coerceAtLeast(42f).dp
                     Box(Modifier.width(captionTrackWidth).height(TIMELINE_CAPTION_LANE_HEIGHT_DP.dp)) {
                         captionWords.forEach { word ->
                             val wordX = timelineTimeToPx(word.startMs).dp
                             val wordWidth = (timelineTimeToPx(word.endMs) - timelineTimeToPx(word.startMs)).coerceAtLeast(16f).dp
+                            val touchWidth = maxOf(wordWidth, 36.dp)
+                            val touchX = (wordX - (touchWidth - wordWidth) / 2f).coerceAtLeast(0.dp)
                             Box(
-                                Modifier.offset(x = wordX).width(wordWidth).height(21.dp)
-                                    .clip(RoundedCornerShape(3.dp))
-                                    .background(Color(0xFF7153B5))
-                                    .border(1.dp, Color(0xFF9B83DC), RoundedCornerShape(3.dp)),
+                                Modifier.offset(x = touchX).width(touchWidth).height(TIMELINE_CAPTION_LANE_HEIGHT_DP.dp)
+                                    .clickable(enabled = enabled) { onCaptionWordTap(word) },
                                 contentAlignment = Alignment.Center
                             ) {
-                                AppText(word.text, color = Color.White, fontSize = 7.sp, maxLines = 1)
+                                Box(
+                                    Modifier.width(wordWidth).height(21.dp)
+                                        .clip(RoundedCornerShape(3.dp))
+                                        .background(Color(0xFF7153B5))
+                                        .border(1.dp, Color(0xFF9B83DC), RoundedCornerShape(3.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    AppText(word.text, color = Color.White, fontSize = 7.sp, maxLines = 1)
+                                }
                             }
                         }
                     }
