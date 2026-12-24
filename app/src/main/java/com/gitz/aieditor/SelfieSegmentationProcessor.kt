@@ -31,7 +31,7 @@ class SelfieSegmentationProcessor(
         val image = InputImage.fromBitmap(inputBitmap, 0)
         return segmenter.process(image).continueWith { task ->
             if (!task.isSuccessful) {
-                throw task.exception ?: IllegalStateException("Segmentasi subjek gagal.")
+                throw task.exception ?: IllegalStateException("Subject segmentation failed.")
             }
             val mask = task.result
             val buffer = mask.buffer
