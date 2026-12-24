@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,14 +25,11 @@ class SplashActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(
-                primary = Color(0xFF2DD4BF),
-                background = Color(0xFF090B10),
-                surface = Color(0xFF151923),
-                onBackground = Color.White,
-                onSurface = Color.White
-            )) {
-                Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF090B10)) {
+            ProvideAppTheme(
+                mode = AppThemeStore.read(this@SplashActivity),
+                onModeChange = { AppThemeStore.write(this@SplashActivity, it) }
+            ) {
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     Column(
                         modifier = Modifier.fillMaxSize().padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
