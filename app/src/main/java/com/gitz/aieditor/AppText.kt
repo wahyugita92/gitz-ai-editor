@@ -107,6 +107,7 @@ private val indonesianText = mapOf(
     "Reset all edits?" to "Reset semua edit?",
     "Reset Edits" to "Reset Edit",
     "GITZ PROJECTS" to "PROYEK GITZ",
+    "Select a project to start editing." to "Pilih proyek untuk mulai mengedit.",
     "No projects yet." to "Belum ada proyek.",
     "Open" to "Buka",
     "Add Project" to "Tambah Proyek",
@@ -140,6 +141,7 @@ private val indonesianText = mapOf(
     "Video Format" to "Format Video",
     "Transitions" to "Transisi",
     "Drag a thumbnail to a footage join." to "Seret thumbnail ke sambungan klip.",
+    "This cut is applied to the preview and exported video. Make sure the times match the video duration." to "Potongan ini diterapkan pada preview dan video hasil ekspor. Pastikan waktunya sesuai dengan durasi video.",
     "Manual Footage Cut" to "Potong Klip Manual",
     "Enter the start and end times (seconds). The section between them will be removed." to "Masukkan waktu mulai dan selesai (detik). Bagian di antaranya akan dihapus.",
     "Start (seconds)" to "Mulai (detik)",
@@ -155,7 +157,7 @@ private val indonesianText = mapOf(
     "Clear Cache" to "Hapus Cache",
     "Clear app cache?" to "Hapus cache aplikasi?",
     "Auto Captions Created" to "Auto Captions Dibuat",
-    "View Captionss" to "Lihat Caption",
+    "View Captions" to "Lihat Caption",
     "Edit Captions Text" to "Edit Teks Caption",
     "Word timing is preserved if the word count stays the same." to "Timing kata dipertahankan jika jumlah kata tetap sama.",
     "Play Rendered Video" to "Putar Video Hasil Render",
@@ -185,6 +187,8 @@ fun appLocalizedText(text: String, language: AppLanguage): String {
     if (language == AppLanguage.ENGLISH) return text
     indonesianText[text]?.let { return it }
     return when {
+        text.startsWith("$folderIcon ") -> text.replaceFirst("$folderIcon ", "$folderIcon ")
+        text.startsWith("Are you sure you want to remove ") -> text.replaceFirst("Are you sure you want to remove ", "Yakin ingin menghapus ")
         text.startsWith("Trim · ") -> text.replaceFirst("Trim · ", "Potong · ")
         text.startsWith("Failed to save API key: ") -> text.replaceFirst("Failed to save API key: ", "Gagal menyimpan API key: ")
         text.startsWith("Timeline position: ") -> text.replaceFirst("Timeline position: ", "Posisi timeline: ")
