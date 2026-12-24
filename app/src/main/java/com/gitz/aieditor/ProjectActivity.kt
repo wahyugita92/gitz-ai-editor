@@ -21,7 +21,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,13 +46,10 @@ class ProjectActivity : ComponentActivity() {
                     AppLanguageStore.write(this@ProjectActivity, selected)
                 }
             ) {
-                MaterialTheme(colorScheme = darkColorScheme(
-                    primary = Color(0xFFB9A1FF),
-                    background = Color(0xFF090B10),
-                    surface = Color(0xFF151923),
-                    onBackground = Color.White,
-                    onSurface = Color.White
-                )) {
+                ProvideAppTheme(
+                    mode = AppThemeStore.read(this@ProjectActivity),
+                    onModeChange = { AppThemeStore.write(this@ProjectActivity, it) }
+                ) {
                     ProjectListScreen(
                         onOpen = { projectId ->
                             startActivity(Intent(this@ProjectActivity, MainActivity::class.java).putExtra("project_id", projectId))
@@ -77,7 +73,7 @@ private fun ProjectListScreen(onOpen: (String) -> Unit) {
     var deleteTarget by remember { mutableStateOf<GitzProject?>(null) }
     var createDialog by remember { mutableStateOf(false) }
 
-    Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF090B10)) {
+    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(modifier = Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             AppText("GITZ PROJECTS", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
             AppText("Select a project to start editing.", color = Color(0xFF9CA3AF), fontSize = 13.sp)
@@ -89,11 +85,11 @@ private fun ProjectListScreen(onOpen: (String) -> Unit) {
                 LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(projects, key = { it.id }) { project ->
                         Row(
-                            modifier = Modifier.fillMaxWidth().background(Color(0xFF151923), RoundedCornerShape(12.dp)).clickable { onOpen(project.id) }.padding(14.dp),
+                            modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface, RoundedCornerShape(12.dp)).clickable { onOpen(project.id) }.padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                AppText(project.name, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                AppText(project.name, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
                                 AppText(if (project.sourceUri.isBlank()) "No media added" else "Project saved", color = Color(0xFF9CA3AF), fontSize = 11.sp)
                             }
                             TextButton(onClick = { onOpen(project.id) }) { AppText("Open") }
