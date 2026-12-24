@@ -148,8 +148,8 @@ private const val MAX_EDIT_HISTORY_BYTES = 8L * 1024L * 1024L
 private data class EditHistorySnapshot(
     val footageTimeline: FootageTimeline,
     val transitionConfigs: Map<String, ClipTransitionConfig>,
-    val captionWords: List<CaptionsWord>,
-    val captionStyle: CaptionsStyleConfig,
+    val captionWords: List<CaptionWord>,
+    val captionStyle: CaptionStyleConfig,
     val format: String,
     val voiceEnhancementStrength: Float,
     val zoomKeyframes: List<ZoomKeyframe>,
@@ -391,17 +391,17 @@ private fun GitzHome() {
     var captionBusy by remember { mutableStateOf(false) }
     var captionStatus by remember { mutableStateOf<String?>(null) }
     var captionSuccessMessage by remember { mutableStateOf<String?>(null) }
-    var captionWords by remember { mutableStateOf<List<CaptionsWord>>(emptyList()) }
+    var captionWords by remember { mutableStateOf<List<CaptionWord>>(emptyList()) }
     var captionProgress by remember { mutableStateOf(0) }
     var settingsDialogOpen by remember { mutableStateOf(false) }
     var toolDialog by remember { mutableStateOf<String?>(null) }
     var pendingTimelineTransition by remember { mutableStateOf<String?>(null) }
     var selectedTransitionFolder by remember { mutableStateOf("Basic") }
     var groqApiKey by remember { mutableStateOf(GroqApiKeyStore.load(context).orEmpty()) }
-    var captionStyle by remember { mutableStateOf(CaptionsStyleConfig()) }
-    var customCaptionsColorHex by remember { mutableStateOf("FFD54F") }
-    var editingCaptionsLineIndex by remember { mutableStateOf<Int?>(null) }
-    var editingCaptionsLineText by remember { mutableStateOf("") }
+    var captionStyle by remember { mutableStateOf(CaptionStyleConfig()) }
+    var customCaptionColorHex by remember { mutableStateOf("FFD54F") }
+    var editingCaptionLineIndex by remember { mutableStateOf<Int?>(null) }
+    var editingCaptionLineText by remember { mutableStateOf("") }
     var voiceEnhancementStrength by remember { mutableStateOf(0.8f) }
     var zoomKeyframes by remember { mutableStateOf<List<ZoomKeyframe>>(emptyList()) }
     // Keep the newest pinch transform available to Render immediately; the persisted timeline is debounced. 
@@ -420,7 +420,7 @@ private fun GitzHome() {
     var previewBusy by remember { mutableStateOf(false) }
     var previewStatus by remember { mutableStateOf<String?>(null) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
-    val transcriptLines = remember(captionWords) { buildCaptionsLines(captionWords) }
+    val transcriptLines = remember(captionWords) { buildCaptionLines(captionWords) }
     var undoHistory by remember { mutableStateOf<List<EditHistorySnapshot>>(emptyList()) }
     var redoHistory by remember { mutableStateOf<List<EditHistorySnapshot>>(emptyList()) }
     var lastHistorySnapshot by remember { mutableStateOf<EditHistorySnapshot?>(null) }
@@ -562,7 +562,7 @@ private fun GitzHome() {
         }.start()
     }
 
-    fun runCaptionsTranscription(footage: List<FootageClip>, apiKey: String) {
+    fun runCaptionTranscription(footage: List<FootageClip>, apiKey: String) {
         captionStatus = "Preparing ${footage.count { it.mediaType == FootageMediaType.VIDEO }} videos for Auto Captions..."
         Thread {
             try {
@@ -611,7 +611,7 @@ private fun GitzHome() {
         }.start()
     }
 
-    fun startCaptions() {
+    fun startCaption() {
         if (captionBusy) return
         val apiKey = groqApiKey.trim()
         if (apiKey.isBlank()) {
@@ -636,7 +636,7 @@ private fun GitzHome() {
         captionProgress = 0
         // Keep the previous transcript visible until the replacement succeeds.
         // A failed re-transcription must not erase captions the user already edited.
-        runCaptionsTranscription(sources, apiKey)
+        runCaptionTranscription(sources, apiKey)
     }
 
     val visualPicker = rememberLauncherForActivityResult(
@@ -1081,8 +1081,8 @@ private fun GitzHome() {
                     pauseForTrimMode = trimModeActive,
                     onPositionChange = { previewPlayheadPositionMs = it },
                     onPlaybackStateChange = { previewIsPlaying = it },
-                    onCaptionsPositionChange = { x, y -> captionStyle = captionStyle.copy(offsetX = x, offsetY = y) },
-                    onCaptionsFontSizeChange = { size -> captionStyle = captionStyle.copy(fontSizeSp = size.coerceIn(12f, 48f)) },
+                    onCaptionPositionChange = { x, y -> captionStyle = captionStyle.copy(offsetX = x, offsetY = y) },
+                    onCaptionFontSizeChange = { size -> captionStyle = captionStyle.copy(fontSizeSp = size.coerceIn(12f, 48f)) },
                     onResetClick = { resetEditDialogOpen = true },
                     onUndoClick = { undoEdit() },
                     onRedoClick = { redoEdit() },
@@ -1142,7 +1142,7 @@ private fun GitzHome() {
                                 onClick = { (firstVideoUri ?: videoUri)?.let { prepareEditPreview(it) } },
                                 onLongClick = { toolDialog = "cut" }, modifier = Modifier.width(64.dp))
                             CompactTool(if (captionBusy) "Processing..." else "Captions", "Transcription", enabled = hasVideoFootage && !captionBusy && !isExporting,
-                                onClick = { startCaptions() },
+                                onClick = { startCaption() },
                                 onLongClick = { toolDialog = "caption" }, modifier = Modifier.width(64.dp))
                             CompactTool("Audio", "Voice clean", enabled = hasVideoFootage,
                                 onClick = { toolDialog = "audio" }, onLongClick = { toolDialog = "audio" }, modifier = Modifier.width(64.dp))
@@ -1530,7 +1530,7 @@ private fun GitzHome() {
                         .putString("last_video_uri", videoUri?.toString())
                         .apply()
                     captionWords = emptyList()
-                    captionStyle = CaptionsStyleConfig()
+                    captionStyle = CaptionStyleConfig()
                     format = savedPreferences.getString("format_initial_v1", "9:16") ?: "9:16"
                     voiceEnhancementStrength = 0.8f
                     zoomKeyframes = emptyList()
@@ -1658,7 +1658,7 @@ private fun GitzHome() {
                             videoUri = null
                             selectedFootageClipId = null
                             captionWords = emptyList()
-                            captionStyle = CaptionsStyleConfig()
+                            captionStyle = CaptionStyleConfig()
                             manualCutRanges = emptyList()
                             zoomKeyframes = emptyList()
                             transitionConfigs = emptyMap()
@@ -1738,7 +1738,7 @@ private fun GitzHome() {
                                                     val text = item.optString("text")
                                                     val start = item.optLong("startMs", 0L)
                                                     val end = item.optLong("endMs", 0L)
-                                                    if (text.isNotBlank() && end > start) add(CaptionsWord(text, start, end))
+                                                    if (text.isNotBlank() && end > start) add(CaptionWord(text, start, end))
                                                 }
                                             }
                                         }.orEmpty()
@@ -1769,12 +1769,12 @@ private fun GitzHome() {
                                         activeProjectId = project.id
                                         format = project.outputFormat
                                         captionWords = restoredWords
-                                        captionStyle = CaptionsStyleConfig(
-                                            font = runCatching { CaptionsFontPreset.valueOf(state.optString("captionFont")) }.getOrDefault(CaptionsFontPreset.POPPINS_SEMIBOLD),
-                                            animation = runCatching { CaptionsAnimationMode.valueOf(state.optString("captionAnimation")) }.getOrDefault(CaptionsAnimationMode.WORD_HIGHLIGHT),
+                                        captionStyle = CaptionStyleConfig(
+                                            font = runCatching { CaptionFontPreset.valueOf(state.optString("captionFont")) }.getOrDefault(CaptionFontPreset.POPPINS_SEMIBOLD),
+                                            animation = runCatching { CaptionAnimationMode.valueOf(state.optString("captionAnimation")) }.getOrDefault(CaptionAnimationMode.WORD_HIGHLIGHT),
                                             activeWordColor = state.optLong("captionActiveColor", 0xFFFFD54FL),
                                             inactiveWordColor = state.optLong("captionInactiveColor", 0xFFFFFFFFL),
-                                            position = runCatching { CaptionsPosition.valueOf(state.optString("captionPosition")) }.getOrDefault(CaptionsPosition.BOTTOM_CENTER),
+                                            position = runCatching { CaptionPosition.valueOf(state.optString("captionPosition")) }.getOrDefault(CaptionPosition.BOTTOM_CENTER),
                                             fontSizeSp = state.optDouble("captionFontSize", 16.0).toFloat().coerceIn(12f, 48f),
                                             wordsPerLine = state.optInt("captionWordsPerLine", 3).coerceIn(1, 10),
                                             offsetX = state.optDouble("captionOffsetX", 0.0).toFloat().coerceIn(-0.45f, 0.45f),
@@ -1875,19 +1875,19 @@ private fun GitzHome() {
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text("Font", color = Muted, fontSize = 12.sp)
-                        listOf(CaptionsFontPreset.POPPINS_SEMIBOLD, CaptionsFontPreset.MONTSERRAT, CaptionsFontPreset.INTER, CaptionsFontPreset.ROBOTO_CONDENSED).forEach { font ->
+                        listOf(CaptionFontPreset.POPPINS_SEMIBOLD, CaptionFontPreset.MONTSERRAT, CaptionFontPreset.INTER, CaptionFontPreset.ROBOTO_CONDENSED).forEach { font ->
                             TextButton(onClick = { captionStyle = captionStyle.copy(font = font) }) {
                                 Text((if (captionStyle.font == font) "✓ " else "") + font.displayName)
                             }
                         }
                         Text("Animation", color = Muted, fontSize = 12.sp)
-                        listOf(CaptionsAnimationMode.WORD_HIGHLIGHT to "Active word highlight", CaptionsAnimationMode.WORD_REPLACE to "One word at a time", CaptionsAnimationMode.WORD_ACCUMULATE to "Progressive words").forEach { (mode,label) ->
+                        listOf(CaptionAnimationMode.WORD_HIGHLIGHT to "Active word highlight", CaptionAnimationMode.WORD_REPLACE to "One word at a time", CaptionAnimationMode.WORD_ACCUMULATE to "Progressive words").forEach { (mode,label) ->
                             TextButton(onClick = { captionStyle = captionStyle.copy(animation = mode) }) {
                                 Text((if (captionStyle.animation == mode) "✓ " else "") + label)
                             }
                         }
                         Text("Position", color = Muted, fontSize = 12.sp)
-                        listOf(CaptionsPosition.TOP_CENTER to "Atas", CaptionsPosition.CENTER to "Tengah", CaptionsPosition.BOTTOM_CENTER to "Bawah").forEach { (pos,label) ->
+                        listOf(CaptionPosition.TOP_CENTER to "Atas", CaptionPosition.CENTER to "Tengah", CaptionPosition.BOTTOM_CENTER to "Bawah").forEach { (pos,label) ->
                             TextButton(onClick = { captionStyle = captionStyle.copy(position = pos) }) {
                                 Text((if (captionStyle.position == pos) "✓ " else "") + label)
                             }
@@ -2219,7 +2219,7 @@ private fun GitzHome() {
                             captionStatus = "API key removed."
                         } else {
                             captionStatus = "API key saved. Starting Auto Captions..."
-                            startCaptions()
+                            startCaption()
                         }
                     }.onFailure { error ->
                         captionStatus = "Failed to save API key: " + (error.message ?: "error penyimpanan")
@@ -2281,17 +2281,17 @@ private fun GitzHome() {
         )
     }
 
-    if (editingCaptionsLineIndex != null) {
+    if (editingCaptionLineIndex != null) {
         AlertDialog(
-            onDismissRequest = { editingCaptionsLineIndex = null },
+            onDismissRequest = { editingCaptionLineIndex = null },
             title = { Text("Edit Captions Text") },
             text = {
                 Column {
                     Text("Word timing is preserved if the word count stays the same.", color = Muted, fontSize = 12.sp)
                     Spacer(Modifier.height(10.dp))
                     OutlinedTextField(
-                        value = editingCaptionsLineText,
-                        onValueChange = { editingCaptionsLineText = it },
+                        value = editingCaptionLineText,
+                        onValueChange = { editingCaptionLineText = it },
                         modifier = Modifier.fillMaxWidth(),
                         minLines = 2,
                         maxLines = 4
@@ -2300,14 +2300,14 @@ private fun GitzHome() {
             },
             confirmButton = {
                 TextButton(onClick = {
-                    val index = editingCaptionsLineIndex
+                    val index = editingCaptionLineIndex
                     if (index != null) {
                         runCatching {
-                            replaceCaptionsLineText(captionWords, index, editingCaptionsLineText)
+                            replaceCaptionLineText(captionWords, index, editingCaptionLineText)
                         }.onSuccess { updated ->
                             captionWords = updated
                             captionStatus = "Captions text updated."
-                            editingCaptionsLineIndex = null
+                            editingCaptionLineIndex = null
                         }.onFailure { error ->
                             captionStatus = "Unable to save captions: " + (error.message ?: "check the text")
                         }
@@ -2315,7 +2315,7 @@ private fun GitzHome() {
                 }) { Text("Save") }
             },
             dismissButton = {
-                TextButton(onClick = { editingCaptionsLineIndex = null }) { Text("Cancel") }
+                TextButton(onClick = { editingCaptionLineIndex = null }) { Text("Cancel") }
             },
             containerColor = Panel,
             titleContentColor = Color.White,
@@ -2526,8 +2526,8 @@ private fun subtractClipRanges(clips: List<Pair<Long, Long>>, removalRanges: Lis
 private fun VideoPreview(
     playlist: List<FootageClip>,
     selectedClipId: String?,
-    words: List<CaptionsWord>,
-    captionStyle: CaptionsStyleConfig,
+    words: List<CaptionWord>,
+    captionStyle: CaptionStyleConfig,
     clips: List<Pair<Long, Long>>?,
     previewGeneration: Long,
     outputFormat: String,
@@ -2544,8 +2544,8 @@ private fun VideoPreview(
     pauseForTrimMode: Boolean,
     onPositionChange: (Long) -> Unit,
     onPlaybackStateChange: (Boolean) -> Unit,
-    onCaptionsPositionChange: (Float, Float) -> Unit,
-    onCaptionsFontSizeChange: (Float) -> Unit,
+    onCaptionPositionChange: (Float, Float) -> Unit,
+    onCaptionFontSizeChange: (Float) -> Unit,
     onResetClick: () -> Unit,
     onUndoClick: () -> Unit,
     onRedoClick: () -> Unit,
@@ -2737,8 +2737,8 @@ DisposableEffect(player) {
     // Keep caption timestamps on the original source timeline. ExoPlayer reports
     // currentPosition relative to each clipped media item, so add that clip's source
     // start time before resolving the active caption line.
-    val captionLines = remember(words, captionStyle.wordsPerLine) { buildCaptionsLines(words, captionStyle.wordsPerLine) }
-    val activeLineIndex = activeCaptionsLineIndex(captionLines, positionMs)
+    val captionLines = remember(words, captionStyle.wordsPerLine) { buildCaptionLines(words, captionStyle.wordsPerLine) }
+    val activeLineIndex = activeCaptionLineIndex(captionLines, positionMs)
     // Preview Dip transitions as a color overlay centered on each clip boundary.
     // The same per-boundary settings are consumed by the export pipeline.
     val activeDipOverlay = run {
@@ -3207,13 +3207,13 @@ DisposableEffect(player) {
                 }
             }
         }
-        CaptionsPreviewOverlay(
+        CaptionPreviewOverlay(
             line = captionLines.getOrNull(activeLineIndex),
             positionMs = positionMs,
             style = captionStyle,
             modifier = Modifier.fillMaxSize(),
-            onPositionChange = onCaptionsPositionChange,
-            onFontSizeChange = onCaptionsFontSizeChange
+            onPositionChange = onCaptionPositionChange,
+            onFontSizeChange = onCaptionFontSizeChange
         )
         if (editingStyle == "Cinematic") {
             Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().fillMaxHeight(0.075f).background(Color.Black))
@@ -3317,7 +3317,7 @@ private fun TimelineEditor(
     onTrimModeChange: (Boolean) -> Unit,
     onPlayheadSeek: (Long) -> Unit,
     onTimelineTap: (Long) -> Unit,
-    captionWords: List<CaptionsWord>,
+    captionWords: List<CaptionWord>,
     overlayClips: List<OverlayClip>,
     selectedOverlayClipId: String?,
     onOverlayClipSelect: (String) -> Unit,
