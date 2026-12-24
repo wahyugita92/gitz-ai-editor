@@ -33,7 +33,7 @@ class ProjectStore(context: Context) {
                     add(
                         GitzProject(
                             id = id,
-                            name = item.optString("name").ifBlank { "Proyek tanpa nama" },
+                            name = item.optString("name").ifBlank { "Untitled Project" },
                             sourceUri = source,
                             outputFormat = item.optString("outputFormat").ifBlank { "9:16" },
                             updatedAt = item.optLong("updatedAt", 0L),
@@ -49,7 +49,7 @@ class ProjectStore(context: Context) {
     fun create(name: String, sourceUri: String, outputFormat: String, editStateJson: String = "{}"): GitzProject {
         val project = GitzProject(
             id = UUID.randomUUID().toString(),
-            name = name.trim().ifBlank { "Proyek " + (list().size + 1) },
+            name = name.trim().ifBlank { "Project " + (list().size + 1) },
             sourceUri = sourceUri,
             outputFormat = outputFormat,
             updatedAt = System.currentTimeMillis(),
@@ -61,9 +61,9 @@ class ProjectStore(context: Context) {
 
     @Synchronized
     fun update(project: GitzProject): GitzProject {
-        require(project.id.isNotBlank()) { "ID proyek tidak valid." }
+        require(project.id.isNotBlank()) { "Invalid project ID." }
         val updated = project.copy(
-            name = project.name.trim().ifBlank { "Proyek tanpa nama" },
+            name = project.name.trim().ifBlank { "Untitled Project" },
             updatedAt = System.currentTimeMillis(),
             editStateJson = validState(project.editStateJson)
         )
@@ -100,11 +100,11 @@ class ProjectStore(context: Context) {
         temporary.writeText(array.toString())
         if (indexFile.exists() && !indexFile.delete()) {
             temporary.delete()
-            throw IllegalStateException("Tidak bisa memperbarui daftar proyek.")
+            throw IllegalStateException("Unable to update the project list.")
         }
         if (!temporary.renameTo(indexFile)) {
             temporary.delete()
-            throw IllegalStateException("Tidak bisa menyimpan daftar proyek.")
+            throw IllegalStateException("Unable to save the project list.")
         }
     }
 }
