@@ -623,8 +623,8 @@ private fun GitzHome() {
         if (captionBusy) return
         val apiKey = groqApiKey.trim()
         if (apiKey.isBlank()) {
-            captionStatus = "Enter your Groq API key in Settings first."
-            settingsDialogOpen = true
+            captionStatus = "Enter your Groq API key in Caption Settings first."
+            toolDialog = "caption"
             return
         }
         val sources = footageTimeline.clips.ifEmpty {
@@ -1901,6 +1901,53 @@ private fun GitzHome() {
                             }
                         }
                         AppText("Active word color and text correction are still available in Advanced Settings.", color = Muted, fontSize = 11.sp)
+                        Spacer(Modifier.height(12.dp))
+                        AppText("Auto Captions", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        AppText(
+                            "Auto Captions uses Groq Whisper Turbo online. The API key is stored encrypted on this device. Caption editing and export remain offline.",
+                            color = Muted,
+                            fontSize = 12.sp
+                        )
+                        OutlinedTextField(
+                            value = groqApiKey,
+                            onValueChange = { groqApiKey = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { AppText("Groq API Key") },
+                            placeholder = { AppText("gsk_...") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation()
+                        )
+                        AppText(
+                            "Get a free API key at console.groq.com. Usage quotas and limits are determined by Groq.",
+                            color = Muted,
+                            fontSize = 11.sp
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            TextButton(onClick = {
+                                groqApiKey = ""
+                                runCatching { GroqApiKeyStore.delete(context) }
+                                captionStatus = "API key removed."
+                            }) { AppText("Delete key", color = Color(0xFFF87171)) }
+                            TextButton(onClick = {
+                                val keyToSave = groqApiKey.trim()
+                                runCatching {
+                                    GroqApiKeyStore.save(context, keyToSave)
+                                }.onSuccess {
+                                    toolDialog = null
+                                    if (keyToSave.isBlank()) {
+                                        captionStatus = "API key removed."
+                                    } else {
+                                        captionStatus = "API key saved. Starting Auto Captions..."
+                                        startCaption()
+                                    }
+                                }.onFailure { error ->
+                                    captionStatus = "Failed to save API key: " + (error.message ?: "storage error")
+                                }
+                            }) { AppText("Save & Start") }
+                        }
                     }
                 },
                 confirmButton = { TextButton(onClick = { toolDialog = null }) { AppText("Done") } },
@@ -2190,7 +2237,7 @@ private fun GitzHome() {
     if (settingsDialogOpen) {
         AlertDialog(
             onDismissRequest = { settingsDialogOpen = false },
-            title = { AppText("Auto Captions Settings") },
+            title = { AppText("General Settings") },
             text = {
                 Column {
                     AppText("Language", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
@@ -2204,59 +2251,13 @@ private fun GitzHome() {
                             AppText(if (selectedLanguage == AppLanguage.INDONESIAN) "✓ Bahasa Indonesia" else "Bahasa Indonesia")
                         }
                     }
-                    Spacer(Modifier.height(8.dp))
-                    AppText(
-                        "Auto Captions uses Groq Whisper Turbo online. The API key is stored encrypted on the device. Captions editing and export remain offline.",
-                        color = Muted,
-                        fontSize = 12.sp
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    OutlinedTextField(
-                        value = groqApiKey,
-                        onValueChange = { groqApiKey = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { AppText("Groq API Key") },
-                        placeholder = { AppText("gsk_...") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation()
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    AppText(
-                        "Get a free API key at console.groq.com. Usage quotas and limits are determined by Groq.",
-                        color = Muted,
-                        fontSize = 11.sp
-                    )
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    val keyToSave = groqApiKey.trim()
-                    runCatching {
-                        GroqApiKeyStore.save(context, keyToSave)
-                    }.onSuccess {
-                        settingsDialogOpen = false
-                        if (keyToSave.isBlank()) {
-                            captionStatus = "API key removed."
-                        } else {
-                            captionStatus = "API key saved. Starting Auto Captions..."
-                            startCaption()
-                        }
-                    }.onFailure { error ->
-                        captionStatus = "Failed to save API key: " + (error.message ?: "storage error")
-                    }
-                }) { AppText("Save & Start") }
+                TextButton(onClick = { settingsDialogOpen = false }) { AppText("Close") }
             },
             dismissButton = {
-                Row {
-                    TextButton(onClick = {
-                        groqApiKey = ""
-                        runCatching { GroqApiKeyStore.delete(context) }
-                        settingsDialogOpen = false
-                        captionStatus = "API key removed."
-                    }) { AppText("Delete key") }
-                    TextButton(onClick = { settingsDialogOpen = false; clearCacheDialogOpen = true }) { AppText("Clear Cache") }
-                    TextButton(onClick = { settingsDialogOpen = false }) { AppText("Close") }
-                }
+                TextButton(onClick = { settingsDialogOpen = false; clearCacheDialogOpen = true }) { AppText("Clear Cache") }
             },
             containerColor = Panel,
             titleContentColor = Color.White,
