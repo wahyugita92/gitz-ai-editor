@@ -93,7 +93,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Text
+import androidx.compose.material3.Text as MaterialText
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
@@ -201,15 +201,24 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(
-                colorScheme = darkColorScheme(
-                    primary = Accent,
-                    background = Background,
-                    surface = Panel,
-                    onBackground = Color.White,
-                    onSurface = Color.White
-                )
-            ) { GitzHome() }
+            var appLanguage by remember { mutableStateOf(AppLanguageStore.read(this@MainActivity)) }
+            ProvideAppLanguage(
+                language = appLanguage,
+                onLanguageChange = { selected ->
+                    appLanguage = selected
+                    AppLanguageStore.write(this@MainActivity, selected)
+                }
+            ) {
+                MaterialTheme(
+                    colorScheme = darkColorScheme(
+                        primary = Accent,
+                        background = Background,
+                        surface = Panel,
+                        onBackground = Color.White,
+                        onSurface = Color.White
+                    )
+                ) { GitzHome() }
+            }
         }
     }
 }
@@ -1032,8 +1041,8 @@ private fun GitzHome() {
             }
             Spacer(Modifier.width(8.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text("GITZ AI EDITOR", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.7.sp)
-                Text(if (activeProjectId != null) "Active project" else "AI video workspace", fontSize = 10.sp, color = Muted)
+                AppText("GITZ AI EDITOR", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.7.sp)
+                AppText(if (activeProjectId != null) "Active project" else "AI video workspace", fontSize = 10.sp, color = Muted)
             }
             PreviewIconControl(Icons.Outlined.RestartAlt, "Reset", !isExporting && videoUri != null) { resetEditDialogOpen = true }
             TextAction("Render", enabled = !isExporting && videoUri != null, accent = true, onClick = renderAction)
@@ -1055,8 +1064,8 @@ private fun GitzHome() {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         androidx.compose.material3.Icon(Icons.Outlined.FolderOpen, null, tint = Color(0xFFB9A1FF), modifier = Modifier.size(30.dp))
                         Spacer(Modifier.height(8.dp))
-                        Text("Select Media", fontWeight = FontWeight.SemiBold)
-                        Text("MP4 · MOV · JPG · JPEG · PNG", fontSize = 10.sp, color = Muted)
+                        AppText("Select Media", fontWeight = FontWeight.SemiBold)
+                        AppText("MP4 · MOV · JPG · JPEG · PNG", fontSize = 10.sp, color = Muted)
                     }
                 }
             } else {
@@ -1152,9 +1161,9 @@ private fun GitzHome() {
                                 onClick = { toolDialog = "format" }, onLongClick = { toolDialog = "format" }, modifier = Modifier.width(64.dp))
                             CompactTool("Transitions", "Settings", enabled = videoUri != null,
                                 onClick = { toolDialog = "transition" }, onLongClick = { toolDialog = "transition" }, modifier = Modifier.width(64.dp))
-                            Text("Overlay", modifier = Modifier.width(64.dp).padding(horizontal = 1.dp, vertical = 5.dp), color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                            Text("Add Text", modifier = Modifier.width(64.dp).padding(horizontal = 1.dp, vertical = 5.dp), color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                            Text("Music", modifier = Modifier.width(64.dp).padding(horizontal = 1.dp, vertical = 5.dp), color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            AppText("Overlay", modifier = Modifier.width(64.dp).padding(horizontal = 1.dp, vertical = 5.dp), color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            AppText("Add Text", modifier = Modifier.width(64.dp).padding(horizontal = 1.dp, vertical = 5.dp), color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            AppText("Music", modifier = Modifier.width(64.dp).padding(horizontal = 1.dp, vertical = 5.dp), color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                         }
                     })
                 }
@@ -1255,7 +1264,7 @@ private fun GitzHome() {
 
 
         if (previewBusy || captionBusy || previewStatus != null || captionStatus != null) {
-            Text(
+            AppText(
                 when {
                     captionBusy -> captionStatus ?: "Creating captions..."
                     previewBusy -> "Analyzing video pauses..."
@@ -1282,48 +1291,48 @@ private fun GitzHome() {
         val mainDurationMs = footageTimeline.clips.sumOf { it.durationMs }.coerceAtLeast(1L)
         AlertDialog(
             onDismissRequest = { overlaySettingsOpen = false },
-            title = { Text(if (clip.isVideo) "Video Overlay Settings" else "Image Overlay Settings") },
+            title = { AppText(if (clip.isVideo) "Video Overlay Settings" else "Image Overlay Settings") },
             text = {
                 Column(
                     Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Text("Timeline position: ${clip.positionMs / 1000f} sec", fontSize = 12.sp)
+                    AppText("Timeline position: ${clip.positionMs / 1000f} sec", fontSize = 12.sp)
                     Slider(value = clip.positionMs.toFloat().coerceIn(0f, mainDurationMs.toFloat()),
                         onValueChange = { value -> persistOverlayTimeline(overlayTimeline.replace(clip.copy(positionMs = value.toLong()))) },
                         valueRange = 0f..mainDurationMs.toFloat())
-                    Text("Trim IN: ${clip.trimStartMs / 1000f} sec", fontSize = 12.sp)
+                    AppText("Trim IN: ${clip.trimStartMs / 1000f} sec", fontSize = 12.sp)
                     Slider(value = clip.trimStartMs.toFloat(), onValueChange = { value ->
                         val start = value.toLong().coerceIn(0L, clip.trimEndMs - 1L)
                         persistOverlayTimeline(overlayTimeline.replace(clip.copy(trimStartMs = start)))
                     }, valueRange = 0f..(clip.sourceDurationMs - 1L).coerceAtLeast(1L).toFloat())
-                    Text("Trim OUT: ${clip.trimEndMs / 1000f} sec · Duration: ${clip.durationMs / 1000f} sec", fontSize = 12.sp)
+                    AppText("Trim OUT: ${clip.trimEndMs / 1000f} sec · Duration: ${clip.durationMs / 1000f} sec", fontSize = 12.sp)
                     Slider(value = clip.trimEndMs.toFloat(), onValueChange = { value ->
                         val end = value.toLong().coerceIn(clip.trimStartMs + 1L, clip.sourceDurationMs)
                         persistOverlayTimeline(overlayTimeline.replace(clip.copy(trimEndMs = end)))
                     }, valueRange = 1f..clip.sourceDurationMs.coerceAtLeast(1L).toFloat())
-                    Text("Scale: ${(clip.scale * 100).toInt()}%", fontSize = 12.sp)
+                    AppText("Scale: ${(clip.scale * 100).toInt()}%", fontSize = 12.sp)
                     Slider(value = clip.scale, onValueChange = { value -> persistOverlayTimeline(overlayTimeline.replace(clip.copy(scale = value))) }, valueRange = 0.1f..5f)
-                    Text("Horizontal position: ${(clip.offsetX * 100).toInt()}%", fontSize = 12.sp)
+                    AppText("Horizontal position: ${(clip.offsetX * 100).toInt()}%", fontSize = 12.sp)
                     Slider(value = clip.offsetX, onValueChange = { value -> persistOverlayTimeline(overlayTimeline.replace(clip.copy(offsetX = value))) }, valueRange = -1f..1f)
-                    Text("Vertical position: ${(clip.offsetY * 100).toInt()}%", fontSize = 12.sp)
+                    AppText("Vertical position: ${(clip.offsetY * 100).toInt()}%", fontSize = 12.sp)
                     Slider(value = clip.offsetY, onValueChange = { value -> persistOverlayTimeline(overlayTimeline.replace(clip.copy(offsetY = value))) }, valueRange = -1f..1f)
-                    Text("Opacity: ${(clip.opacity * 100).toInt()}%", fontSize = 12.sp)
+                    AppText("Opacity: ${(clip.opacity * 100).toInt()}%", fontSize = 12.sp)
                     Slider(value = clip.opacity, onValueChange = { value -> persistOverlayTimeline(overlayTimeline.replace(clip.copy(opacity = value))) }, valueRange = 0f..1f)
                     if (clip.isVideo) {
-                        Text("Overlay volume: ${(clip.volume * 100).toInt()}%", fontSize = 12.sp)
+                        AppText("Overlay volume: ${(clip.volume * 100).toInt()}%", fontSize = 12.sp)
                         Slider(value = clip.volume, onValueChange = { value -> persistOverlayTimeline(overlayTimeline.replace(clip.copy(volume = value))) }, valueRange = 0f..1f)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(checked = clip.muted, onCheckedChange = { muted ->
                                 persistOverlayTimeline(overlayTimeline.replace(clip.copy(muted = muted)))
                             })
-                            Text("Mute overlay video audio", fontSize = 12.sp)
+                            AppText("Mute overlay video audio", fontSize = 12.sp)
                         }
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { overlaySettingsOpen = false }) { Text("Done") } },
-            dismissButton = { TextButton(onClick = { overlaySettingsOpen = false }) { Text("Close") } }
+            confirmButton = { TextButton(onClick = { overlaySettingsOpen = false }) { AppText("Done") } },
+            dismissButton = { TextButton(onClick = { overlaySettingsOpen = false }) { AppText("Close") } }
         )
     }
 
@@ -1403,15 +1412,15 @@ private fun GitzHome() {
         }
         AlertDialog(
             onDismissRequest = { trimDialogClipId = null },
-            title = { Text("Trim · ${trimDialogClip.label}") },
+            title = { AppText("Trim · ${trimDialogClip.label}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Set the section of the video you want to use.", color = Muted, fontSize = 12.sp)
+                    AppText("Set the section of the video you want to use.", color = Muted, fontSize = 12.sp)
                     Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                        Text("Start  ${formatTrimTime(safeStart)}", color = Color.White, fontSize = 12.sp)
-                        Text("End  ${formatTrimTime(safeEnd)}", color = Color.White, fontSize = 12.sp)
+                        AppText("Start  ${formatTrimTime(safeStart)}", color = Color.White, fontSize = 12.sp)
+                        AppText("End  ${formatTrimTime(safeEnd)}", color = Color.White, fontSize = 12.sp)
                     }
-                    Text("Start point", color = Muted, fontSize = 10.sp)
+                    AppText("Start point", color = Muted, fontSize = 10.sp)
                     androidx.compose.material3.Slider(
                         value = safeStart.toFloat(),
                         onValueChange = { value ->
@@ -1419,7 +1428,7 @@ private fun GitzHome() {
                         },
                         valueRange = 0f..sourceDuration.toFloat()
                     )
-                    Text("End point", color = Muted, fontSize = 10.sp)
+                    AppText("End point", color = Muted, fontSize = 10.sp)
                     androidx.compose.material3.Slider(
                         value = safeEnd.toFloat(),
                         onValueChange = { value ->
@@ -1427,7 +1436,7 @@ private fun GitzHome() {
                         },
                         valueRange = 1f..sourceDuration.toFloat()
                     )
-                    Text("Used duration: ${((safeEnd - safeStart) / 1000f)} sec", color = Color(0xFF86EFAC), fontSize = 11.sp)
+                    AppText("Used duration: ${((safeEnd - safeStart) / 1000f)} sec", color = Color(0xFF86EFAC), fontSize = 11.sp)
                 }
             },
             confirmButton = {
@@ -1444,10 +1453,10 @@ private fun GitzHome() {
                         captionStatus = "Failed to save trim: " + (it.message ?: "error")
                     }
                     trimDialogClipId = null
-                }) { Text("Save") }
+                }) { AppText("Save") }
             },
             dismissButton = {
-                TextButton(onClick = { trimDialogClipId = null }) { Text("Cancel") }
+                TextButton(onClick = { trimDialogClipId = null }) { AppText("Cancel") }
             },
             containerColor = Panel,
             titleContentColor = Color.White,
@@ -1458,9 +1467,9 @@ private fun GitzHome() {
     if (addMediaDialogOpen) {
         AlertDialog(
             onDismissRequest = { addMediaDialogOpen = false },
-            title = { Text("Add Media") },
+            title = { AppText("Add Media") },
             text = {
-                Text(
+                AppText(
                     "Choose the media you want to add to the timeline.",
                     color = Muted
                 )
@@ -1471,30 +1480,30 @@ private fun GitzHome() {
                         addMediaDialogOpen = false
                         footagePicker.launch(arrayOf("video/*"))
                     }) {
-                        Text("VIDEO · Main Footage", color = Color.White)
+                        AppText("VIDEO · Main Footage", color = Color.White)
                     }
                     TextButton(onClick = {
                         addMediaDialogOpen = false
                         footagePicker.launch(arrayOf("image/*"))
                     }) {
-                        Text("PHOTO · Main Footage", color = Color.White)
+                        AppText("PHOTO · Main Footage", color = Color.White)
                     }
                     TextButton(onClick = {
                         addMediaDialogOpen = false
                         overlayImagePicker.launch(arrayOf("image/*"))
                     }) {
-                        Text("OVERLAY · Image", color = Color.White)
+                        AppText("OVERLAY · Image", color = Color.White)
                     }
                     TextButton(onClick = {
                         addMediaDialogOpen = false
                         overlayVideoPicker.launch(arrayOf("video/*"))
                     }) {
-                        Text("OVERLAY · Video", color = Color.White)
+                        AppText("OVERLAY · Video", color = Color.White)
                     }
                 }
             },
             dismissButton = {
-                TextButton(onClick = { addMediaDialogOpen = false }) { Text("Cancel") }
+                TextButton(onClick = { addMediaDialogOpen = false }) { AppText("Cancel") }
             },
             containerColor = Panel,
             titleContentColor = Color.White,
@@ -1505,9 +1514,9 @@ private fun GitzHome() {
     if (resetEditDialogOpen) {
         AlertDialog(
             onDismissRequest = { resetEditDialogOpen = false },
-            title = { Text("Reset all edits?") },
+            title = { AppText("Reset all edits?") },
             text = {
-                Text(
+                AppText(
                     "All editing settings for this project will be reset, including captions, zoom, manual cuts, transitions, audio, and additional visuals. Source videos, projects, the Groq API key, and existing rendered files will not be deleted.",
                     color = Muted
                 )
@@ -1554,10 +1563,10 @@ private fun GitzHome() {
                     redoHistory = emptyList()
                     lastHistorySnapshot = null
                     resetEditDialogOpen = false
-                }) { Text("Reset Edits", color = Color(0xFFFCA5A5)) }
+                }) { AppText("Reset Edits", color = Color(0xFFFCA5A5)) }
             },
             dismissButton = {
-                TextButton(onClick = { resetEditDialogOpen = false }) { Text("Cancel") }
+                TextButton(onClick = { resetEditDialogOpen = false }) { AppText("Cancel") }
             },
             containerColor = Panel,
             titleContentColor = Color.White,
@@ -1587,9 +1596,9 @@ private fun GitzHome() {
                         contentScale = ContentScale.Fit
                     )
                 }
-                Text("GITZ PROJECTS", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                AppText("GITZ PROJECTS", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
                 if (projects.isEmpty()) {
-                    Text("No projects yet.", color = Muted)
+                    AppText("No projects yet.", color = Muted)
                 } else {
                     projects.forEach { project ->
                         Row(
@@ -1617,17 +1626,17 @@ private fun GitzHome() {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(project.name, fontWeight = FontWeight.SemiBold)
-                                Text(if (project.sourceUri.isBlank()) "No video added" else "Project saved", color = Muted, fontSize = 11.sp)
+                                AppText(project.name, fontWeight = FontWeight.SemiBold)
+                                AppText(if (project.sourceUri.isBlank()) "No video added" else "Project saved", color = Muted, fontSize = 11.sp)
                             }
-                            Text("Open", color = Color(0xFFB9A1FF))
+                            AppText("Open", color = Color(0xFFB9A1FF))
                         }
                     }
                 }
                 Button(
                     onClick = { newProjectName = ""; createProjectDialogOpen = true },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Add Project") }
+                ) { AppText("Add Project") }
             }
         }
     }
@@ -1635,14 +1644,14 @@ private fun GitzHome() {
     if (createProjectDialogOpen) {
         AlertDialog(
             onDismissRequest = { createProjectDialogOpen = false },
-            title = { Text("Project Name") },
+            title = { AppText("Project Name") },
             text = {
                 OutlinedTextField(
                     value = newProjectName,
                     onValueChange = { newProjectName = it },
                     singleLine = true,
-                    label = { Text("Project name") },
-                    placeholder = { Text("Enter project name") }
+                    label = { AppText("Project name") },
+                    placeholder = { AppText("Enter project name") }
                 )
             },
             confirmButton = {
@@ -1681,10 +1690,10 @@ private fun GitzHome() {
                             previewStatus = "Failed to create project: " + (it.message ?: "error")
                         }
                     }
-                ) { Text("Create") }
+                ) { AppText("Create") }
             },
             dismissButton = {
-                TextButton(onClick = { createProjectDialogOpen = false }) { Text("Cancel") }
+                TextButton(onClick = { createProjectDialogOpen = false }) { AppText("Cancel") }
             },
             containerColor = Panel
         )
@@ -1693,26 +1702,26 @@ private fun GitzHome() {
     if (projectDialogOpen) {
         AlertDialog(
             onDismissRequest = { projectDialogOpen = false },
-            title = { Text("My Projects") },
+            title = { AppText("My Projects") },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("Each selected video will be created as a separate project. Editing changes are saved automatically.", color = Muted, fontSize = 12.sp)
+                    AppText("Each selected video will be created as a separate project. Editing changes are saved automatically.", color = Muted, fontSize = 12.sp)
                     if (projects.isEmpty()) {
-                        Text("No projects yet. Select a video to create your first project.", color = Muted)
+                        AppText("No projects yet. Select a video to create your first project.", color = Muted)
                     } else {
                         projects.forEach { project ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(project.name, fontWeight = FontWeight.SemiBold)
-                                    Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(project.updatedAt)), color = Muted, fontSize = 10.sp)
+                                    AppText(project.name, fontWeight = FontWeight.SemiBold)
+                                    AppText(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(project.updatedAt)), color = Muted, fontSize = 10.sp)
                                 }
                                 TextButton(onClick = {
                                     renameProject = project
                                     renameProjectName = project.name
-                                }) { Text("Rename") }
+                                }) { AppText("Rename") }
                                 TextButton(onClick = {
                                     runCatching {
                                         projectStore.create(
@@ -1723,8 +1732,8 @@ private fun GitzHome() {
                                         )
                                     }.onSuccess { projects = projectStore.list() }
                                         .onFailure { previewStatus = "Failed to duplicate project: " + (it.message ?: "error") }
-                                }) { Text("Duplicate") }
-                                TextButton(onClick = { deleteProject = project }) { Text("Delete", color = Color(0xFFF87171)) }
+                                }) { AppText("Duplicate") }
+                                TextButton(onClick = { deleteProject = project }) { AppText("Delete", color = Color(0xFFF87171)) }
                                 TextButton(onClick = {
                                     val uri = Uri.parse(project.sourceUri)
                                     runCatching {
@@ -1800,13 +1809,13 @@ private fun GitzHome() {
                                     }.onFailure {
                                         previewStatus = "The source video cannot be accessed. The file may have been moved or deleted."
                                     }
-                                }) { Text("Open") }
+                                }) { AppText("Open") }
                             }
                         }
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { projectDialogOpen = false }) { Text("Close") } },
+            confirmButton = { TextButton(onClick = { projectDialogOpen = false }) { AppText("Close") } },
             containerColor = Panel
         )
     }
@@ -1814,13 +1823,13 @@ private fun GitzHome() {
     if (renameProject != null) {
         AlertDialog(
             onDismissRequest = { renameProject = null },
-            title = { Text("Rename Project") },
+            title = { AppText("Rename Project") },
             text = {
                 androidx.compose.material3.OutlinedTextField(
                     value = renameProjectName,
                     onValueChange = { renameProjectName = it },
                     singleLine = true,
-                    label = { Text("Project name") }
+                    label = { AppText("Project name") }
                 )
             },
             confirmButton = {
@@ -1833,9 +1842,9 @@ private fun GitzHome() {
                             .onFailure { previewStatus = "Failed to rename: " + (it.message ?: "error") }
                     }
                     renameProject = null
-                }, enabled = renameProjectName.isNotBlank()) { Text("Save") }
+                }, enabled = renameProjectName.isNotBlank()) { AppText("Save") }
             },
-            dismissButton = { TextButton(onClick = { renameProject = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { renameProject = null }) { AppText("Cancel") } },
             containerColor = Panel
         )
     }
@@ -1843,8 +1852,8 @@ private fun GitzHome() {
     if (deleteProject != null) {
         AlertDialog(
             onDismissRequest = { deleteProject = null },
-            title = { Text("Delete Project?") },
-            text = { Text("This project's editing data will be removed from the list. Source videos and rendered files will not be deleted.") },
+            title = { AppText("Delete Project?") },
+            text = { AppText("This project's editing data will be removed from the list. Source videos and rendered files will not be deleted.") },
             confirmButton = {
                 TextButton(onClick = {
                     val selected = deleteProject
@@ -1857,9 +1866,9 @@ private fun GitzHome() {
                             .onFailure { previewStatus = "Failed to delete project: " + (it.message ?: "error") }
                     }
                     deleteProject = null
-                }) { Text("Delete", color = Color(0xFFF87171)) }
+                }) { AppText("Delete", color = Color(0xFFF87171)) }
             },
-            dismissButton = { TextButton(onClick = { deleteProject = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { deleteProject = null }) { AppText("Cancel") } },
             containerColor = Panel
         )
     }
@@ -1868,49 +1877,49 @@ private fun GitzHome() {
         when (toolDialog) {
             "caption" -> AlertDialog(
                 onDismissRequest = { toolDialog = null },
-                title = { Text("Captions Settings") },
+                title = { AppText("Captions Settings") },
                 text = {
                     Column(
                         modifier = Modifier.verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("Font", color = Muted, fontSize = 12.sp)
+                        AppText("Font", color = Muted, fontSize = 12.sp)
                         listOf(CaptionFontPreset.POPPINS_SEMIBOLD, CaptionFontPreset.MONTSERRAT, CaptionFontPreset.INTER, CaptionFontPreset.ROBOTO_CONDENSED).forEach { font ->
                             TextButton(onClick = { captionStyle = captionStyle.copy(font = font) }) {
-                                Text((if (captionStyle.font == font) "✓ " else "") + font.displayName)
+                                AppText((if (captionStyle.font == font) "✓ " else "") + font.displayName)
                             }
                         }
-                        Text("Animation", color = Muted, fontSize = 12.sp)
+                        AppText("Animation", color = Muted, fontSize = 12.sp)
                         listOf(CaptionAnimationMode.WORD_HIGHLIGHT to "Active word highlight", CaptionAnimationMode.WORD_REPLACE to "One word at a time", CaptionAnimationMode.WORD_ACCUMULATE to "Progressive words").forEach { (mode,label) ->
                             TextButton(onClick = { captionStyle = captionStyle.copy(animation = mode) }) {
-                                Text((if (captionStyle.animation == mode) "✓ " else "") + label)
+                                AppText((if (captionStyle.animation == mode) "✓ " else "") + label)
                             }
                         }
-                        Text("Position", color = Muted, fontSize = 12.sp)
+                        AppText("Position", color = Muted, fontSize = 12.sp)
                         listOf(CaptionPosition.TOP_CENTER to "Atas", CaptionPosition.CENTER to "Tengah", CaptionPosition.BOTTOM_CENTER to "Bawah").forEach { (pos,label) ->
                             TextButton(onClick = { captionStyle = captionStyle.copy(position = pos) }) {
-                                Text((if (captionStyle.position == pos) "✓ " else "") + label)
+                                AppText((if (captionStyle.position == pos) "✓ " else "") + label)
                             }
                         }
-                        Text("Active word color and text correction are still available in Advanced Settings.", color = Muted, fontSize = 11.sp)
+                        AppText("Active word color and text correction are still available in Advanced Settings.", color = Muted, fontSize = 11.sp)
                     }
                 },
-                confirmButton = { TextButton(onClick = { toolDialog = null }) { Text("Done") } },
+                confirmButton = { TextButton(onClick = { toolDialog = null }) { AppText("Done") } },
                 containerColor = Panel
             )
             "audio" -> AlertDialog(
                 onDismissRequest = { toolDialog = null },
-                title = { Text("Audio Enhancement") },
+                title = { AppText("Audio Enhancement") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Voice enhancement is enabled during rendering.", color = Color.White)
-                        Text("Adjust voice processing strength:", color = Muted, fontSize = 12.sp)
+                        AppText("Voice enhancement is enabled during rendering.", color = Color.White)
+                        AppText("Adjust voice processing strength:", color = Muted, fontSize = 12.sp)
                         androidx.compose.material3.Slider(
                             value = voiceEnhancementStrength,
                             onValueChange = { voiceEnhancementStrength = it },
                             valueRange = 0f..1f
                         )
-                        Text(
+                        AppText(
                             when {
                                 voiceEnhancementStrength < 0.25f -> "Light · minimal voice changes"
                                 voiceEnhancementStrength < 0.7f -> "Medium · balance clarity and natural sound"
@@ -1919,41 +1928,41 @@ private fun GitzHome() {
                             color = Color(0xFF86EFAC),
                             fontSize = 12.sp
                         )
-                        Text("Offline processing: high-pass, EQ, expander, compressor, and limiter. This is not AI denoising; heavy noise or overlapping voices may still be audible.", color = Muted, fontSize = 11.sp)
+                        AppText("Offline processing: high-pass, EQ, expander, compressor, and limiter. This is not AI denoising; heavy noise or overlapping voices may still be audible.", color = Muted, fontSize = 11.sp)
                     }
                 },
-                confirmButton = { TextButton(onClick = { toolDialog = null }) { Text("Got it") } },
+                confirmButton = { TextButton(onClick = { toolDialog = null }) { AppText("Got it") } },
                 containerColor = Panel
             )
             "zoom" -> AlertDialog(
                 onDismissRequest = { toolDialog = null },
-                title = { Text("Zoom & Keyframe") },
+                title = { AppText("Zoom & Keyframe") },
                 text = {
                     Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                        Text("Manual keyframe · video time (seconds)", color = Muted, fontSize = 12.sp)
+                        AppText("Manual keyframe · video time (seconds)", color = Muted, fontSize = 12.sp)
                         OutlinedTextField(
                             value = keyframeTimeInput,
                             onValueChange = { keyframeTimeInput = it.filter { ch -> ch.isDigit() || ch == '.' }.take(8) },
-                            label = { Text("Time (seconds)") },
+                            label = { AppText("Time (seconds)") },
                             singleLine = true
                         )
                         OutlinedTextField(
                             value = keyframeScaleInput,
                             onValueChange = { keyframeScaleInput = it.filter { ch -> ch.isDigit() || ch == '.' }.take(5) },
-                            label = { Text("Skala zoom (1.0–2.5)") },
+                            label = { AppText("Skala zoom (1.0–2.5)") },
                             singleLine = true
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(
                                 value = keyframeXInput,
                                 onValueChange = { keyframeXInput = it.filter { ch -> ch.isDigit() || ch == '-' || ch == '.' }.take(6) },
-                                label = { Text("Offset X (-1 to 1)") },
+                                label = { AppText("Offset X (-1 to 1)") },
                                 modifier = Modifier.weight(1f), singleLine = true
                             )
                             OutlinedTextField(
                                 value = keyframeYInput,
                                 onValueChange = { keyframeYInput = it.filter { ch -> ch.isDigit() || ch == '-' || ch == '.' }.take(6) },
-                                label = { Text("Offset Y (-1 to 1)") },
+                                label = { AppText("Offset Y (-1 to 1)") },
                                 modifier = Modifier.weight(1f), singleLine = true
                             )
                         }
@@ -1969,36 +1978,36 @@ private fun GitzHome() {
                             } else {
                                 previewStatus = "Invalid keyframe values. Scale must be 1.0–2.5 and X/Y positions must be between -1 and 1."
                             }
-                        }) { Text("＋ Add Keyframe") }
-                        Text("Saved keyframes: ${zoomKeyframes.size}", color = Color(0xFF86EFAC), fontSize = 12.sp)
+                        }) { AppText("＋ Add Keyframe") }
+                        AppText("Saved keyframes: ${zoomKeyframes.size}", color = Color(0xFF86EFAC), fontSize = 12.sp)
                         zoomKeyframes.forEach { point ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("${point.timeMs / 1000.0}s · ${"%.2f".format(java.util.Locale.US, point.scale)}x · X ${point.offsetX} Y ${point.offsetY}", color = Muted, modifier = Modifier.weight(1f), fontSize = 11.sp)
-                                TextButton(onClick = { zoomKeyframes = zoomKeyframes.filterNot { it.timeMs == point.timeMs } }) { Text("Delete") }
+                                AppText("${point.timeMs / 1000.0}s · ${"%.2f".format(java.util.Locale.US, point.scale)}x · X ${point.offsetX} Y ${point.offsetY}", color = Muted, modifier = Modifier.weight(1f), fontSize = 11.sp)
+                                TextButton(onClick = { zoomKeyframes = zoomKeyframes.filterNot { it.timeMs == point.timeMs } }) { AppText("Delete") }
                             }
                         }
-                        Text("Manual keyframes are applied according to video time in Preview and Render.", color = Muted, fontSize = 11.sp)
+                        AppText("Manual keyframes are applied according to video time in Preview and Render.", color = Muted, fontSize = 11.sp)
                     }
                 },
-                confirmButton = { TextButton(onClick = { toolDialog = null }) { Text("Done") } },
+                confirmButton = { TextButton(onClick = { toolDialog = null }) { AppText("Done") } },
                 containerColor = Panel
             )
             "format" -> AlertDialog(
                 onDismissRequest = { toolDialog = null },
-                title = { Text("Video Format") },
+                title = { AppText("Video Format") },
                 text = {
                     Column {
                         listOf("9:16", "16:9", "Original").forEach { item ->
-                            TextButton(onClick = { format = item; toolDialog = null }) { Text((if (format == item) "✓ " else "") + item) }
+                            TextButton(onClick = { format = item; toolDialog = null }) { AppText((if (format == item) "✓ " else "") + item) }
                         }
                     }
                 },
-                confirmButton = { TextButton(onClick = { toolDialog = null }) { Text("Close") } },
+                confirmButton = { TextButton(onClick = { toolDialog = null }) { AppText("Close") } },
                 containerColor = Panel
             )
             "transition" -> AlertDialog(
                 onDismissRequest = { toolDialog = null },
-                title = { Text("Transitions", color = Color.White, fontSize = 15.sp) },
+                title = { AppText("Transitions", color = Color.White, fontSize = 15.sp) },
                 text = {
                     val transitionFolders = listOf("Basic", "Film Burn", "Light Leak")
                     val transitionLibrary = mapOf(
@@ -2021,7 +2030,7 @@ private fun GitzHome() {
                                     border = androidx.compose.foundation.BorderStroke(1.dp, if (selectedTransitionFolder == folder) Accent else Color(0xFF394357))
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        Text("$folderIcon " + when (folder) { "Film Burn" -> "Burn"; "Light Leak" -> "Leak"; else -> "Basic" }, color = Color.White, fontSize = 10.sp, maxLines = 1)
+                                        AppText("$folderIcon " + when (folder) { "Film Burn" -> "Burn"; "Light Leak" -> "Leak"; else -> "Basic" }, color = Color.White, fontSize = 10.sp, maxLines = 1)
                                     }
                                 }
                             }
@@ -2081,10 +2090,10 @@ private fun GitzHome() {
                                                     modifier = Modifier.fillMaxSize().background(thumbnailBrush),
                                                     contentAlignment = Alignment.Center
                                                 ) {
-                                                    Text(glyph, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                                    AppText(glyph, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                                                 }
                                             }
-                                            Text(
+                                            AppText(
                                                 effect,
                                                 color = Color(0xFFE5E7EB),
                                                 fontSize = 8.sp,
@@ -2099,7 +2108,7 @@ private fun GitzHome() {
                                 }
                             }
                         }
-                        Text("Drag a thumbnail to a footage join.", color = Muted, fontSize = 8.sp)
+                        AppText("Drag a thumbnail to a footage join.", color = Muted, fontSize = 8.sp)
                     }
                 },
                 confirmButton = {},
@@ -2108,13 +2117,13 @@ private fun GitzHome() {
             )
             "manualcut" -> AlertDialog(
                 onDismissRequest = { toolDialog = null },
-                title = { Text("Manual Footage Cut") },
+                title = { AppText("Manual Footage Cut") },
                 text = {
                     Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Enter the start and end times (seconds). The section between them will be removed.", color = Muted, fontSize = 12.sp)
+                        AppText("Enter the start and end times (seconds). The section between them will be removed.", color = Muted, fontSize = 12.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(value = manualCutStartInput, onValueChange = { manualCutStartInput = it.filter { ch -> ch.isDigit() || ch == '.' }.take(9) }, label = { Text("Start (seconds)") }, modifier = Modifier.weight(1f), singleLine = true)
-                            OutlinedTextField(value = manualCutEndInput, onValueChange = { manualCutEndInput = it.filter { ch -> ch.isDigit() || ch == '.' }.take(9) }, label = { Text("End (seconds)") }, modifier = Modifier.weight(1f), singleLine = true)
+                            OutlinedTextField(value = manualCutStartInput, onValueChange = { manualCutStartInput = it.filter { ch -> ch.isDigit() || ch == '.' }.take(9) }, label = { AppText("Start (seconds)") }, modifier = Modifier.weight(1f), singleLine = true)
+                            OutlinedTextField(value = manualCutEndInput, onValueChange = { manualCutEndInput = it.filter { ch -> ch.isDigit() || ch == '.' }.take(9) }, label = { AppText("End (seconds)") }, modifier = Modifier.weight(1f), singleLine = true)
                         }
                         TextButton(onClick = {
                             val start = manualCutStartInput.toDoubleOrNull()
@@ -2125,15 +2134,15 @@ private fun GitzHome() {
                                 manualCutStartInput = end.toString()
                                 manualCutEndInput = (end + 2.0).toString()
                             } else previewStatus = "Invalid cut times. Make sure the end time is greater than the start time."
-                        }) { Text("＋ Add Excluded Range") }
-                        if (manualCutRanges.isEmpty()) Text("No ranges selected.", color = Muted, fontSize = 12.sp)
+                        }) { AppText("＋ Add Excluded Range") }
+                        if (manualCutRanges.isEmpty()) AppText("No ranges selected.", color = Muted, fontSize = 12.sp)
                         manualCutRanges.forEachIndexed { index, range ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("${index + 1}. ${"%.2f".format(java.util.Locale.US, range.first / 1000.0)}s – ${"%.2f".format(java.util.Locale.US, range.second / 1000.0)}s", modifier = Modifier.weight(1f), color = Color.White, fontSize = 12.sp)
-                                TextButton(onClick = { manualCutRanges = manualCutRanges.filterIndexed { i, _ -> i != index } }) { Text("Delete") }
+                                AppText("${index + 1}. ${"%.2f".format(java.util.Locale.US, range.first / 1000.0)}s – ${"%.2f".format(java.util.Locale.US, range.second / 1000.0)}s", modifier = Modifier.weight(1f), color = Color.White, fontSize = 12.sp)
+                                TextButton(onClick = { manualCutRanges = manualCutRanges.filterIndexed { i, _ -> i != index } }) { AppText("Delete") }
                             }
                         }
-                        Text("This cut is applied to the preview and exported video. Make sure the times match the video duration.", color = Muted, fontSize = 11.sp)
+                        AppText("This cut is applied to the preview and exported video. Make sure the times match the video duration.", color = Muted, fontSize = 11.sp)
                     }
                 },
                 confirmButton = {
@@ -2164,16 +2173,16 @@ private fun GitzHome() {
                                 }
                             }.start()
                         }
-                    }) { Text("Terapkan ke preview") }
+                    }) { AppText("Terapkan ke preview") }
                 },
-                dismissButton = { TextButton(onClick = { toolDialog = null }) { Text("Close") } },
+                dismissButton = { TextButton(onClick = { toolDialog = null }) { AppText("Close") } },
                 containerColor = Panel
             )
             "cut" -> AlertDialog(
                 onDismissRequest = { toolDialog = null },
-                title = { Text("Auto Cut") },
-                text = { Text("Auto Cut detects silent pauses and rearranges clips. Analysis starts when you tap Auto Cut.", color = Muted) },
-                confirmButton = { TextButton(onClick = { toolDialog = null }) { Text("Got it") } },
+                title = { AppText("Auto Cut") },
+                text = { AppText("Auto Cut detects silent pauses and rearranges clips. Analysis starts when you tap Auto Cut.", color = Muted) },
+                confirmButton = { TextButton(onClick = { toolDialog = null }) { AppText("Got it") } },
                 containerColor = Panel
             )
         }
@@ -2182,10 +2191,21 @@ private fun GitzHome() {
     if (settingsDialogOpen) {
         AlertDialog(
             onDismissRequest = { settingsDialogOpen = false },
-            title = { Text("Auto Captions Settings") },
+            title = { AppText("Auto Captions Settings") },
             text = {
                 Column {
-                    Text(
+                    AppText("Language", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val selectedLanguage = LocalAppLanguage.current
+                        TextButton(onClick = { LocalSetAppLanguage.current(AppLanguage.ENGLISH) }) {
+                            AppText(if (selectedLanguage == AppLanguage.ENGLISH) "✓ English" else "English")
+                        }
+                        TextButton(onClick = { LocalSetAppLanguage.current(AppLanguage.INDONESIAN) }) {
+                            AppText(if (selectedLanguage == AppLanguage.INDONESIAN) "✓ Bahasa Indonesia" else "Bahasa Indonesia")
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    AppText(
                         "Auto Captions uses Groq Whisper Turbo online. The API key is stored encrypted on the device. Captions editing and export remain offline.",
                         color = Muted,
                         fontSize = 12.sp
@@ -2195,13 +2215,13 @@ private fun GitzHome() {
                         value = groqApiKey,
                         onValueChange = { groqApiKey = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Groq API Key") },
-                        placeholder = { Text("gsk_...") },
+                        label = { AppText("Groq API Key") },
+                        placeholder = { AppText("gsk_...") },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation()
                     )
                     Spacer(Modifier.height(8.dp))
-                    Text(
+                    AppText(
                         "Get a free API key at console.groq.com. Usage quotas and limits are determined by Groq.",
                         color = Muted,
                         fontSize = 11.sp
@@ -2224,7 +2244,7 @@ private fun GitzHome() {
                     }.onFailure { error ->
                         captionStatus = "Failed to save API key: " + (error.message ?: "storage error")
                     }
-                }) { Text("Save & Start") }
+                }) { AppText("Save & Start") }
             },
             dismissButton = {
                 Row {
@@ -2233,9 +2253,9 @@ private fun GitzHome() {
                         runCatching { GroqApiKeyStore.delete(context) }
                         settingsDialogOpen = false
                         captionStatus = "API key removed."
-                    }) { Text("Delete key") }
-                    TextButton(onClick = { settingsDialogOpen = false; clearCacheDialogOpen = true }) { Text("Clear Cache") }
-                    TextButton(onClick = { settingsDialogOpen = false }) { Text("Close") }
+                    }) { AppText("Delete key") }
+                    TextButton(onClick = { settingsDialogOpen = false; clearCacheDialogOpen = true }) { AppText("Clear Cache") }
+                    TextButton(onClick = { settingsDialogOpen = false }) { AppText("Close") }
                 }
             },
             containerColor = Panel,
@@ -2247,8 +2267,8 @@ private fun GitzHome() {
     if (clearCacheDialogOpen) {
         AlertDialog(
             onDismissRequest = { clearCacheDialogOpen = false },
-            title = { Text("Clear app cache?") },
-            text = { Text("Only temporary files will be deleted. Projects, source videos, rendered MP4 files, settings, and the Groq API key will remain safe.", color = Muted) },
+            title = { AppText("Clear app cache?") },
+            text = { AppText("Only temporary files will be deleted. Projects, source videos, rendered MP4 files, settings, and the Groq API key will remain safe.", color = Muted) },
             confirmButton = {
                 TextButton(enabled = !captionBusy && !previewBusy && !isExporting, onClick = {
                     fun clearCacheDirectory(directory: File?) {
@@ -2261,19 +2281,19 @@ private fun GitzHome() {
                     clearCacheDirectory(context.externalCacheDir)
                     previewStatus = "Temporary cache cleared."
                     clearCacheDialogOpen = false
-                }) { Text("Clear Cache", color = Color(0xFFFCA5A5)) }
+                }) { AppText("Clear Cache", color = Color(0xFFFCA5A5)) }
             },
-            dismissButton = { TextButton(onClick = { clearCacheDialogOpen = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { clearCacheDialogOpen = false }) { AppText("Cancel") } },
             containerColor = Panel
         )
     }
     if (captionSuccessMessage != null) {
         AlertDialog(
             onDismissRequest = { captionSuccessMessage = null },
-            title = { Text("Auto Captions Created", color = Color(0xFF86EFAC)) },
-            text = { Text(captionSuccessMessage!!) },
+            title = { AppText("Auto Captions Created", color = Color(0xFF86EFAC)) },
+            text = { AppText(captionSuccessMessage!!) },
             confirmButton = {
-                TextButton(onClick = { captionSuccessMessage = null }) { Text("View Captionss") }
+                TextButton(onClick = { captionSuccessMessage = null }) { AppText("View Captionss") }
             },
             containerColor = Panel,
             titleContentColor = Color.White,
@@ -2284,10 +2304,10 @@ private fun GitzHome() {
     if (editingCaptionLineIndex != null) {
         AlertDialog(
             onDismissRequest = { editingCaptionLineIndex = null },
-            title = { Text("Edit Captions Text") },
+            title = { AppText("Edit Captions Text") },
             text = {
                 Column {
-                    Text("Word timing is preserved if the word count stays the same.", color = Muted, fontSize = 12.sp)
+                    AppText("Word timing is preserved if the word count stays the same.", color = Muted, fontSize = 12.sp)
                     Spacer(Modifier.height(10.dp))
                     OutlinedTextField(
                         value = editingCaptionLineText,
@@ -2312,10 +2332,10 @@ private fun GitzHome() {
                             captionStatus = "Unable to save captions: " + (error.message ?: "check the text")
                         }
                     }
-                }) { Text("Save") }
+                }) { AppText("Save") }
             },
             dismissButton = {
-                TextButton(onClick = { editingCaptionLineIndex = null }) { Text("Cancel") }
+                TextButton(onClick = { editingCaptionLineIndex = null }) { AppText("Cancel") }
             },
             containerColor = Panel,
             titleContentColor = Color.White,
@@ -2326,8 +2346,8 @@ private fun GitzHome() {
     if (exportMessage != null) {
         AlertDialog(
             onDismissRequest = { if (!isExporting) exportMessage = null },
-            title = { Text(if (exportMessage!!.startsWith("Video processed successfully")) "Processing Complete" else "Video Processing") },
-            text = { Text(exportMessage!!) },
+            title = { AppText(if (exportMessage!!.startsWith("Video processed successfully")) "Processing Complete" else "Video Processing") },
+            text = { AppText(exportMessage!!) },
             confirmButton = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (lastExportFile != null && exportMessage!!.startsWith("MP4 RENDER COMPLETE")) {
@@ -2350,9 +2370,9 @@ private fun GitzHome() {
                                 exportMessage = "Unable to open the video automatically. File saved at:\n" +
                                     (lastExportFile?.absolutePath ?: "Movies/Gitz AI Editor")
                             }
-                        }) { Text("Play Rendered Video") }
+                        }) { AppText("Play Rendered Video") }
                     }
-                    TextButton(onClick = { exportMessage = null }) { Text("Got it") }
+                    TextButton(onClick = { exportMessage = null }) { AppText("Got it") }
                 }
             },
             containerColor = Panel,
@@ -2420,7 +2440,7 @@ private fun TextAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Text(
+    AppText(
         text = label,
         modifier = modifier
             .clip(RoundedCornerShape(5.dp))
@@ -2447,7 +2467,7 @@ private fun CompactTool(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Text(
+    AppText(
         text = title,
         modifier = modifier
             .clip(RoundedCornerShape(5.dp))
@@ -2476,8 +2496,8 @@ private fun FormatOption(
         border = androidx.compose.foundation.BorderStroke(if (selected) 2.dp else 1.dp, if (selected) Accent else Color(0xFF252B38))
     ) {
         Column(modifier = Modifier.padding(vertical = 11.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text((if (selected) "✓ " else "") + ratio, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
-            Text(label, fontSize = 10.sp, color = if (selected) Color(0xFFE0D5FF) else Muted)
+            AppText((if (selected) "✓ " else "") + ratio, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            AppText(label, fontSize = 10.sp, color = if (selected) Color(0xFFE0D5FF) else Muted)
         }
     }
 }
@@ -3480,22 +3500,22 @@ private fun TimelineEditor(
                 Column(Modifier.width(50.dp), verticalArrangement = Arrangement.spacedBy(TIMELINE_LANE_GAP_DP.dp)) {
                     Box(Modifier.height(TIMELINE_RULER_HEIGHT_DP.dp))
                     Box(Modifier.height(TIMELINE_PLACEHOLDER_LANE_HEIGHT_DP.dp), contentAlignment = Alignment.CenterStart) {
-                        Text("TEXT", color = Color(0xFFD6DCE8), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        AppText("TEXT", color = Color(0xFFD6DCE8), fontSize = 8.sp, fontWeight = FontWeight.Bold)
                     }
                     Box(Modifier.height(TIMELINE_CAPTION_LANE_HEIGHT_DP.dp), contentAlignment = Alignment.CenterStart) {
-                        Text("CAPTION", color = Color(0xFFD4BFFF), fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                        AppText("CAPTION", color = Color(0xFFD4BFFF), fontSize = 7.sp, fontWeight = FontWeight.Bold)
                     }
                     Box(Modifier.height(TIMELINE_OVERLAY_LANE_HEIGHT_DP.dp), contentAlignment = Alignment.CenterStart) {
-                        Text("OVERLAY", color = Color(0xFF8FD7FF), fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                        AppText("OVERLAY", color = Color(0xFF8FD7FF), fontSize = 7.sp, fontWeight = FontWeight.Bold)
                     }
                     Box(Modifier.height(TIMELINE_FOOTAGE_LANE_HEIGHT_DP.dp), contentAlignment = Alignment.CenterStart) {
-                        Text("MAIN MEDIA", color = Color(0xFFB8C7DD), fontSize = 7.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        AppText("MAIN MEDIA", color = Color(0xFFB8C7DD), fontSize = 7.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                     Box(Modifier.height(TIMELINE_PLACEHOLDER_LANE_HEIGHT_DP.dp), contentAlignment = Alignment.CenterStart) {
-                        Text("AUDIO", color = Color(0xFF9DD7B3), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        AppText("AUDIO", color = Color(0xFF9DD7B3), fontSize = 8.sp, fontWeight = FontWeight.Bold)
                     }
                     Box(Modifier.height(TIMELINE_PLACEHOLDER_LANE_HEIGHT_DP.dp), contentAlignment = Alignment.CenterStart) {
-                        Text("MUSIC", color = Color(0xFFE6C58C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        AppText("MUSIC", color = Color(0xFFE6C58C), fontSize = 8.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 Column(
@@ -3636,7 +3656,7 @@ private fun TimelineEditor(
                             val second = tick * labelStep
                             val x = timelineTimeToPx(second * 1000L).dp
                             if (x <= rulerWidth) {
-                                Text(
+                                AppText(
                                     text = "%02d:%02d".format(second / 60, second % 60),
                                     modifier = Modifier.offset(x = x + 3.dp, y = 0.dp),
                                     color = Color(0xFFD0D5DE),
@@ -3687,7 +3707,7 @@ private fun TimelineEditor(
                                     .border(1.dp, Color(0xFF9B83DC), RoundedCornerShape(3.dp)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(word.text, color = Color.White, fontSize = 7.sp, maxLines = 1)
+                                AppText(word.text, color = Color.White, fontSize = 7.sp, maxLines = 1)
                             }
                         }
                     }
@@ -3722,7 +3742,7 @@ private fun TimelineEditor(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text(
+                                AppText(
                                     (if (overlay.isVideo) "▶ " else "▧ ") + overlay.label,
                                     color = Color.White,
                                     fontSize = 7.sp,
@@ -3740,7 +3760,7 @@ private fun TimelineEditor(
                             }
                         }
                         if (overlayClips.isEmpty()) {
-                            Text("No overlay clips yet", Modifier.align(Alignment.CenterStart).padding(horizontal = 7.dp),
+                            AppText("No overlay clips yet", Modifier.align(Alignment.CenterStart).padding(horizontal = 7.dp),
                                 color = Color(0xFF8FAFC3), fontSize = 8.sp)
                         }
                     }
@@ -3789,14 +3809,14 @@ private fun TimelineEditor(
                                             .padding(horizontal = 5.dp, vertical = 4.dp),
                                         verticalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Text("${index + 1} · ${clip.label}", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                        Text("${clip.durationMs / 1000L}s", color = Color(0xFFC6D2E2), fontSize = 8.sp)
+                                        AppText("${index + 1} · ${clip.label}", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                        AppText("${clip.durationMs / 1000L}s", color = Color(0xFFC6D2E2), fontSize = 8.sp)
                                     }
                                     // Trim boundaries mark the exact retained IN and OUT edges.
                                     Box(Modifier.align(Alignment.CenterStart).offset(x = leftTrimWidth - 1.dp).width(2.dp).fillMaxHeight().background(Color(0xFFFFD166)))
                                     Box(Modifier.align(Alignment.CenterStart).offset(x = leftTrimWidth + activeWidth - 1.dp).width(2.dp).fillMaxHeight().background(Color(0xFFFFD166)))
-                                    Text("IN", Modifier.align(Alignment.TopStart).offset(x = leftTrimWidth + 2.dp, y = 2.dp), color = Color(0xFFFFE3A1), fontSize = 7.sp, fontWeight = FontWeight.Bold)
-                                    Text("OUT", Modifier.align(Alignment.TopStart).offset(x = leftTrimWidth + activeWidth - 22.dp, y = 2.dp), color = Color(0xFFFFE3A1), fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                                    AppText("IN", Modifier.align(Alignment.TopStart).offset(x = leftTrimWidth + 2.dp, y = 2.dp), color = Color(0xFFFFE3A1), fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                                    AppText("OUT", Modifier.align(Alignment.TopStart).offset(x = leftTrimWidth + activeWidth - 22.dp, y = 2.dp), color = Color(0xFFFFE3A1), fontSize = 7.sp, fontWeight = FontWeight.Bold)
                                     Box(
                                         Modifier.align(Alignment.CenterStart).offset(x = leftTrimWidth - 6.dp)
                                             .width(12.dp).fillMaxHeight()
@@ -3815,8 +3835,8 @@ private fun TimelineEditor(
                                     }
                                 } else {
                                     Column(Modifier.fillMaxSize().padding(horizontal = 5.dp, vertical = 4.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                                        Text("${index + 1} · ${clip.label}", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                        Text("${clip.durationMs / 1000L}s", color = Color(0xFFC6D2E2), fontSize = 8.sp)
+                                        AppText("${index + 1} · ${clip.label}", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                        AppText("${clip.durationMs / 1000L}s", color = Color(0xFFC6D2E2), fontSize = 8.sp)
                                     }
                                 }
                             }
@@ -4301,7 +4321,7 @@ private fun TimelineEditor(
                                             drawLine(gripColor, androidx.compose.ui.geometry.Offset(x + 2.dp.toPx(), size.height * 0.34f), androidx.compose.ui.geometry.Offset(x + 2.dp.toPx(), size.height * 0.66f), 1.5.dp.toPx())
                                         }
                                     } else {
-                                        Text("+", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                        AppText("+", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                                 // Dedicated drop target centered exactly on the footage seam.
@@ -4346,7 +4366,7 @@ private fun TimelineEditor(
                             .clickable(enabled = enabled, onClick = onAdd),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("+", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                        AppText("+", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                     }
                     // Playhead overlays the footage track only; it does not enter the ruler or caption track.
                     val indicatorPositionMs = trimModePlayheadMs ?: playheadPositionMs
@@ -4386,16 +4406,16 @@ private fun TimelineEditor(
     if (deletingClip != null) {
         AlertDialog(
             onDismissRequest = { pendingDeleteClip = null },
-            title = { Text("Delete footage?", color = Color.White) },
+            title = { AppText("Delete footage?", color = Color.White) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
+                    AppText(
                         "Are you sure you want to remove " + deletingClip.label + " from the timeline? The original file on your device will not be deleted.",
                         color = Color(0xFFD1D5DB)
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = rememberDeleteChoice, onCheckedChange = { rememberDeleteChoice = it })
-                        Text("Don't show this confirmation again", color = Color(0xFFE5E7EB), fontSize = 12.sp)
+                        AppText("Don't show this confirmation again", color = Color(0xFFE5E7EB), fontSize = 12.sp)
                     }
                 }
             },
@@ -4408,11 +4428,11 @@ private fun TimelineEditor(
                     }
                     onDelete(deletingClip)
                     pendingDeleteClip = null
-                }) { Text("Delete", color = Color(0xFFF87171)) }
+                }) { AppText("Delete", color = Color(0xFFF87171)) }
             },
             dismissButton = {
                 TextButton(onClick = { pendingDeleteClip = null }) {
-                    Text("Cancel", color = Color(0xFFE5E7EB))
+                    AppText("Cancel", color = Color(0xFFE5E7EB))
                 }
             },
             containerColor = Panel,
