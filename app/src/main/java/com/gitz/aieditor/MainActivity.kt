@@ -93,7 +93,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Text as MaterialText
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
@@ -1949,7 +1948,7 @@ private fun GitzHome() {
                         OutlinedTextField(
                             value = keyframeScaleInput,
                             onValueChange = { keyframeScaleInput = it.filter { ch -> ch.isDigit() || ch == '.' }.take(5) },
-                            label = { AppText("Skala zoom (1.0–2.5)") },
+                            label = { AppText("Zoom scale (1.0–2.5)") },
                             singleLine = true
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2173,7 +2172,7 @@ private fun GitzHome() {
                                 }
                             }.start()
                         }
-                    }) { AppText("Terapkan ke preview") }
+                    }) { AppText("Apply to Preview") }
                 },
                 dismissButton = { TextButton(onClick = { toolDialog = null }) { AppText("Close") } },
                 containerColor = Panel
@@ -2293,7 +2292,7 @@ private fun GitzHome() {
             title = { AppText("Auto Captions Created", color = Color(0xFF86EFAC)) },
             text = { AppText(captionSuccessMessage!!) },
             confirmButton = {
-                TextButton(onClick = { captionSuccessMessage = null }) { AppText("View Captionss") }
+                TextButton(onClick = { captionSuccessMessage = null }) { AppText("View Captions") }
             },
             containerColor = Panel,
             titleContentColor = Color.White,
