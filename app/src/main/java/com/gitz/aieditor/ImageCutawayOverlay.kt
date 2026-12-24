@@ -23,7 +23,7 @@ class ImageCutawayOverlay(
 ) : CanvasOverlay(true) {
 
     private var image: Bitmap? = decodeImage(context, imageUri)
-        ?: throw IllegalArgumentException("Gambar B-roll tidak dapat dibaca. Coba pilih file gambar lain.")
+        ?: throw IllegalArgumentException("Unable to read the B-roll image. Please select another image file.")
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val sourceRect = Rect()
 
