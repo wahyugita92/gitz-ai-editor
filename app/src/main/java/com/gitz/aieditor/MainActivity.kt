@@ -332,7 +332,7 @@ private fun GitzHome() {
                 id = "project_" + launchProject.id,
                 sourceUri = source,
                 sourceDurationMs = duration,
-                label = if (mediaType == FootageMediaType.IMAGE) "Foto 1" else "Video 1",
+                label = if (mediaType == FootageMediaType.IMAGE) "Photo 1" else "Video 1",
                 colorIndex = 0,
                 mediaType = mediaType
             )))
@@ -396,7 +396,7 @@ private fun GitzHome() {
     var settingsDialogOpen by remember { mutableStateOf(false) }
     var toolDialog by remember { mutableStateOf<String?>(null) }
     var pendingTimelineTransition by remember { mutableStateOf<String?>(null) }
-    var selectedTransitionFolder by remember { mutableStateOf("Dasar") }
+    var selectedTransitionFolder by remember { mutableStateOf("Basic") }
     var groqApiKey by remember { mutableStateOf(GroqApiKeyStore.load(context).orEmpty()) }
     var captionStyle by remember { mutableStateOf(CaptionStyleConfig()) }
     var customCaptionColorHex by remember { mutableStateOf("FFD54F") }
@@ -541,17 +541,17 @@ private fun GitzHome() {
     fun prepareEditPreview(source: Uri) {
         if (previewBusy || isExporting) return
         previewBusy = true
-        previewStatus = "Menganalisis jeda untuk preview..."
+        previewStatus = "Analyzing pauses for preview..."
         Thread {
             try {
                 val analysis = SilenceAutoEditor.analyze(context.applicationContext, source)
                 val keptClips = subtractClipRanges(analysis.clips, manualCutRanges)
-                require(keptClips.isNotEmpty()) { "Tidak ada footage tersisa setelah potongan manual." }
+                require(keptClips.isNotEmpty()) { "No footage remains after manual cuts." }
                 mainHandler.post {
                     previewClips = keptClips
                     previewGeneration += 1L
                     previewBusy = false
-                    previewStatus = "Preview siap: ${keptClips.size} klip · jeda dan potongan manual diterapkan."
+                    previewStatus = "Preview ready: ${keptClips.size} clips · pauses and manual cuts applied."
                 }
             } catch (error: Throwable) {
                 mainHandler.post {
@@ -563,7 +563,7 @@ private fun GitzHome() {
     }
 
     fun runCaptionTranscription(footage: List<FootageClip>, apiKey: String) {
-        captionStatus = "Menyiapkan ${footage.count { it.mediaType == FootageMediaType.VIDEO }} video untuk Auto Caption..."
+        captionStatus = "Preparing ${footage.count { it.mediaType == FootageMediaType.VIDEO }} videos for Auto Caption..."
         Thread {
             try {
                 val words = GroqTranscriptionPipeline.transcribeTimeline(
@@ -571,13 +571,13 @@ private fun GitzHome() {
                     footage,
                     apiKey,
                     onClipStarted = { clip, total ->
-                        mainHandler.post { captionStatus = "Menganalisis footage $clip dari $total..." }
+                        mainHandler.post { captionStatus = "Analyzing footage $clip of $total..." }
                     },
                     onChunkStarted = { clip, chunk ->
-                        mainHandler.post { captionStatus = "Footage $clip · mengirim audio bagian $chunk..." }
+                        mainHandler.post { captionStatus = "Footage $clip · uploading audio segment $chunk..." }
                     },
                     onChunkCompleted = { clip, chunk, wordsFound ->
-                        mainHandler.post { captionStatus = "Footage $clip · bagian $chunk selesai · $wordsFound kata." }
+                        mainHandler.post { captionStatus = "Footage $clip · segment $chunk complete · $wordsFound words." }
                     }
                 )
                 mainHandler.post {
@@ -586,18 +586,18 @@ private fun GitzHome() {
                     captionWords = words
                     captionBusy = false
                     captionStatus = if (words.isEmpty()) {
-                        "Tidak ditemukan ucapan yang bisa dijadikan caption. Coba video dengan suara yang lebih jelas."
+                        "No speech was detected for captions. Try a video with clearer audio."
                     } else {
-                        "Berhasil membuat Auto Caption · ${words.size} kata."
+                        "Auto Caption Created · ${words.size} kata."
                     }
                     captionSuccessMessage = if (words.isNotEmpty()) {
-                        "Berhasil membuat Auto Caption!\n\n${words.size} kata berhasil dikenali. Caption sekarang aktif di preview dan akan disertakan saat Render MP4."
+                        "Auto Caption Created!\n\n${words.size} kata berhasil dikenali. Caption sekarang aktif di preview dan akan disertakan saat Render MP4."
                     } else null
                 }
             } catch (error: Throwable) {
                 val root = generateSequence(error) { it.cause }.last()
                 val detail = when (root) {
-                    is java.net.UnknownHostException -> "Tidak bisa terhubung ke internet/DNS. Periksa koneksi lalu coba lagi."
+                    is java.net.UnknownHostException -> "Unable to connect to the internet/DNS. Check your connection and try again."
                     is java.net.SocketTimeoutException -> "Koneksi ke Groq timeout. Coba jaringan lain atau ulangi beberapa saat lagi."
                     is javax.net.ssl.SSLException -> "Koneksi HTTPS ke Groq gagal: " + (root.message ?: "masalah sertifikat/jaringan")
                     is java.io.IOException -> "Gagal membaca atau mengirim audio: " + (root.message ?: root.javaClass.simpleName)
@@ -615,21 +615,21 @@ private fun GitzHome() {
         if (captionBusy) return
         val apiKey = groqApiKey.trim()
         if (apiKey.isBlank()) {
-            captionStatus = "Masukkan Groq API key terlebih dahulu di Pengaturan."
+            captionStatus = "Enter your Groq API key in Settings first."
             settingsDialogOpen = true
             return
         }
         val sources = footageTimeline.clips.ifEmpty {
             listOfNotNull(videoUri?.let { uri ->
                 runCatching {
-                    val type = detectFootageMediaType(context, uri) ?: error("Format gambar tidak didukung. Gunakan JPG, JPEG, atau PNG.")
+                    val type = detectFootageMediaType(context, uri) ?: error("Unsupported image format. Use JPG, JPEG, or PNG.")
                     val duration = if (type == FootageMediaType.IMAGE) DEFAULT_IMAGE_FOOTAGE_DURATION_MS else readVideoDuration(context, uri)
                     FootageClip("single-${uri.hashCode()}", uri.toString(), duration, label = "Footage", mediaType = type)
                 }.getOrNull()
             })
         }
         if (sources.none { it.mediaType == FootageMediaType.VIDEO }) {
-            captionStatus = "Tambahkan video terlebih dahulu untuk membuat Auto Caption."
+            captionStatus = "Add a video before creating Auto Captions."
             return
         }
         captionBusy = true
@@ -674,11 +674,11 @@ private fun GitzHome() {
             sourceDurationMs = sourceDuration,
             positionMs = previewPlayheadPositionMs.coerceAtLeast(0L),
             trimEndMs = sourceDuration,
-            label = if (isVideo) "Video overlay" else "Gambar overlay"
+            label = if (isVideo) "Video Overlay" else "Image Overlay"
         )
         persistOverlayTimeline(overlayTimeline.add(clip))
         selectedOverlayClipId = clip.id
-        previewStatus = if (isVideo) "Video ditambahkan ke track OVERLAY." else "Gambar ditambahkan ke track OVERLAY."
+        previewStatus = if (isVideo) "Video added to the OVERLAY track." else "Image added to the OVERLAY track."
     }
 
     val overlayImagePicker = rememberLauncherForActivityResult(
@@ -709,7 +709,7 @@ private fun GitzHome() {
                         id = "clip_" + System.nanoTime().toString() + "_" + footageTimeline.clips.size,
                         sourceUri = uri.toString(),
                         sourceDurationMs = if (mediaType == FootageMediaType.IMAGE) DEFAULT_IMAGE_FOOTAGE_DURATION_MS else readVideoDuration(context, uri),
-                        label = (if (mediaType == FootageMediaType.IMAGE) "Foto " else "Video ") + (footageTimeline.clips.size + index + 1),
+                        label = (if (mediaType == FootageMediaType.IMAGE) "Photo " else "Video ") + (footageTimeline.clips.size + index + 1),
                         colorIndex = firstNewColorIndex + index,
                         mediaType = mediaType
                     )
@@ -730,7 +730,7 @@ private fun GitzHome() {
                     savedPreferences.edit().putString("last_video_uri", first.toString()).apply()
                 }
                 selectedFootageClipId = additions.last().id
-                captionStatus = "Footage ditambahkan ke Timeline."
+                captionStatus = "Footage added to the Timeline."
             }
         }
     }
@@ -747,15 +747,15 @@ private fun GitzHome() {
             } catch (_: UnsupportedOperationException) {
             }
             runCatching {
-                val mediaType = detectFootageMediaType(context, uri) ?: error("Format gambar tidak didukung. Gunakan JPG, JPEG, atau PNG.")
+                val mediaType = detectFootageMediaType(context, uri) ?: error("Unsupported image format. Use JPG, JPEG, or PNG.")
                 val duration = if (mediaType == FootageMediaType.IMAGE) DEFAULT_IMAGE_FOOTAGE_DURATION_MS else readVideoDuration(context, uri)
                 val currentClip = footageTimeline.clips.firstOrNull { it.id == clipId }
-                    ?: error("Klip yang akan diganti tidak ditemukan.")
+                    ?: error("The clip to replace could not be found.")
                 val updated = footageTimeline.replaceSource(
                     clipId = clipId,
                     sourceUri = uri.toString(),
                     sourceDurationMs = duration,
-                    label = if (mediaType == FootageMediaType.IMAGE) "Foto" else "Video",
+                    label = if (mediaType == FootageMediaType.IMAGE) "Photo" else "Video",
                     mediaType = mediaType
                 )
                 persistFootageTimeline(updated)
@@ -766,10 +766,10 @@ private fun GitzHome() {
                 previewClips = null
                 previewGeneration += 1L
                 captionWords = emptyList()
-                captionStatus = "Footage berhasil diganti. Buat ulang Auto Caption agar teks sesuai dengan audio baru."
-                previewStatus = "Sumber footage diperbarui."
+                captionStatus = "Footage replaced. Recreate Auto Captions to match the new audio."
+                previewStatus = "Footage source updated."
             }.onFailure { error ->
-                captionStatus = "Gagal mengganti footage: " + (error.message ?: error.javaClass.simpleName)
+                captionStatus = "Failed to replace footage: " + (error.message ?: error.javaClass.simpleName)
             }
         }
     }
@@ -798,7 +798,7 @@ private fun GitzHome() {
                         id = "clip_" + System.nanoTime().toString() + "_" + index,
                         sourceUri = uri.toString(),
                         sourceDurationMs = duration,
-                        label = (if (mediaType == FootageMediaType.IMAGE) "Foto " else "Video ") + (index + 1),
+                        label = (if (mediaType == FootageMediaType.IMAGE) "Photo " else "Video ") + (index + 1),
                         colorIndex = index,
                         mediaType = mediaType
                     )
@@ -826,7 +826,7 @@ private fun GitzHome() {
                     }
                 } else {
                     val createdProject = runCatching {
-                        projectStore.create("Proyek " + (projectStore.list().size + 1), firstUri.toString(), format)
+                        projectStore.create("Project " + (projectStore.list().size + 1), firstUri.toString(), format)
                     }.getOrNull()
                     activeProjectId = createdProject?.id
                 }
@@ -838,7 +838,7 @@ private fun GitzHome() {
                 captionStatus = null
                 manualCutRanges = emptyList()
             } else {
-                captionStatus = "Video tidak dapat dibaca. Coba pilih file video lain."
+                captionStatus = "Unable to read the video. Try selecting another video file."
             }
         }
     }
@@ -858,7 +858,7 @@ private fun GitzHome() {
                                 val live = liveCanvasTransforms[format + "|" + clip.id]
                                 if (live == null) formatClip else formatClip.copy(canvasScale = live.first, canvasOffsetX = live.second, canvasOffsetY = live.third)
                             }
-                            require(renderTimeline.isNotEmpty()) { "Tambahkan footage sebelum render." }
+                            require(renderTimeline.isNotEmpty()) { "Add footage before rendering." }
                             val totalDurationMs: Long
                             val removedDurationMs: Long
                             val outputClipCount: Int
@@ -876,7 +876,7 @@ private fun GitzHome() {
                                     manualCutRanges
                                 )
                                 require(finalClips.isNotEmpty()) {
-                                    "Tidak ada bagian footage tersisa setelah trim dan potongan manual."
+                                    "No footage remains after trimming and manual cuts."
                                 }
                                 totalDurationMs = onlyClip.sourceDurationMs
                                 removedDurationMs = (onlyClip.sourceDurationMs -
@@ -1033,7 +1033,7 @@ private fun GitzHome() {
             Spacer(Modifier.width(8.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text("GITZ AI EDITOR", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.7.sp)
-                Text(if (activeProjectId != null) "Project aktif" else "AI video workspace", fontSize = 10.sp, color = Muted)
+                Text(if (activeProjectId != null) "Active project" else "AI video workspace", fontSize = 10.sp, color = Muted)
             }
             PreviewIconControl(Icons.Outlined.RestartAlt, "Reset", !isExporting && videoUri != null) { resetEditDialogOpen = true }
             TextAction("Render", enabled = !isExporting && videoUri != null, accent = true, onClick = renderAction)
@@ -1055,7 +1055,7 @@ private fun GitzHome() {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         androidx.compose.material3.Icon(Icons.Outlined.FolderOpen, null, tint = Color(0xFFB9A1FF), modifier = Modifier.size(30.dp))
                         Spacer(Modifier.height(8.dp))
-                        Text("Pilih media", fontWeight = FontWeight.SemiBold)
+                        Text("Select Media", fontWeight = FontWeight.SemiBold)
                         Text("MP4 · MOV · JPG · JPEG · PNG", fontSize = 10.sp, color = Muted)
                     }
                 }
@@ -1121,12 +1121,12 @@ private fun GitzHome() {
                                 previewPlayheadPositionMs = splitAtMs
                                 previewGeneration += 1L
                                 previewClips = null
-                                previewStatus = "Klip berhasil dibagi pada posisi playhead."
+                                previewStatus = "Clip split at the playhead position."
                             } else {
-                                previewStatus = "Playhead harus berada di dalam klip yang dipilih untuk membaginya."
+                                previewStatus = "The playhead must be inside the selected clip to split it."
                             }
                         } else {
-                            previewStatus = "Pilih klip yang ingin dibagi terlebih dahulu."
+                            previewStatus = "Select a clip to split first."
                         }
                     },
                     isExporting = isExporting,
@@ -1138,7 +1138,7 @@ private fun GitzHome() {
                         ) {
                             val hasVideoFootage = footageTimeline.clips.any { it.mediaType == FootageMediaType.VIDEO } || (footageTimeline.clips.isEmpty() && videoUri?.let { detectFootageMediaType(context, it) == FootageMediaType.VIDEO } == true)
                             val firstVideoUri = footageTimeline.clips.firstOrNull { it.mediaType == FootageMediaType.VIDEO }?.sourceUri?.let { Uri.parse(it) }
-                            CompactTool("Auto Cut", "Potong jeda", enabled = hasVideoFootage && !previewBusy && !isExporting,
+                            CompactTool("Auto Cut", "Cut Pauses", enabled = hasVideoFootage && !previewBusy && !isExporting,
                                 onClick = { (firstVideoUri ?: videoUri)?.let { prepareEditPreview(it) } },
                                 onLongClick = { toolDialog = "cut" }, modifier = Modifier.width(64.dp))
                             CompactTool(if (captionBusy) "Proses..." else "Caption", "Transkripsi", enabled = hasVideoFootage && !captionBusy && !isExporting,
@@ -1150,7 +1150,7 @@ private fun GitzHome() {
                                 onClick = { toolDialog = "caption" }, onLongClick = { toolDialog = "caption" }, modifier = Modifier.width(64.dp))
                             CompactTool("Canvas", format, enabled = videoUri != null,
                                 onClick = { toolDialog = "format" }, onLongClick = { toolDialog = "format" }, modifier = Modifier.width(64.dp))
-                            CompactTool("Transisi", "Pengaturan", enabled = videoUri != null,
+                            CompactTool("Transitions", "Settings", enabled = videoUri != null,
                                 onClick = { toolDialog = "transition" }, onLongClick = { toolDialog = "transition" }, modifier = Modifier.width(64.dp))
                             Text("Overlay", modifier = Modifier.width(64.dp).padding(horizontal = 1.dp, vertical = 5.dp), color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             Text("Add Text", modifier = Modifier.width(64.dp).padding(horizontal = 1.dp, vertical = 5.dp), color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -1194,7 +1194,7 @@ private fun GitzHome() {
                 onRemoveOverlayImage = {
                     overlayImageUri = null
                     savedPreferences.edit().remove("overlay_image_uri").apply()
-                    previewStatus = "Gambar dihapus dari Track Overlay."
+                    previewStatus = "Image removed from the Overlay track."
                 },
                 transitionConfigs = transitionConfigs,
                 pendingTransitionStyle = pendingTimelineTransition,
@@ -1258,11 +1258,11 @@ private fun GitzHome() {
             Text(
                 when {
                     captionBusy -> captionStatus ?: "Membuat caption..."
-                    previewBusy -> "Menganalisis jeda video..."
-                    captionStatus?.startsWith("Berhasil") == true -> captionStatus!!
+                    previewBusy -> "Analyzing video pauses..."
+                    captionStatus?.startsWith("Success") == true -> captionStatus!!
                     else -> previewStatus ?: captionStatus.orEmpty()
                 },
-                color = if (captionStatus?.startsWith("Berhasil") == true) Color(0xFF86EFAC) else Muted,
+                color = if (captionStatus?.startsWith("Success") == true) Color(0xFF86EFAC) else Muted,
                 fontSize = 10.sp, maxLines = 2
             )
             if (captionBusy || previewBusy) androidx.compose.material3.LinearProgressIndicator(
@@ -1282,48 +1282,48 @@ private fun GitzHome() {
         val mainDurationMs = footageTimeline.clips.sumOf { it.durationMs }.coerceAtLeast(1L)
         AlertDialog(
             onDismissRequest = { overlaySettingsOpen = false },
-            title = { Text(if (clip.isVideo) "Pengaturan video overlay" else "Pengaturan gambar overlay") },
+            title = { Text(if (clip.isVideo) "Video Overlay Settings" else "Image Overlay Settings") },
             text = {
                 Column(
                     Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Text("Posisi di timeline: ${clip.positionMs / 1000f} dtk", fontSize = 12.sp)
+                    Text("Timeline position: ${clip.positionMs / 1000f} sec", fontSize = 12.sp)
                     Slider(value = clip.positionMs.toFloat().coerceIn(0f, mainDurationMs.toFloat()),
                         onValueChange = { value -> persistOverlayTimeline(overlayTimeline.replace(clip.copy(positionMs = value.toLong()))) },
                         valueRange = 0f..mainDurationMs.toFloat())
-                    Text("Trim IN: ${clip.trimStartMs / 1000f} dtk", fontSize = 12.sp)
+                    Text("Trim IN: ${clip.trimStartMs / 1000f} sec", fontSize = 12.sp)
                     Slider(value = clip.trimStartMs.toFloat(), onValueChange = { value ->
                         val start = value.toLong().coerceIn(0L, clip.trimEndMs - 1L)
                         persistOverlayTimeline(overlayTimeline.replace(clip.copy(trimStartMs = start)))
                     }, valueRange = 0f..(clip.sourceDurationMs - 1L).coerceAtLeast(1L).toFloat())
-                    Text("Trim OUT: ${clip.trimEndMs / 1000f} dtk · Durasi: ${clip.durationMs / 1000f} dtk", fontSize = 12.sp)
+                    Text("Trim OUT: ${clip.trimEndMs / 1000f} sec · Duration: ${clip.durationMs / 1000f} sec", fontSize = 12.sp)
                     Slider(value = clip.trimEndMs.toFloat(), onValueChange = { value ->
                         val end = value.toLong().coerceIn(clip.trimStartMs + 1L, clip.sourceDurationMs)
                         persistOverlayTimeline(overlayTimeline.replace(clip.copy(trimEndMs = end)))
                     }, valueRange = 1f..clip.sourceDurationMs.coerceAtLeast(1L).toFloat())
-                    Text("Ukuran: ${(clip.scale * 100).toInt()}%", fontSize = 12.sp)
+                    Text("Scale: ${(clip.scale * 100).toInt()}%", fontSize = 12.sp)
                     Slider(value = clip.scale, onValueChange = { value -> persistOverlayTimeline(overlayTimeline.replace(clip.copy(scale = value))) }, valueRange = 0.1f..5f)
-                    Text("Posisi horizontal: ${(clip.offsetX * 100).toInt()}%", fontSize = 12.sp)
+                    Text("Horizontal position: ${(clip.offsetX * 100).toInt()}%", fontSize = 12.sp)
                     Slider(value = clip.offsetX, onValueChange = { value -> persistOverlayTimeline(overlayTimeline.replace(clip.copy(offsetX = value))) }, valueRange = -1f..1f)
-                    Text("Posisi vertikal: ${(clip.offsetY * 100).toInt()}%", fontSize = 12.sp)
+                    Text("Vertical position: ${(clip.offsetY * 100).toInt()}%", fontSize = 12.sp)
                     Slider(value = clip.offsetY, onValueChange = { value -> persistOverlayTimeline(overlayTimeline.replace(clip.copy(offsetY = value))) }, valueRange = -1f..1f)
                     Text("Opacity: ${(clip.opacity * 100).toInt()}%", fontSize = 12.sp)
                     Slider(value = clip.opacity, onValueChange = { value -> persistOverlayTimeline(overlayTimeline.replace(clip.copy(opacity = value))) }, valueRange = 0f..1f)
                     if (clip.isVideo) {
-                        Text("Volume overlay: ${(clip.volume * 100).toInt()}%", fontSize = 12.sp)
+                        Text("Overlay volume: ${(clip.volume * 100).toInt()}%", fontSize = 12.sp)
                         Slider(value = clip.volume, onValueChange = { value -> persistOverlayTimeline(overlayTimeline.replace(clip.copy(volume = value))) }, valueRange = 0f..1f)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(checked = clip.muted, onCheckedChange = { muted ->
                                 persistOverlayTimeline(overlayTimeline.replace(clip.copy(muted = muted)))
                             })
-                            Text("Mute audio video overlay", fontSize = 12.sp)
+                            Text("Mute overlay video audio", fontSize = 12.sp)
                         }
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { overlaySettingsOpen = false }) { Text("Selesai") } },
-            dismissButton = { TextButton(onClick = { overlaySettingsOpen = false }) { Text("Tutup") } }
+            confirmButton = { TextButton(onClick = { overlaySettingsOpen = false }) { Text("Done") } },
+            dismissButton = { TextButton(onClick = { overlaySettingsOpen = false }) { Text("Close") } }
         )
     }
 
@@ -1406,12 +1406,12 @@ private fun GitzHome() {
             title = { Text("Trim · ${trimDialogClip.label}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Atur bagian video yang ingin dipakai.", color = Muted, fontSize = 12.sp)
+                    Text("Set the section of the video you want to use.", color = Muted, fontSize = 12.sp)
                     Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                        Text("Awal  ${formatTrimTime(safeStart)}", color = Color.White, fontSize = 12.sp)
-                        Text("Akhir  ${formatTrimTime(safeEnd)}", color = Color.White, fontSize = 12.sp)
+                        Text("Start  ${formatTrimTime(safeStart)}", color = Color.White, fontSize = 12.sp)
+                        Text("End  ${formatTrimTime(safeEnd)}", color = Color.White, fontSize = 12.sp)
                     }
-                    Text("Titik awal", color = Muted, fontSize = 10.sp)
+                    Text("Start point", color = Muted, fontSize = 10.sp)
                     androidx.compose.material3.Slider(
                         value = safeStart.toFloat(),
                         onValueChange = { value ->
@@ -1419,7 +1419,7 @@ private fun GitzHome() {
                         },
                         valueRange = 0f..sourceDuration.toFloat()
                     )
-                    Text("Titik akhir", color = Muted, fontSize = 10.sp)
+                    Text("End point", color = Muted, fontSize = 10.sp)
                     androidx.compose.material3.Slider(
                         value = safeEnd.toFloat(),
                         onValueChange = { value ->
@@ -1427,7 +1427,7 @@ private fun GitzHome() {
                         },
                         valueRange = 1f..sourceDuration.toFloat()
                     )
-                    Text("Durasi terpakai: ${((safeEnd - safeStart) / 1000f)} detik", color = Color(0xFF86EFAC), fontSize = 11.sp)
+                    Text("Used duration: ${((safeEnd - safeStart) / 1000f)} sec", color = Color(0xFF86EFAC), fontSize = 11.sp)
                 }
             },
             confirmButton = {
@@ -1439,15 +1439,15 @@ private fun GitzHome() {
                         previewGeneration += 1L
                         captionWords = emptyList()
                         captionStatus = "Trim diperbarui. Buat ulang Auto Caption agar waktunya sesuai."
-                        previewStatus = "Rentang footage diperbarui."
+                        previewStatus = "Footage range updated."
                     }.onFailure {
                         captionStatus = "Gagal menyimpan trim: " + (it.message ?: "kesalahan")
                     }
                     trimDialogClipId = null
-                }) { Text("Simpan") }
+                }) { Text("Save") }
             },
             dismissButton = {
-                TextButton(onClick = { trimDialogClipId = null }) { Text("Batal") }
+                TextButton(onClick = { trimDialogClipId = null }) { Text("Cancel") }
             },
             containerColor = Panel,
             titleContentColor = Color.White,
@@ -1458,10 +1458,10 @@ private fun GitzHome() {
     if (addMediaDialogOpen) {
         AlertDialog(
             onDismissRequest = { addMediaDialogOpen = false },
-            title = { Text("Tambah Media") },
+            title = { Text("Add Media") },
             text = {
                 Text(
-                    "Pilih lokasi media yang ingin ditambahkan ke timeline.",
+                    "Choose the media you want to add to the timeline.",
                     color = Muted
                 )
             },
@@ -1471,19 +1471,19 @@ private fun GitzHome() {
                         addMediaDialogOpen = false
                         footagePicker.launch(arrayOf("video/*"))
                     }) {
-                        Text("VIDEO · Footage utama", color = Color.White)
+                        Text("VIDEO · Main Footage", color = Color.White)
                     }
                     TextButton(onClick = {
                         addMediaDialogOpen = false
                         footagePicker.launch(arrayOf("image/*"))
                     }) {
-                        Text("FOTO · Footage utama", color = Color.White)
+                        Text("PHOTO · Main Footage", color = Color.White)
                     }
                     TextButton(onClick = {
                         addMediaDialogOpen = false
                         overlayImagePicker.launch(arrayOf("image/*"))
                     }) {
-                        Text("OVERLAY · Gambar", color = Color.White)
+                        Text("OVERLAY · Image", color = Color.White)
                     }
                     TextButton(onClick = {
                         addMediaDialogOpen = false
@@ -1494,7 +1494,7 @@ private fun GitzHome() {
                 }
             },
             dismissButton = {
-                TextButton(onClick = { addMediaDialogOpen = false }) { Text("Batal") }
+                TextButton(onClick = { addMediaDialogOpen = false }) { Text("Cancel") }
             },
             containerColor = Panel,
             titleContentColor = Color.White,
@@ -1505,10 +1505,10 @@ private fun GitzHome() {
     if (resetEditDialogOpen) {
         AlertDialog(
             onDismissRequest = { resetEditDialogOpen = false },
-            title = { Text("Reset semua edit?") },
+            title = { Text("Reset all edits?") },
             text = {
                 Text(
-                    "Pengaturan edit proyek ini akan dikembalikan ke awal, termasuk caption, zoom, potongan manual, transisi, audio, dan visual tambahan. Video sumber, proyek, API key Groq, serta hasil render yang sudah dibuat tidak akan dihapus.",
+                    "All editing settings for this project will be reset, including captions, zoom, manual cuts, transitions, audio, and additional visuals. Source videos, projects, the Groq API key, and existing rendered files will not be deleted.",
                     color = Muted
                 )
             },
@@ -1546,18 +1546,18 @@ private fun GitzHome() {
                     overlayTimeline = OverlayTimeline()
                     selectedOverlayClipId = null
                     savedPreferences.edit().remove("visual_uri").remove("overlay_image_uri").remove("overlay_timeline_v1").apply()
-                    previewStatus = "Proyek dikembalikan ke kondisi awal setelah impor footage."
-                    captionStatus = "Semua pengaturan edit dikembalikan ke awal."
+                    previewStatus = "Project reset to its initial state after importing footage."
+                    captionStatus = "All editing settings have been reset."
                     captionSuccessMessage = null
-                    previewStatus = "Preview dikembalikan ke video asli."
+                    previewStatus = "Preview restored to the original video."
                     undoHistory = emptyList()
                     redoHistory = emptyList()
                     lastHistorySnapshot = null
                     resetEditDialogOpen = false
-                }) { Text("Reset edit", color = Color(0xFFFCA5A5)) }
+                }) { Text("Reset Edits", color = Color(0xFFFCA5A5)) }
             },
             dismissButton = {
-                TextButton(onClick = { resetEditDialogOpen = false }) { Text("Batal") }
+                TextButton(onClick = { resetEditDialogOpen = false }) { Text("Cancel") }
             },
             containerColor = Panel,
             titleContentColor = Color.White,
@@ -1587,9 +1587,9 @@ private fun GitzHome() {
                         contentScale = ContentScale.Fit
                     )
                 }
-                Text("PROYEK GITZ", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                Text("GITZ PROJECTS", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
                 if (projects.isEmpty()) {
-                    Text("Belum ada proyek.", color = Muted)
+                    Text("No projects yet.", color = Muted)
                 } else {
                     projects.forEach { project ->
                         Row(
@@ -1618,16 +1618,16 @@ private fun GitzHome() {
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(project.name, fontWeight = FontWeight.SemiBold)
-                                Text(if (project.sourceUri.isBlank()) "Belum ada video" else "Proyek tersimpan", color = Muted, fontSize = 11.sp)
+                                Text(if (project.sourceUri.isBlank()) "No video added" else "Project saved", color = Muted, fontSize = 11.sp)
                             }
-                            Text("Buka", color = Color(0xFFB9A1FF))
+                            Text("Open", color = Color(0xFFB9A1FF))
                         }
                     }
                 }
                 Button(
                     onClick = { newProjectName = ""; createProjectDialogOpen = true },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Tambah Proyek") }
+                ) { Text("Add Project") }
             }
         }
     }
@@ -1635,14 +1635,14 @@ private fun GitzHome() {
     if (createProjectDialogOpen) {
         AlertDialog(
             onDismissRequest = { createProjectDialogOpen = false },
-            title = { Text("Nama Proyek") },
+            title = { Text("Project Name") },
             text = {
                 OutlinedTextField(
                     value = newProjectName,
                     onValueChange = { newProjectName = it },
                     singleLine = true,
-                    label = { Text("Nama proyek") },
-                    placeholder = { Text("Masukkan nama proyek") }
+                    label = { Text("Project name") },
+                    placeholder = { Text("Enter project name") }
                 )
             },
             confirmButton = {
@@ -1678,13 +1678,13 @@ private fun GitzHome() {
                             createProjectDialogOpen = false
                             showProjectPage = false
                         }.onFailure {
-                            previewStatus = "Gagal membuat proyek: " + (it.message ?: "kesalahan")
+                            previewStatus = "Failed to create project: " + (it.message ?: "kesalahan")
                         }
                     }
                 ) { Text("Buat") }
             },
             dismissButton = {
-                TextButton(onClick = { createProjectDialogOpen = false }) { Text("Batal") }
+                TextButton(onClick = { createProjectDialogOpen = false }) { Text("Cancel") }
             },
             containerColor = Panel
         )
@@ -1693,15 +1693,15 @@ private fun GitzHome() {
     if (projectDialogOpen) {
         AlertDialog(
             onDismissRequest = { projectDialogOpen = false },
-            title = { Text("Proyek Saya") },
+            title = { Text("My Projects") },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("Setiap video yang dipilih akan dibuat sebagai proyek tersendiri. Perubahan edit disimpan otomatis.", color = Muted, fontSize = 12.sp)
+                    Text("Each selected video will be created as a separate project. Editing changes are saved automatically.", color = Muted, fontSize = 12.sp)
                     if (projects.isEmpty()) {
-                        Text("Belum ada proyek. Pilih video untuk membuat proyek pertama.", color = Muted)
+                        Text("No projects yet. Pilih video untuk membuat proyek pertama.", color = Muted)
                     } else {
                         projects.forEach { project ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1712,19 +1712,19 @@ private fun GitzHome() {
                                 TextButton(onClick = {
                                     renameProject = project
                                     renameProjectName = project.name
-                                }) { Text("Nama") }
+                                }) { Text("Name") }
                                 TextButton(onClick = {
                                     runCatching {
                                         projectStore.create(
-                                            project.name + " (Salinan)",
+                                            project.name + " (Duplicatean)",
                                             project.sourceUri,
                                             project.outputFormat,
                                             project.editStateJson
                                         )
                                     }.onSuccess { projects = projectStore.list() }
-                                        .onFailure { previewStatus = "Gagal menduplikat proyek: " + (it.message ?: "kesalahan") }
-                                }) { Text("Salin") }
-                                TextButton(onClick = { deleteProject = project }) { Text("Hapus", color = Color(0xFFF87171)) }
+                                        .onFailure { previewStatus = "Failed to duplicate project: " + (it.message ?: "kesalahan") }
+                                }) { Text("Duplicate") }
+                                TextButton(onClick = { deleteProject = project }) { Text("Delete", color = Color(0xFFF87171)) }
                                 TextButton(onClick = {
                                     val uri = Uri.parse(project.sourceUri)
                                     runCatching {
@@ -1795,18 +1795,18 @@ private fun GitzHome() {
                                         savedPreferences.edit().putString("last_video_uri", uri.toString()).apply()
                                         previewClips = null
                                         previewGeneration += 1L
-                                        previewStatus = "Proyek dibuka dan pengaturan edit dipulihkan."
+                                        previewStatus = "Project opened and editing settings restored."
                                         projectDialogOpen = false
                                     }.onFailure {
-                                        previewStatus = "Video sumber tidak bisa diakses. File mungkin dipindahkan atau dihapus."
+                                        previewStatus = "The source video cannot be accessed. The file may have been moved or deleted."
                                     }
-                                }) { Text("Buka") }
+                                }) { Text("Open") }
                             }
                         }
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { projectDialogOpen = false }) { Text("Tutup") } },
+            confirmButton = { TextButton(onClick = { projectDialogOpen = false }) { Text("Close") } },
             containerColor = Panel
         )
     }
@@ -1814,13 +1814,13 @@ private fun GitzHome() {
     if (renameProject != null) {
         AlertDialog(
             onDismissRequest = { renameProject = null },
-            title = { Text("Ganti nama proyek") },
+            title = { Text("Rename Project") },
             text = {
                 androidx.compose.material3.OutlinedTextField(
                     value = renameProjectName,
                     onValueChange = { renameProjectName = it },
                     singleLine = true,
-                    label = { Text("Nama proyek") }
+                    label = { Text("Project name") }
                 )
             },
             confirmButton = {
@@ -1830,12 +1830,12 @@ private fun GitzHome() {
                         runCatching {
                             projectStore.update(selected.copy(name = renameProjectName.trim()))
                         }.onSuccess { projects = projectStore.list() }
-                            .onFailure { previewStatus = "Gagal mengganti nama: " + (it.message ?: "kesalahan") }
+                            .onFailure { previewStatus = "Failed to rename: " + (it.message ?: "kesalahan") }
                     }
                     renameProject = null
-                }, enabled = renameProjectName.isNotBlank()) { Text("Simpan") }
+                }, enabled = renameProjectName.isNotBlank()) { Text("Save") }
             },
-            dismissButton = { TextButton(onClick = { renameProject = null }) { Text("Batal") } },
+            dismissButton = { TextButton(onClick = { renameProject = null }) { Text("Cancel") } },
             containerColor = Panel
         )
     }
@@ -1843,8 +1843,8 @@ private fun GitzHome() {
     if (deleteProject != null) {
         AlertDialog(
             onDismissRequest = { deleteProject = null },
-            title = { Text("Hapus proyek?") },
-            text = { Text("Data edit proyek ini akan dihapus dari daftar. Video sumber dan hasil render tidak akan dihapus.") },
+            title = { Text("Delete proyek?") },
+            text = { Text("This project's editing data will be removed from the list. Source videos and rendered files will not be deleted.") },
             confirmButton = {
                 TextButton(onClick = {
                     val selected = deleteProject
@@ -1854,12 +1854,12 @@ private fun GitzHome() {
                                 projects = projectStore.list()
                                 if (activeProjectId == selected.id) activeProjectId = null
                             }
-                            .onFailure { previewStatus = "Gagal menghapus proyek: " + (it.message ?: "kesalahan") }
+                            .onFailure { previewStatus = "Failed to delete project: " + (it.message ?: "kesalahan") }
                     }
                     deleteProject = null
-                }) { Text("Hapus", color = Color(0xFFF87171)) }
+                }) { Text("Delete", color = Color(0xFFF87171)) }
             },
-            dismissButton = { TextButton(onClick = { deleteProject = null }) { Text("Batal") } },
+            dismissButton = { TextButton(onClick = { deleteProject = null }) { Text("Cancel") } },
             containerColor = Panel
         )
     }
@@ -1868,7 +1868,7 @@ private fun GitzHome() {
         when (toolDialog) {
             "caption" -> AlertDialog(
                 onDismissRequest = { toolDialog = null },
-                title = { Text("Pengaturan Caption") },
+                title = { Text("Caption Settings") },
                 text = {
                     Column(
                         modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -1880,22 +1880,22 @@ private fun GitzHome() {
                                 Text((if (captionStyle.font == font) "✓ " else "") + font.displayName)
                             }
                         }
-                        Text("Animasi", color = Muted, fontSize = 12.sp)
+                        Text("Animation", color = Muted, fontSize = 12.sp)
                         listOf(CaptionAnimationMode.WORD_HIGHLIGHT to "Highlight kata aktif", CaptionAnimationMode.WORD_REPLACE to "Satu kata bergantian", CaptionAnimationMode.WORD_ACCUMULATE to "Kata bertahap").forEach { (mode,label) ->
                             TextButton(onClick = { captionStyle = captionStyle.copy(animation = mode) }) {
                                 Text((if (captionStyle.animation == mode) "✓ " else "") + label)
                             }
                         }
-                        Text("Posisi", color = Muted, fontSize = 12.sp)
+                        Text("Position", color = Muted, fontSize = 12.sp)
                         listOf(CaptionPosition.TOP_CENTER to "Atas", CaptionPosition.CENTER to "Tengah", CaptionPosition.BOTTOM_CENTER to "Bawah").forEach { (pos,label) ->
                             TextButton(onClick = { captionStyle = captionStyle.copy(position = pos) }) {
                                 Text((if (captionStyle.position == pos) "✓ " else "") + label)
                             }
                         }
-                        Text("Warna kata aktif dan koreksi teks tetap tersedia di pengaturan lanjutan.", color = Muted, fontSize = 11.sp)
+                        Text("Active word color and text correction are still available in Advanced Settings.", color = Muted, fontSize = 11.sp)
                     }
                 },
-                confirmButton = { TextButton(onClick = { toolDialog = null }) { Text("Selesai") } },
+                confirmButton = { TextButton(onClick = { toolDialog = null }) { Text("Done") } },
                 containerColor = Panel
             )
             "audio" -> AlertDialog(
@@ -1903,8 +1903,8 @@ private fun GitzHome() {
                 title = { Text("Audio Enhancement") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Voice enhancement aktif saat render.", color = Color.White)
-                        Text("Atur kekuatan pemrosesan suara:", color = Muted, fontSize = 12.sp)
+                        Text("Voice enhancement is enabled during rendering.", color = Color.White)
+                        Text("Adjust voice processing strength:", color = Muted, fontSize = 12.sp)
                         androidx.compose.material3.Slider(
                             value = voiceEnhancementStrength,
                             onValueChange = { voiceEnhancementStrength = it },
@@ -1912,17 +1912,17 @@ private fun GitzHome() {
                         )
                         Text(
                             when {
-                                voiceEnhancementStrength < 0.25f -> "Ringan · perubahan suara minimal"
-                                voiceEnhancementStrength < 0.7f -> "Sedang · keseimbangan kejernihan dan suara natural"
-                                else -> "Kuat · pengurangan noise jeda lebih terasa"
+                                voiceEnhancementStrength < 0.25f -> "Light · minimal voice changes"
+                                voiceEnhancementStrength < 0.7f -> "Medium · balance clarity and natural sound"
+                                else -> "Strong · more noticeable pause-noise reduction"
                             },
                             color = Color(0xFF86EFAC),
                             fontSize = 12.sp
                         )
-                        Text("Pemrosesan offline: high-pass, EQ, expander, compressor, dan limiter. Ini bukan AI denoising; noise berat atau suara yang bertumpuk mungkin masih terdengar.", color = Muted, fontSize = 11.sp)
+                        Text("Offline processing: high-pass, EQ, expander, compressor, and limiter. This is not AI denoising; heavy noise or overlapping voices may still be audible.", color = Muted, fontSize = 11.sp)
                     }
                 },
-                confirmButton = { TextButton(onClick = { toolDialog = null }) { Text("Mengerti") } },
+                confirmButton = { TextButton(onClick = { toolDialog = null }) { Text("Got it") } },
                 containerColor = Panel
             )
             "zoom" -> AlertDialog(
@@ -1930,11 +1930,11 @@ private fun GitzHome() {
                 title = { Text("Zoom & Keyframe") },
                 text = {
                     Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                        Text("Keyframe manual · waktu video (detik)", color = Muted, fontSize = 12.sp)
+                        Text("Manual keyframe · video time (seconds)", color = Muted, fontSize = 12.sp)
                         OutlinedTextField(
                             value = keyframeTimeInput,
                             onValueChange = { keyframeTimeInput = it.filter { ch -> ch.isDigit() || ch == '.' }.take(8) },
-                            label = { Text("Waktu (detik)") },
+                            label = { Text("Time (seconds)") },
                             singleLine = true
                         )
                         OutlinedTextField(
@@ -1947,13 +1947,13 @@ private fun GitzHome() {
                             OutlinedTextField(
                                 value = keyframeXInput,
                                 onValueChange = { keyframeXInput = it.filter { ch -> ch.isDigit() || ch == '-' || ch == '.' }.take(6) },
-                                label = { Text("Geser X (-1 s/d 1)") },
+                                label = { Text("Offset X (-1 to 1)") },
                                 modifier = Modifier.weight(1f), singleLine = true
                             )
                             OutlinedTextField(
                                 value = keyframeYInput,
                                 onValueChange = { keyframeYInput = it.filter { ch -> ch.isDigit() || ch == '-' || ch == '.' }.take(6) },
-                                label = { Text("Geser Y (-1 s/d 1)") },
+                                label = { Text("Offset Y (-1 to 1)") },
                                 modifier = Modifier.weight(1f), singleLine = true
                             )
                         }
@@ -1967,25 +1967,25 @@ private fun GitzHome() {
                                 zoomKeyframes = (zoomKeyframes.filterNot { it.timeMs == point.timeMs } + point).sortedBy { it.timeMs }
                                 keyframeTimeInput = (seconds + 1.0).toString()
                             } else {
-                                previewStatus = "Nilai keyframe tidak valid. Skala 1.0–2.5 dan posisi X/Y -1 sampai 1."
+                                previewStatus = "Invalid keyframe values. Scale must be 1.0–2.5 and X/Y positions must be between -1 and 1."
                             }
-                        }) { Text("＋ Tambah keyframe") }
-                        Text("Keyframe tersimpan: ${zoomKeyframes.size}", color = Color(0xFF86EFAC), fontSize = 12.sp)
+                        }) { Text("＋ Add Keyframe") }
+                        Text("Saved keyframes: ${zoomKeyframes.size}", color = Color(0xFF86EFAC), fontSize = 12.sp)
                         zoomKeyframes.forEach { point ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("${point.timeMs / 1000.0}s · ${"%.2f".format(java.util.Locale.US, point.scale)}x · X ${point.offsetX} Y ${point.offsetY}", color = Muted, modifier = Modifier.weight(1f), fontSize = 11.sp)
-                                TextButton(onClick = { zoomKeyframes = zoomKeyframes.filterNot { it.timeMs == point.timeMs } }) { Text("Hapus") }
+                                TextButton(onClick = { zoomKeyframes = zoomKeyframes.filterNot { it.timeMs == point.timeMs } }) { Text("Delete") }
                             }
                         }
-                        Text("Keyframe manual diterapkan sesuai waktu video saat Preview dan Render.", color = Muted, fontSize = 11.sp)
+                        Text("Manual keyframes are applied according to video time in Preview and Render.", color = Muted, fontSize = 11.sp)
                     }
                 },
-                confirmButton = { TextButton(onClick = { toolDialog = null }) { Text("Selesai") } },
+                confirmButton = { TextButton(onClick = { toolDialog = null }) { Text("Done") } },
                 containerColor = Panel
             )
             "format" -> AlertDialog(
                 onDismissRequest = { toolDialog = null },
-                title = { Text("Format Video") },
+                title = { Text("Video Format") },
                 text = {
                     Column {
                         listOf("9:16", "16:9", "Original").forEach { item ->
@@ -1993,16 +1993,16 @@ private fun GitzHome() {
                         }
                     }
                 },
-                confirmButton = { TextButton(onClick = { toolDialog = null }) { Text("Tutup") } },
+                confirmButton = { TextButton(onClick = { toolDialog = null }) { Text("Close") } },
                 containerColor = Panel
             )
             "transition" -> AlertDialog(
                 onDismissRequest = { toolDialog = null },
-                title = { Text("Transisi", color = Color.White, fontSize = 15.sp) },
+                title = { Text("Transitions", color = Color.White, fontSize = 15.sp) },
                 text = {
-                    val transitionFolders = listOf("Dasar", "Film Burn", "Light Leak")
+                    val transitionFolders = listOf("Basic", "Film Burn", "Light Leak")
                     val transitionLibrary = mapOf(
-                        "Dasar" to listOf("Dip to Black" to "◒", "Dip to White" to "◓", "Flash" to "✦"),
+                        "Basic" to listOf("Dip to Black" to "◒", "Dip to White" to "◓", "Flash" to "✦"),
                         "Film Burn" to listOf("Film Burn 1" to "🔥", "Film Burn 2" to "▧"),
                         "Light Leak" to listOf("Light Leak 1" to "☀", "Light Leak 2" to "✦")
                     )
@@ -2021,7 +2021,7 @@ private fun GitzHome() {
                                     border = androidx.compose.foundation.BorderStroke(1.dp, if (selectedTransitionFolder == folder) Accent else Color(0xFF394357))
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        Text("$folderIcon " + when (folder) { "Film Burn" -> "Burn"; "Light Leak" -> "Leak"; else -> "Dasar" }, color = Color.White, fontSize = 10.sp, maxLines = 1)
+                                        Text("$folderIcon " + when (folder) { "Film Burn" -> "Burn"; "Light Leak" -> "Leak"; else -> "Basic" }, color = Color.White, fontSize = 10.sp, maxLines = 1)
                                     }
                                 }
                             }
@@ -2099,7 +2099,7 @@ private fun GitzHome() {
                                 }
                             }
                         }
-                        Text("Tahan thumbnail untuk drag ke sambungan footage.", color = Muted, fontSize = 8.sp)
+                        Text("Drag a thumbnail to a footage join.", color = Muted, fontSize = 8.sp)
                     }
                 },
                 confirmButton = {},
@@ -2108,13 +2108,13 @@ private fun GitzHome() {
             )
             "manualcut" -> AlertDialog(
                 onDismissRequest = { toolDialog = null },
-                title = { Text("Potong footage manual") },
+                title = { Text("Manual Footage Cut") },
                 text = {
                     Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Masukkan waktu mulai dan selesai (detik). Bagian di antaranya akan dibuang.", color = Muted, fontSize = 12.sp)
+                        Text("Enter the start and end times (seconds). The section between them will be removed.", color = Muted, fontSize = 12.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(value = manualCutStartInput, onValueChange = { manualCutStartInput = it.filter { ch -> ch.isDigit() || ch == '.' }.take(9) }, label = { Text("Mulai (detik)") }, modifier = Modifier.weight(1f), singleLine = true)
-                            OutlinedTextField(value = manualCutEndInput, onValueChange = { manualCutEndInput = it.filter { ch -> ch.isDigit() || ch == '.' }.take(9) }, label = { Text("Selesai (detik)") }, modifier = Modifier.weight(1f), singleLine = true)
+                            OutlinedTextField(value = manualCutStartInput, onValueChange = { manualCutStartInput = it.filter { ch -> ch.isDigit() || ch == '.' }.take(9) }, label = { Text("Start (seconds)") }, modifier = Modifier.weight(1f), singleLine = true)
+                            OutlinedTextField(value = manualCutEndInput, onValueChange = { manualCutEndInput = it.filter { ch -> ch.isDigit() || ch == '.' }.take(9) }, label = { Text("Done (detik)") }, modifier = Modifier.weight(1f), singleLine = true)
                         }
                         TextButton(onClick = {
                             val start = manualCutStartInput.toDoubleOrNull()
@@ -2124,16 +2124,16 @@ private fun GitzHome() {
                                 manualCutRanges = (manualCutRanges + range).sortedBy { it.first }
                                 manualCutStartInput = end.toString()
                                 manualCutEndInput = (end + 2.0).toString()
-                            } else previewStatus = "Waktu potong tidak valid. Pastikan selesai lebih besar dari mulai."
-                        }) { Text("＋ Tambah bagian yang dibuang") }
-                        if (manualCutRanges.isEmpty()) Text("Belum ada bagian yang dipilih.", color = Muted, fontSize = 12.sp)
+                            } else previewStatus = "Invalid cut times. Make sure the end time is greater than the start time."
+                        }) { Text("＋ Add Excluded Range") }
+                        if (manualCutRanges.isEmpty()) Text("No ranges selected.", color = Muted, fontSize = 12.sp)
                         manualCutRanges.forEachIndexed { index, range ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("${index + 1}. ${"%.2f".format(java.util.Locale.US, range.first / 1000.0)}s – ${"%.2f".format(java.util.Locale.US, range.second / 1000.0)}s", modifier = Modifier.weight(1f), color = Color.White, fontSize = 12.sp)
-                                TextButton(onClick = { manualCutRanges = manualCutRanges.filterIndexed { i, _ -> i != index } }) { Text("Hapus") }
+                                TextButton(onClick = { manualCutRanges = manualCutRanges.filterIndexed { i, _ -> i != index } }) { Text("Delete") }
                             }
                         }
-                        Text("Potongan ini diterapkan ke preview dan hasil ekspor. Pastikan waktunya sesuai durasi video.", color = Muted, fontSize = 11.sp)
+                        Text("This cut is applied to the preview and exported video. Make sure the times match the video duration.", color = Muted, fontSize = 11.sp)
                     }
                 },
                 confirmButton = {
@@ -2148,12 +2148,12 @@ private fun GitzHome() {
                                 try {
                                     val base = SilenceAutoEditor.analyze(context.applicationContext, source).clips
                                     val kept = subtractClipRanges(base, ranges)
-                                    require(kept.isNotEmpty()) { "Tidak ada footage tersisa setelah potongan diterapkan." }
+                                    require(kept.isNotEmpty()) { "No footage remains after applying the cuts." }
                                     mainHandler.post {
                                         previewClips = kept
                                         previewGeneration += 1L
                                         previewBusy = false
-                                        previewStatus = "Potongan manual diterapkan · ${kept.size} klip tersisa."
+                                        previewStatus = "Manual cuts applied · ${kept.size} clips remaining."
                                         toolDialog = null
                                     }
                                 } catch (error: Throwable) {
@@ -2166,14 +2166,14 @@ private fun GitzHome() {
                         }
                     }) { Text("Terapkan ke preview") }
                 },
-                dismissButton = { TextButton(onClick = { toolDialog = null }) { Text("Tutup") } },
+                dismissButton = { TextButton(onClick = { toolDialog = null }) { Text("Close") } },
                 containerColor = Panel
             )
             "cut" -> AlertDialog(
                 onDismissRequest = { toolDialog = null },
                 title = { Text("Auto Cut") },
-                text = { Text("Auto Cut menganalisis jeda hening dan menyusun ulang klip. Analisis berjalan saat tombol Auto Cut diketuk.", color = Muted) },
-                confirmButton = { TextButton(onClick = { toolDialog = null }) { Text("Mengerti") } },
+                text = { Text("Auto Cut detects silent pauses and rearranges clips. Analysis starts when you tap Auto Cut.", color = Muted) },
+                confirmButton = { TextButton(onClick = { toolDialog = null }) { Text("Got it") } },
                 containerColor = Panel
             )
         }
@@ -2182,11 +2182,11 @@ private fun GitzHome() {
     if (settingsDialogOpen) {
         AlertDialog(
             onDismissRequest = { settingsDialogOpen = false },
-            title = { Text("Pengaturan Auto Caption") },
+            title = { Text("Auto Caption Settings") },
             text = {
                 Column {
                     Text(
-                        "Auto Caption memakai Groq Whisper Turbo secara online. API key disimpan terenkripsi di perangkat. Pengeditan caption dan export tetap offline.",
+                        "Auto Caption uses Groq Whisper Turbo online. The API key is stored encrypted on the device. Caption editing and export remain offline.",
                         color = Muted,
                         fontSize = 12.sp
                     )
@@ -2224,7 +2224,7 @@ private fun GitzHome() {
                     }.onFailure { error ->
                         captionStatus = "Gagal menyimpan API key: " + (error.message ?: "kesalahan penyimpanan")
                     }
-                }) { Text("Simpan & Mulai") }
+                }) { Text("Save & Mulai") }
             },
             dismissButton = {
                 Row {
@@ -2233,9 +2233,9 @@ private fun GitzHome() {
                         runCatching { GroqApiKeyStore.delete(context) }
                         settingsDialogOpen = false
                         captionStatus = "API key dihapus."
-                    }) { Text("Hapus key") }
+                    }) { Text("Delete key") }
                     TextButton(onClick = { settingsDialogOpen = false; clearCacheDialogOpen = true }) { Text("Clear Cache") }
-                    TextButton(onClick = { settingsDialogOpen = false }) { Text("Tutup") }
+                    TextButton(onClick = { settingsDialogOpen = false }) { Text("Close") }
                 }
             },
             containerColor = Panel,
@@ -2247,8 +2247,8 @@ private fun GitzHome() {
     if (clearCacheDialogOpen) {
         AlertDialog(
             onDismissRequest = { clearCacheDialogOpen = false },
-            title = { Text("Bersihkan cache aplikasi?") },
-            text = { Text("Hanya file sementara yang dihapus. Proyek, video sumber, hasil render MP4, pengaturan, dan API key Groq tetap aman.", color = Muted) },
+            title = { Text("Clear app cache?") },
+            text = { Text("Only temporary files will be deleted. Projects, source videos, rendered MP4 files, settings, and the Groq API key will remain safe.", color = Muted) },
             confirmButton = {
                 TextButton(enabled = !captionBusy && !previewBusy && !isExporting, onClick = {
                     fun clearCacheDirectory(directory: File?) {
@@ -2259,18 +2259,18 @@ private fun GitzHome() {
                     }
                     clearCacheDirectory(context.cacheDir)
                     clearCacheDirectory(context.externalCacheDir)
-                    previewStatus = "Cache sementara berhasil dibersihkan."
+                    previewStatus = "Temporary cache cleared."
                     clearCacheDialogOpen = false
-                }) { Text("Bersihkan cache", color = Color(0xFFFCA5A5)) }
+                }) { Text("Clear Cache", color = Color(0xFFFCA5A5)) }
             },
-            dismissButton = { TextButton(onClick = { clearCacheDialogOpen = false }) { Text("Batal") } },
+            dismissButton = { TextButton(onClick = { clearCacheDialogOpen = false }) { Text("Cancel") } },
             containerColor = Panel
         )
     }
     if (captionSuccessMessage != null) {
         AlertDialog(
             onDismissRequest = { captionSuccessMessage = null },
-            title = { Text("Berhasil membuat Auto Caption", color = Color(0xFF86EFAC)) },
+            title = { Text("Auto Caption Created", color = Color(0xFF86EFAC)) },
             text = { Text(captionSuccessMessage!!) },
             confirmButton = {
                 TextButton(onClick = { captionSuccessMessage = null }) { Text("Lihat caption") }
@@ -2287,7 +2287,7 @@ private fun GitzHome() {
             title = { Text("Edit teks caption") },
             text = {
                 Column {
-                    Text("Timing kata tetap dipertahankan jika jumlah katanya sama.", color = Muted, fontSize = 12.sp)
+                    Text("Word timing is preserved if the word count stays the same.", color = Muted, fontSize = 12.sp)
                     Spacer(Modifier.height(10.dp))
                     OutlinedTextField(
                         value = editingCaptionLineText,
@@ -2306,16 +2306,16 @@ private fun GitzHome() {
                             replaceCaptionLineText(captionWords, index, editingCaptionLineText)
                         }.onSuccess { updated ->
                             captionWords = updated
-                            captionStatus = "Teks caption berhasil diperbarui."
+                            captionStatus = "Caption text updated."
                             editingCaptionLineIndex = null
                         }.onFailure { error ->
-                            captionStatus = "Tidak bisa menyimpan caption: " + (error.message ?: "periksa teks")
+                            captionStatus = "Unable to save captions: " + (error.message ?: "periksa teks")
                         }
                     }
-                }) { Text("Simpan") }
+                }) { Text("Save") }
             },
             dismissButton = {
-                TextButton(onClick = { editingCaptionLineIndex = null }) { Text("Batal") }
+                TextButton(onClick = { editingCaptionLineIndex = null }) { Text("Cancel") }
             },
             containerColor = Panel,
             titleContentColor = Color.White,
@@ -2326,7 +2326,7 @@ private fun GitzHome() {
     if (exportMessage != null) {
         AlertDialog(
             onDismissRequest = { if (!isExporting) exportMessage = null },
-            title = { Text(if (exportMessage!!.startsWith("Video berhasil")) "Selesai diproses" else "Proses video") },
+            title = { Text(if (exportMessage!!.startsWith("Video processed successfully")) "Done diproses" else "Video Processing") },
             text = { Text(exportMessage!!) },
             confirmButton = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2347,12 +2347,12 @@ private fun GitzHome() {
                                 }
                                 context.startActivity(Intent.createChooser(openIntent, "Putar hasil Render MP4"))
                             } catch (e: Exception) {
-                                exportMessage = "Tidak bisa membuka video otomatis. File tersimpan di:\n" +
+                                exportMessage = "Unable to open the video automatically. File saved at:\n" +
                                     (lastExportFile?.absolutePath ?: "Movies/Gitz AI Editor")
                             }
-                        }) { Text("Putar hasil video") }
+                        }) { Text("Play Rendered Video") }
                     }
-                    TextButton(onClick = { exportMessage = null }) { Text("Mengerti") }
+                    TextButton(onClick = { exportMessage = null }) { Text("Got it") }
                 }
             },
             containerColor = Panel,
@@ -3732,7 +3732,7 @@ private fun TimelineEditor(
                                 if (chosen) {
                                     Icon(
                                         imageVector = Icons.Outlined.Delete,
-                                        contentDescription = "Hapus klip overlay",
+                                        contentDescription = "Delete klip overlay",
                                         tint = Color.White,
                                         modifier = Modifier.size(12.dp).clickable(enabled = enabled, onClick = { onRemoveOverlayClip(overlay.id) })
                                     )
@@ -3740,7 +3740,7 @@ private fun TimelineEditor(
                             }
                         }
                         if (overlayClips.isEmpty()) {
-                            Text("Belum ada klip overlay", Modifier.align(Alignment.CenterStart).padding(horizontal = 7.dp),
+                            Text("No overlay clips yet", Modifier.align(Alignment.CenterStart).padding(horizontal = 7.dp),
                                 color = Color(0xFF8FAFC3), fontSize = 8.sp)
                         }
                     }
@@ -4386,16 +4386,16 @@ private fun TimelineEditor(
     if (deletingClip != null) {
         AlertDialog(
             onDismissRequest = { pendingDeleteClip = null },
-            title = { Text("Hapus footage?", color = Color.White) },
+            title = { Text("Delete footage?", color = Color.White) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Yakin ingin menghapus " + deletingClip.label + " dari timeline? File asli di perangkat tidak akan dihapus.",
+                        "Are you sure you want to remove " + deletingClip.label + " from the timeline? The original file on your device will not be deleted.",
                         color = Color(0xFFD1D5DB)
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = rememberDeleteChoice, onCheckedChange = { rememberDeleteChoice = it })
-                        Text("Jangan tampilkan konfirmasi ini lagi", color = Color(0xFFE5E7EB), fontSize = 12.sp)
+                        Text("Don't show this confirmation again", color = Color(0xFFE5E7EB), fontSize = 12.sp)
                     }
                 }
             },
