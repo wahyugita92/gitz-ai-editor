@@ -2330,7 +2330,7 @@ private fun GitzHome() {
             text = { Text(exportMessage!!) },
             confirmButton = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (lastExportFile != null && exportMessage!!.startsWith("RENDER MP4 selesai")) {
+                    if (lastExportFile != null && exportMessage!!.startsWith("MP4 RENDER COMPLETE")) {
                         TextButton(onClick = {
                             try {
                                 val outputFile = lastExportFile
