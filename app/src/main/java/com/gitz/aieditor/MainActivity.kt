@@ -1149,8 +1149,8 @@ private fun GitzHome() {
                             CompactTool("Auto Cut", "Cut Pauses", enabled = hasVideoFootage && !previewBusy && !isExporting,
                                 onClick = { (firstVideoUri ?: videoUri)?.let { prepareEditPreview(it) } },
                                 onLongClick = { toolDialog = "cut" }, modifier = Modifier.width(64.dp))
-                            CompactTool(if (captionBusy) "Processing..." else "Captions", "Transcription", enabled = hasVideoFootage && !captionBusy && !isExporting,
-                                onClick = { startCaption() },
+                            CompactTool("Captions", "Settings", enabled = hasVideoFootage && !captionBusy && !isExporting,
+                                onClick = { toolDialog = "caption" },
                                 onLongClick = { toolDialog = "caption" }, modifier = Modifier.width(64.dp))
                             CompactTool("Audio", "Voice clean", enabled = hasVideoFootage,
                                 onClick = { toolDialog = "audio" }, onLongClick = { toolDialog = "audio" }, modifier = Modifier.width(64.dp))
@@ -1933,20 +1933,36 @@ private fun GitzHome() {
                             }) { AppText("Delete key", color = Color(0xFFF87171)) }
                             TextButton(onClick = {
                                 val keyToSave = groqApiKey.trim()
-                                runCatching {
-                                    GroqApiKeyStore.save(context, keyToSave)
-                                }.onSuccess {
-                                    toolDialog = null
-                                    if (keyToSave.isBlank()) {
-                                        captionStatus = "API key removed."
-                                    } else {
-                                        captionStatus = "API key saved. Starting Auto Captions..."
-                                        startCaption()
+                                if (keyToSave.isBlank()) {
+                                    captionStatus = "Enter your Groq API key before saving."
+                                } else {
+                                    runCatching {
+                                        GroqApiKeyStore.save(context, keyToSave)
+                                    }.onSuccess {
+                                        captionStatus = "Groq API key saved securely."
+                                    }.onFailure { error ->
+                                        captionStatus = "Failed to save API key: " + (error.message ?: "storage error")
                                     }
-                                }.onFailure { error ->
-                                    captionStatus = "Failed to save API key: " + (error.message ?: "storage error")
                                 }
-                            }) { AppText("Save & Start") }
+                            }) { AppText("Save API Key") }
+                            Button(
+                                enabled = !captionBusy && !isExporting,
+                                onClick = {
+                                    val keyToSave = groqApiKey.trim()
+                                    if (keyToSave.isNotBlank()) {
+                                        runCatching { GroqApiKeyStore.save(context, keyToSave) }
+                                            .onFailure { error ->
+                                                captionStatus = "Failed to save API key: " + (error.message ?: "storage error")
+                                            }
+                                    }
+                                    if (keyToSave.isNotBlank() || GroqApiKeyStore.load(context).orEmpty().isNotBlank()) {
+                                        toolDialog = null
+                                        startCaption()
+                                    } else {
+                                        captionStatus = "Enter your Groq API key before generating captions."
+                                    }
+                                }
+                            ) { AppText(if (captionBusy) "Generating..." else "Generate Captions") }
                         }
                     }
                 },
