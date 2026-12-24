@@ -221,6 +221,9 @@ private fun GitzHome() {
     val launchProjectId = remember {
         (context as? android.app.Activity)?.intent?.getStringExtra("project_id")
     }
+    val launchProject = remember(launchProjectId) {
+        launchProjectId?.let { id -> ProjectStore(context).list().firstOrNull { it.id == id } }
+    }
     val savedPreferences = remember(launchProjectId) {
         val targetName = launchProjectId?.let { "gitz_editor_state_$it" } ?: "gitz_editor_state"
         val target = context.getSharedPreferences(targetName, android.content.Context.MODE_PRIVATE)
@@ -275,7 +278,7 @@ private fun GitzHome() {
     var overlaySettingsOpen by remember { mutableStateOf(false) }
     var videoUri by remember {
         mutableStateOf(
-            savedPreferences.getString("last_video_uri", null)?.let { saved ->
+            savedPreferences.getString("last_video_uri", launchProject?.sourceUri?.takeIf { it.isNotBlank() })?.let { saved ->
                 runCatching { Uri.parse(saved) }.getOrNull()
             }
         )
@@ -315,7 +318,34 @@ private fun GitzHome() {
         ).joinToString("\t")
     }
     val storedTimeline = savedPreferences.getString("footage_timeline_v1", "").orEmpty()
-    var footageTimeline by remember { mutableStateOf(decodeFootageTimeline(storedTimeline)) }
+    val initialProjectTimeline = remember(launchProjectId, storedTimeline) {
+        val decoded = decodeFootageTimeline(storedTimeline)
+        if (decoded.clips.isNotEmpty() || launchProject?.sourceUri.isNullOrBlank()) {
+            decoded
+        } else {
+            val source = launchProject!!.sourceUri
+            val uri = Uri.parse(source)
+            val mediaType = detectFootageMediaType(context, uri) ?: FootageMediaType.VIDEO
+            val duration = if (mediaType == FootageMediaType.IMAGE) DEFAULT_IMAGE_FOOTAGE_DURATION_MS
+                else runCatching { readVideoDuration(context, uri) }.getOrDefault(1L).coerceAtLeast(1L)
+            FootageTimeline(listOf(FootageClip(
+                id = "project_" + launchProject.id,
+                sourceUri = source,
+                sourceDurationMs = duration,
+                label = if (mediaType == FootageMediaType.IMAGE) "Foto 1" else "Video 1",
+                colorIndex = 0,
+                mediaType = mediaType
+            )))
+        }
+    }
+    var footageTimeline by remember { mutableStateOf(initialProjectTimeline) }
+    if (storedTimeline.isBlank() && initialProjectTimeline.clips.isNotEmpty()) {
+        val serialized = encodeFootageTimeline(initialProjectTimeline)
+        savedPreferences.edit().putString("footage_timeline_v1", serialized)
+            .putString("footage_timeline_initial_v1", serialized)
+            .putString("last_video_uri", initialProjectTimeline.clips.first().sourceUri)
+            .apply()
+    }
     if (!savedPreferences.contains("footage_timeline_initial_v1") && storedTimeline.isNotBlank()) {
         savedPreferences.edit().putString("footage_timeline_initial_v1", storedTimeline).apply()
     }
@@ -354,7 +384,7 @@ private fun GitzHome() {
     var previewSeekRequestToken by remember { mutableStateOf(0L) }
     var previewAutoPlaySeekToken by remember { mutableStateOf(0L) }
     var trimModeActive by remember { mutableStateOf(false) }
-    var format by remember { mutableStateOf("9:16") }
+    var format by remember { mutableStateOf(launchProject?.outputFormat ?: "9:16") }
     var exportMessage by remember { mutableStateOf<String?>(null) }
     var isExporting by remember { mutableStateOf(false) }
     var lastExportFile by remember { mutableStateOf<File?>(null) }
