@@ -65,6 +65,18 @@ private val indonesianText = mapOf(
     "No media added" to "Belum ada media",
     "No video added" to "Belum ada video",
     "Project saved" to "Proyek tersimpan",
+    "Trim · " to "Potong · ",
+    "Zoom scale (1.0–2.5)" to "Skala zoom (1.0–2.5)",
+    "Processing Complete" to "Pemrosesan Selesai",
+    "Video Processing" to "Pemrosesan Video",
+    "Apply to Preview" to "Terapkan ke Preview",
+    "Auto Cut detects silent pauses and rearranges clips. Analysis starts when you tap Auto Cut." to "Auto Cut mendeteksi jeda hening dan menyusun ulang klip. Analisis dimulai saat Anda menekan Auto Cut.",
+    "Auto Captions uses Groq Whisper Turbo online. The API key is stored encrypted on the device. Captions editing and export remain offline." to "Auto Captions menggunakan Groq Whisper Turbo secara online. API key disimpan terenkripsi di perangkat. Pengeditan caption dan ekspor tetap dapat dilakukan offline.",
+    "Get a free API key at console.groq.com. Usage quotas and limits are determined by Groq." to "Dapatkan API key gratis di console.groq.com. Kuota dan batas penggunaan ditentukan oleh Groq.",
+    "Only temporary files will be deleted. Projects, source videos, rendered MP4 files, settings, and the Groq API key will remain safe." to "Hanya file sementara yang akan dihapus. Proyek, video sumber, file MP4 hasil render, pengaturan, dan Groq API key tetap aman.",
+    "API key removed." to "API key dihapus.",
+    "API key saved. Starting Auto Captions..." to "API key disimpan. Memulai Auto Captions...",
+    "Video processed successfully" to "Video berhasil diproses"
     "Select Media" to "Pilih Media",
     "Video Overlay Settings" to "Pengaturan Overlay Video",
     "Image Overlay Settings" to "Pengaturan Overlay Gambar",
@@ -173,6 +185,8 @@ fun appLocalizedText(text: String, language: AppLanguage): String {
     if (language == AppLanguage.ENGLISH) return text
     indonesianText[text]?.let { return it }
     return when {
+        text.startsWith("Trim · ") -> text.replaceFirst("Trim · ", "Potong · ")
+        text.startsWith("Failed to save API key: ") -> text.replaceFirst("Failed to save API key: ", "Gagal menyimpan API key: ")
         text.startsWith("Timeline position: ") -> text.replaceFirst("Timeline position: ", "Posisi timeline: ")
         text.startsWith("Trim IN: ") -> text.replaceFirst("Trim IN: ", "Potong MASUK: ")
         text.startsWith("Trim OUT: ") -> text.replaceFirst("Trim OUT: ", "Potong KELUAR: ").replace(" · Duration: ", " · Durasi: ").replace(" sec", " detik")
