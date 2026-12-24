@@ -2202,6 +2202,21 @@ private fun GitzHome() {
                             AppText(if (selectedLanguage == AppLanguage.INDONESIAN) "✓ Bahasa Indonesia" else "Bahasa Indonesia")
                         }
                     }
+                    Spacer(Modifier.height(10.dp))
+                    AppText("Theme", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    val selectedTheme = LocalAppThemeMode.current
+                    val setAppTheme = LocalSetAppThemeMode.current
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { setAppTheme(AppThemeMode.DARK) }) {
+                            AppText(if (selectedTheme == AppThemeMode.DARK) "✓ Dark" else "Dark")
+                        }
+                        TextButton(onClick = { setAppTheme(AppThemeMode.LIGHT) }) {
+                            AppText(if (selectedTheme == AppThemeMode.LIGHT) "✓ Light" else "Light")
+                        }
+                        TextButton(onClick = { setAppTheme(AppThemeMode.SYSTEM) }) {
+                            AppText(if (selectedTheme == AppThemeMode.SYSTEM) "✓ System" else "System")
+                        }
+                    }
                     Spacer(Modifier.height(8.dp))
                     AppText(
                         "Auto Captions uses Groq Whisper Turbo online. The API key is stored encrypted on the device. Captions editing and export remain offline.",
