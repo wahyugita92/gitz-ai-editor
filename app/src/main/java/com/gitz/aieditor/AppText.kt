@@ -1,11 +1,7 @@
 package com.gitz.aieditor
 
 import android.content.Context
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.MaterialText
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.Text as MaterialText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
@@ -21,7 +17,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.sp
 
 enum class AppLanguage(val storedValue: String) {
     ENGLISH("en"),
@@ -139,7 +134,7 @@ private val indonesianText = mapOf(
     "End (seconds)" to "Selesai (detik)",
     "＋ Add Excluded Range" to "＋ Tambah Rentang yang Dihapus",
     "No ranges selected." to "Belum ada rentang yang dipilih.",
-    "Apply to preview" to "Terapkan ke preview",
+    "Apply to Preview" to "Terapkan ke preview",
     "Auto Cut" to "Auto Cut",
     "Auto Captions Settings" to "Pengaturan Auto Captions",
     "Groq API Key" to "Groq API Key",
@@ -192,7 +187,6 @@ fun appLocalizedText(text: String, language: AppLanguage): String {
         text.startsWith("Saved keyframes: ") -> text.replaceFirst("Saved keyframes: ", "Keyframe tersimpan: ")
         text.startsWith("No projects yet.") -> text.replaceFirst("No projects yet.", "Belum ada proyek.")
         text.startsWith("Are you sure you want to remove ") -> text.replaceFirst("Are you sure you want to remove ", "Yakin ingin menghapus ")
-        text == "Terapkan ke preview" -> "Terapkan ke preview"
         else -> text
     }
 }
