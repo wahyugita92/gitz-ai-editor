@@ -36,7 +36,7 @@ class TimedImageCanvasOverlay(
     private val spec: TimedImageOverlaySpec
 ) : CanvasOverlay(true) {
     private var bitmap: Bitmap? = decode(context, spec.uri)
-        ?: throw IllegalArgumentException("Gambar OVERLAY tidak dapat dibaca. Pilih ulang file gambar.")
+        ?: throw IllegalArgumentException("Unable to read the overlay image. Please select the image file again.")
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
         alpha = (spec.opacity * 255f).toInt().coerceIn(0, 255)
     }
