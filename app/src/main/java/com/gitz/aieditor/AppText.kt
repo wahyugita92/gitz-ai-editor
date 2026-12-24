@@ -187,8 +187,10 @@ fun appLocalizedText(text: String, language: AppLanguage): String {
     if (language == AppLanguage.ENGLISH) return text
     indonesianText[text]?.let { return it }
     return when {
-        text.startsWith("$folderIcon ") -> text.replaceFirst("$folderIcon ", "$folderIcon ")
         text.startsWith("Are you sure you want to remove ") -> text.replaceFirst("Are you sure you want to remove ", "Yakin ingin menghapus ")
+        text.endsWith(" Burn") -> text.replace(" Burn", " Bakar")
+        text.endsWith(" Leak") -> text.replace(" Leak", " Bocor")
+        text.endsWith(" Basic") -> text.replace(" Basic", " Dasar")
         text.startsWith("Trim · ") -> text.replaceFirst("Trim · ", "Potong · ")
         text.startsWith("Failed to save API key: ") -> text.replaceFirst("Failed to save API key: ", "Gagal menyimpan API key: ")
         text.startsWith("Timeline position: ") -> text.replaceFirst("Timeline position: ", "Posisi timeline: ")
@@ -204,7 +206,6 @@ fun appLocalizedText(text: String, language: AppLanguage): String {
         text.startsWith("Used duration: ") -> text.replaceFirst("Used duration: ", "Durasi terpakai: ").replace(" sec", " detik")
         text.startsWith("Saved keyframes: ") -> text.replaceFirst("Saved keyframes: ", "Keyframe tersimpan: ")
         text.startsWith("No projects yet.") -> text.replaceFirst("No projects yet.", "Belum ada proyek.")
-        text.startsWith("Are you sure you want to remove ") -> text.replaceFirst("Are you sure you want to remove ", "Yakin ingin menghapus ")
         else -> text
     }
 }
