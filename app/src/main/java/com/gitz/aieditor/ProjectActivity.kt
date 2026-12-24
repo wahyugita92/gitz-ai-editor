@@ -88,6 +88,7 @@ private fun ProjectListScreen(onOpen: (String) -> Unit) {
                                 Text(project.name, color = Color.White, fontWeight = FontWeight.SemiBold)
                                 Text(if (project.sourceUri.isBlank()) "Belum ada media" else "Proyek tersimpan", color = Color(0xFF9CA3AF), fontSize = 11.sp)
                             }
+                            TextButton(onClick = { onOpen(project.id) }) { Text("Buka") }
                             TextButton(onClick = { renameTarget = project; renameValue = project.name }) { Text("Nama") }
                             TextButton(onClick = { deleteTarget = project }) { Text("Hapus", color = Color(0xFFF87171)) }
                         }
