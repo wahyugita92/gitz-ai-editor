@@ -1880,34 +1880,66 @@ private fun GitzHome() {
                 text = {
                     Column(
                         modifier = Modifier.verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        AppText("Font", color = Muted, fontSize = 12.sp)
-                        listOf(CaptionFontPreset.POPPINS_SEMIBOLD, CaptionFontPreset.MONTSERRAT, CaptionFontPreset.INTER, CaptionFontPreset.ROBOTO_CONDENSED).forEach { font ->
-                            TextButton(onClick = { captionStyle = captionStyle.copy(font = font) }) {
-                                AppText((if (captionStyle.font == font) "✓ " else "") + font.displayName)
+                        AppText("Font", color = Muted, fontSize = 11.sp)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            listOf(
+                                CaptionFontPreset.POPPINS_SEMIBOLD,
+                                CaptionFontPreset.MONTSERRAT,
+                                CaptionFontPreset.INTER,
+                                CaptionFontPreset.ROBOTO_CONDENSED
+                            ).forEach { font ->
+                                TextButton(
+                                    onClick = { captionStyle = captionStyle.copy(font = font) },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    AppText(
+                                        (if (captionStyle.font == font) "✓ " else "") + font.displayName,
+                                        fontSize = 9.sp
+                                    )
+                                }
                             }
                         }
-                        AppText("Animation", color = Muted, fontSize = 12.sp)
-                        listOf(CaptionAnimationMode.WORD_HIGHLIGHT to "Active word highlight", CaptionAnimationMode.WORD_REPLACE to "One word at a time", CaptionAnimationMode.WORD_ACCUMULATE to "Progressive words").forEach { (mode,label) ->
-                            TextButton(onClick = { captionStyle = captionStyle.copy(animation = mode) }) {
-                                AppText((if (captionStyle.animation == mode) "✓ " else "") + label)
+                        AppText("Animation", color = Muted, fontSize = 11.sp)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            listOf(
+                                CaptionAnimationMode.WORD_HIGHLIGHT to "Active word",
+                                CaptionAnimationMode.WORD_REPLACE to "One word",
+                                CaptionAnimationMode.WORD_ACCUMULATE to "Progressive"
+                            ).forEach { (mode, label) ->
+                                TextButton(
+                                    onClick = { captionStyle = captionStyle.copy(animation = mode) },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    AppText(
+                                        (if (captionStyle.animation == mode) "✓ " else "") + label,
+                                        fontSize = 9.sp
+                                    )
+                                }
                             }
                         }
-                        AppText("Position", color = Muted, fontSize = 12.sp)
-                        listOf(CaptionPosition.TOP_CENTER to "Atas", CaptionPosition.CENTER to "Tengah", CaptionPosition.BOTTOM_CENTER to "Bawah").forEach { (pos,label) ->
-                            TextButton(onClick = { captionStyle = captionStyle.copy(position = pos) }) {
-                                AppText((if (captionStyle.position == pos) "✓ " else "") + label)
+                        AppText("Position", color = Muted, fontSize = 11.sp)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            listOf(
+                                CaptionPosition.TOP_CENTER to "Top",
+                                CaptionPosition.CENTER to "Center",
+                                CaptionPosition.BOTTOM_CENTER to "Bottom"
+                            ).forEach { (pos, label) ->
+                                TextButton(
+                                    onClick = { captionStyle = captionStyle.copy(position = pos) },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    AppText(
+                                        (if (captionStyle.position == pos) "✓ " else "") + label,
+                                        fontSize = 10.sp
+                                    )
+                                }
                             }
                         }
-                        AppText("Active word color and text correction are still available in Advanced Settings.", color = Muted, fontSize = 11.sp)
-                        Spacer(Modifier.height(12.dp))
-                        AppText("Auto Captions", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                        AppText(
-                            "Auto Captions uses Groq Whisper Turbo online. The API key is stored encrypted on this device. Caption editing and export remain offline.",
-                            color = Muted,
-                            fontSize = 12.sp
-                        )
+                        AppText("Active word color and text correction: Advanced Settings.", color = Muted, fontSize = 10.sp)
+                        androidx.compose.material3.HorizontalDivider(color = Muted.copy(alpha = 0.25f))
+                        AppText("Auto Captions · Groq Whisper Turbo (online)", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                         OutlinedTextField(
                             value = groqApiKey,
                             onValueChange = { groqApiKey = it },
@@ -1917,11 +1949,7 @@ private fun GitzHome() {
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation()
                         )
-                        AppText(
-                            "Get a free API key at console.groq.com. Usage quotas and limits are determined by Groq.",
-                            color = Muted,
-                            fontSize = 11.sp
-                        )
+                        AppText("Key encrypted on this device · Get a key at console.groq.com", color = Muted, fontSize = 10.sp)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.End
@@ -1930,7 +1958,7 @@ private fun GitzHome() {
                                 groqApiKey = ""
                                 runCatching { GroqApiKeyStore.delete(context) }
                                 captionStatus = "API key removed."
-                            }) { AppText("Delete key", color = Color(0xFFF87171)) }
+                            }) { AppText("Delete key", color = Color(0xFFF87171), fontSize = 11.sp) }
                             TextButton(onClick = {
                                 val keyToSave = groqApiKey.trim()
                                 if (keyToSave.isBlank()) {
@@ -1944,29 +1972,33 @@ private fun GitzHome() {
                                         captionStatus = "Failed to save API key: " + (error.message ?: "storage error")
                                     }
                                 }
-                            }) { AppText("Save API Key") }
-                            Button(
-                                enabled = !captionBusy && !isExporting,
-                                onClick = {
-                                    val keyToSave = groqApiKey.trim()
-                                    if (keyToSave.isNotBlank()) {
-                                        runCatching { GroqApiKeyStore.save(context, keyToSave) }
-                                            .onFailure { error ->
-                                                captionStatus = "Failed to save API key: " + (error.message ?: "storage error")
-                                            }
-                                    }
-                                    if (keyToSave.isNotBlank() || GroqApiKeyStore.load(context).orEmpty().isNotBlank()) {
-                                        toolDialog = null
-                                        startCaption()
-                                    } else {
-                                        captionStatus = "Enter your Groq API key before generating captions."
-                                    }
-                                }
-                            ) { AppText(if (captionBusy) "Generating..." else "Generate Captions") }
+                            }) { AppText("Save API Key", fontSize = 11.sp) }
                         }
                     }
                 },
-                confirmButton = { TextButton(onClick = { toolDialog = null }) { AppText("Done") } },
+                confirmButton = {
+                    Row(horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { toolDialog = null }) { AppText("Done") }
+                        Button(
+                            enabled = !captionBusy && !isExporting,
+                            onClick = {
+                                val keyToSave = groqApiKey.trim()
+                                if (keyToSave.isNotBlank()) {
+                                    runCatching { GroqApiKeyStore.save(context, keyToSave) }
+                                        .onFailure { error ->
+                                            captionStatus = "Failed to save API key: " + (error.message ?: "storage error")
+                                        }
+                                }
+                                if (keyToSave.isNotBlank() || GroqApiKeyStore.load(context).orEmpty().isNotBlank()) {
+                                    toolDialog = null
+                                    startCaption()
+                                } else {
+                                    captionStatus = "Enter your Groq API key before generating captions."
+                                }
+                            }
+                        ) { AppText(if (captionBusy) "Generating..." else "Generate Captions", fontSize = 12.sp) }
+                    }
+                },
                 containerColor = Panel
             )
             "audio" -> AlertDialog(
