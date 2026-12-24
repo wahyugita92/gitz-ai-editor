@@ -85,6 +85,8 @@ import androidx.compose.material.icons.outlined.Undo
 import androidx.compose.material.icons.outlined.Redo
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -407,6 +409,11 @@ private fun GitzHome() {
     var selectedTransitionFolder by remember { mutableStateOf("Basic") }
     var groqApiKey by remember { mutableStateOf(GroqApiKeyStore.load(context).orEmpty()) }
     var captionStyle by remember { mutableStateOf(CaptionStyleConfig()) }
+    var captionFontMenuOpen by remember { mutableStateOf(false) }
+    var captionAnimationMenuOpen by remember { mutableStateOf(false) }
+    var captionPositionMenuOpen by remember { mutableStateOf(false) }
+    var captionColorMenuOpen by remember { mutableStateOf(false) }
+    var groqSettingsExpanded by remember { mutableStateOf(false) }
     var customCaptionColorHex by remember { mutableStateOf("FFD54F") }
     var editingCaptionLineIndex by remember { mutableStateOf<Int?>(null) }
     var editingCaptionLineText by remember { mutableStateOf("") }
@@ -1880,100 +1887,201 @@ private fun GitzHome() {
                 text = {
                     Column(
                         modifier = Modifier.verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         AppText("Font", color = Muted, fontSize = 11.sp)
-                        Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                            CaptionFontPreset.values().forEach { font ->
-                                TextButton(
-                                    onClick = { captionStyle = captionStyle.copy(font = font) },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    AppText(
-                                        (if (captionStyle.font == font) "✓  " else "     ") + font.displayName,
-                                        modifier = Modifier.fillMaxWidth(),
-                                        fontSize = 13.sp,
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.Start
+                        Box {
+                            Row(
+                                modifier = Modifier.fillMaxWidth()
+                                    .border(1.dp, Muted.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                                    .clickable { captionFontMenuOpen = true }
+                                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                AppText(captionStyle.font.displayName, fontSize = 13.sp)
+                                AppText("⌄", color = Muted, fontSize = 16.sp)
+                            }
+                            DropdownMenu(expanded = captionFontMenuOpen, onDismissRequest = { captionFontMenuOpen = false }) {
+                                CaptionFontPreset.values().forEach { font ->
+                                    DropdownMenuItem(
+                                        text = { AppText(font.displayName, fontSize = 13.sp) },
+                                        onClick = {
+                                            captionStyle = captionStyle.copy(font = font)
+                                            captionFontMenuOpen = false
+                                        }
                                     )
                                 }
                             }
                         }
+
                         AppText("Animation", color = Muted, fontSize = 11.sp)
-                        Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                            listOf(
-                                CaptionAnimationMode.WORD_HIGHLIGHT to "Word Highlight (Active Word)",
-                                CaptionAnimationMode.WORD_REPLACE to "Word Replace (One Word)",
-                                CaptionAnimationMode.WORD_ACCUMULATE to "Word Accumulate (Progressive)"
-                            ).forEach { (mode, label) ->
-                                TextButton(
-                                    onClick = { captionStyle = captionStyle.copy(animation = mode) },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    AppText(
-                                        (if (captionStyle.animation == mode) "✓  " else "     ") + label,
-                                        modifier = Modifier.fillMaxWidth(),
-                                        fontSize = 13.sp,
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.Start
+                        Box {
+                            Row(
+                                modifier = Modifier.fillMaxWidth()
+                                    .border(1.dp, Muted.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                                    .clickable { captionAnimationMenuOpen = true }
+                                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                AppText(
+                                    when (captionStyle.animation) {
+                                        CaptionAnimationMode.WORD_HIGHLIGHT -> "Word Highlight (Active Word)"
+                                        CaptionAnimationMode.WORD_REPLACE -> "Word Replace (One Word)"
+                                        CaptionAnimationMode.WORD_ACCUMULATE -> "Word Accumulate (Progressive)"
+                                    },
+                                    fontSize = 13.sp
+                                )
+                                AppText("⌄", color = Muted, fontSize = 16.sp)
+                            }
+                            DropdownMenu(expanded = captionAnimationMenuOpen, onDismissRequest = { captionAnimationMenuOpen = false }) {
+                                listOf(
+                                    CaptionAnimationMode.WORD_HIGHLIGHT to "Word Highlight (Active Word)",
+                                    CaptionAnimationMode.WORD_REPLACE to "Word Replace (One Word)",
+                                    CaptionAnimationMode.WORD_ACCUMULATE to "Word Accumulate (Progressive)"
+                                ).forEach { (mode, label) ->
+                                    DropdownMenuItem(
+                                        text = { AppText(label, fontSize = 13.sp) },
+                                        onClick = {
+                                            captionStyle = captionStyle.copy(animation = mode)
+                                            captionAnimationMenuOpen = false
+                                        }
                                     )
                                 }
                             }
                         }
+
                         AppText("Position", color = Muted, fontSize = 11.sp)
-                        Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                            listOf(
-                                CaptionPosition.TOP_CENTER to "Top Center",
-                                CaptionPosition.CENTER to "Center",
-                                CaptionPosition.BOTTOM_CENTER to "Bottom Center"
-                            ).forEach { (pos, label) ->
-                                TextButton(
-                                    onClick = { captionStyle = captionStyle.copy(position = pos) },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    AppText(
-                                        (if (captionStyle.position == pos) "✓  " else "     ") + label,
-                                        modifier = Modifier.fillMaxWidth(),
-                                        fontSize = 13.sp,
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.Start
+                        Box {
+                            Row(
+                                modifier = Modifier.fillMaxWidth()
+                                    .border(1.dp, Muted.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                                    .clickable { captionPositionMenuOpen = true }
+                                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                AppText(
+                                    when (captionStyle.position) {
+                                        CaptionPosition.TOP_CENTER -> "Top Center"
+                                        CaptionPosition.CENTER -> "Center"
+                                        CaptionPosition.BOTTOM_CENTER -> "Bottom Center"
+                                    },
+                                    fontSize = 13.sp
+                                )
+                                AppText("⌄", color = Muted, fontSize = 16.sp)
+                            }
+                            DropdownMenu(expanded = captionPositionMenuOpen, onDismissRequest = { captionPositionMenuOpen = false }) {
+                                listOf(
+                                    CaptionPosition.TOP_CENTER to "Top Center",
+                                    CaptionPosition.CENTER to "Center",
+                                    CaptionPosition.BOTTOM_CENTER to "Bottom Center"
+                                ).forEach { (position, label) ->
+                                    DropdownMenuItem(
+                                        text = { AppText(label, fontSize = 13.sp) },
+                                        onClick = {
+                                            captionStyle = captionStyle.copy(position = position)
+                                            captionPositionMenuOpen = false
+                                        }
                                     )
                                 }
                             }
                         }
-                        AppText("Active word color and text correction: Advanced Settings.", color = Muted, fontSize = 10.sp)
-                        androidx.compose.material3.HorizontalDivider(color = Muted.copy(alpha = 0.25f))
-                        AppText("Auto Captions · Groq Whisper Turbo (online)", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                        OutlinedTextField(
-                            value = groqApiKey,
-                            onValueChange = { groqApiKey = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { AppText("Groq API Key") },
-                            placeholder = { AppText("gsk_...") },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation()
+
+                        AppText("Active Word Color", color = Muted, fontSize = 11.sp)
+                        val captionColorOptions = listOf(
+                            "Yellow" to 0xFFFFD54F,
+                            "White" to 0xFFFFFFFF,
+                            "Cyan" to 0xFF22D3EE,
+                            "Green" to 0xFF4ADE80,
+                            "Red" to 0xFFEF4444,
+                            "Purple" to 0xFFA78BFA,
+                            "Pink" to 0xFFF472B6
                         )
-                        AppText("Key encrypted on this device · Get a key at console.groq.com", color = Muted, fontSize = 10.sp)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End
-                        ) {
-                            TextButton(onClick = {
-                                groqApiKey = ""
-                                runCatching { GroqApiKeyStore.delete(context) }
-                                captionStatus = "API key removed."
-                            }) { AppText("Delete key", color = Color(0xFFF87171), fontSize = 11.sp) }
-                            TextButton(onClick = {
-                                val keyToSave = groqApiKey.trim()
-                                if (keyToSave.isBlank()) {
-                                    captionStatus = "Enter your Groq API key before saving."
-                                } else {
-                                    runCatching {
-                                        GroqApiKeyStore.save(context, keyToSave)
-                                    }.onSuccess {
-                                        captionStatus = "Groq API key saved securely."
-                                    }.onFailure { error ->
-                                        captionStatus = "Failed to save API key: " + (error.message ?: "storage error")
-                                    }
+                        val selectedCaptionColor = captionColorOptions.firstOrNull { it.second == captionStyle.activeWordColor }?.first ?: "Yellow"
+                        Box {
+                            Row(
+                                modifier = Modifier.fillMaxWidth()
+                                    .border(1.dp, Muted.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                                    .clickable { captionColorMenuOpen = true }
+                                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Box(
+                                        modifier = Modifier.size(14.dp).clip(CircleShape)
+                                            .background(Color(captionStyle.activeWordColor))
+                                    )
+                                    AppText(selectedCaptionColor, fontSize = 13.sp)
                                 }
-                            }) { AppText("Save API Key", fontSize = 11.sp) }
+                                AppText("⌄", color = Muted, fontSize = 16.sp)
+                            }
+                            DropdownMenu(expanded = captionColorMenuOpen, onDismissRequest = { captionColorMenuOpen = false }) {
+                                captionColorOptions.forEach { (label, colorValue) ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                Box(Modifier.size(14.dp).clip(CircleShape).background(Color(colorValue)))
+                                                AppText(label, fontSize = 13.sp)
+                                            }
+                                        },
+                                        onClick = {
+                                            captionStyle = captionStyle.copy(activeWordColor = colorValue)
+                                            captionColorMenuOpen = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        androidx.compose.material3.HorizontalDivider(color = Muted.copy(alpha = 0.25f))
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clickable { groqSettingsExpanded = !groqSettingsExpanded }
+                                .padding(vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AppText("Groq Settings", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            AppText(if (groqSettingsExpanded) "⌃" else "⌄", color = Muted, fontSize = 16.sp)
+                        }
+                        if (groqSettingsExpanded) {
+                            AppText("Auto Captions · Groq Whisper Turbo (online)", color = Muted, fontSize = 11.sp)
+                            OutlinedTextField(
+                                value = groqApiKey,
+                                onValueChange = { groqApiKey = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { AppText("Groq API Key") },
+                                placeholder = { AppText("gsk_...") },
+                                singleLine = true,
+                                visualTransformation = PasswordVisualTransformation()
+                            )
+                            AppText("Key encrypted on this device · Get a key at console.groq.com", color = Muted, fontSize = 10.sp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                TextButton(onClick = {
+                                    groqApiKey = ""
+                                    runCatching { GroqApiKeyStore.delete(context) }
+                                    captionStatus = "API key removed."
+                                }) { AppText("Delete key", color = Color(0xFFF87171), fontSize = 11.sp) }
+                                TextButton(onClick = {
+                                    val keyToSave = groqApiKey.trim()
+                                    if (keyToSave.isBlank()) {
+                                        captionStatus = "Enter your Groq API key before saving."
+                                    } else {
+                                        runCatching {
+                                            GroqApiKeyStore.save(context, keyToSave)
+                                        }.onSuccess {
+                                            captionStatus = "Groq API key saved securely."
+                                        }.onFailure { error ->
+                                            captionStatus = "Failed to save API key: " + (error.message ?: "storage error")
+                                        }
+                                    }
+                                }) { AppText("Save API Key", fontSize = 11.sp) }
+                            }
                         }
                     }
                 },
