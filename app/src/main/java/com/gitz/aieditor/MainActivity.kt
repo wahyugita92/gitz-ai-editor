@@ -515,7 +515,7 @@ private fun GitzHome() {
             .putString("overlay_timeline_v1", OverlayTimelineCodec.encode(overlayTimeline)).apply()
         previewClips = null
         previewGeneration += 1L
-        previewStatus = "Perubahan edit dipulihkan."
+        previewStatus = "Editing changes restored."
     }
 
     fun undoEdit() {
@@ -1041,7 +1041,7 @@ private fun GitzHome() {
                 context.startActivity(android.content.Intent(context, ProjectActivity::class.java))
                 (context as? android.app.Activity)?.finish()
             })
-            TextAction("Setelan", onClick = { settingsDialogOpen = true })
+            TextAction("Settings", onClick = { settingsDialogOpen = true })
         }
 
         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
@@ -2222,7 +2222,7 @@ private fun GitzHome() {
                             startCaption()
                         }
                     }.onFailure { error ->
-                        captionStatus = "Failed to save API key: " + (error.message ?: "error penyimpanan")
+                        captionStatus = "Failed to save API key: " + (error.message ?: "storage error")
                     }
                 }) { Text("Save & Start") }
             },
@@ -3732,7 +3732,7 @@ private fun TimelineEditor(
                                 if (chosen) {
                                     Icon(
                                         imageVector = Icons.Outlined.Delete,
-                                        contentDescription = "Delete klip overlay",
+                                        contentDescription = "Delete overlay clip",
                                         tint = Color.White,
                                         modifier = Modifier.size(12.dp).clickable(enabled = enabled, onClick = { onRemoveOverlayClip(overlay.id) })
                                     )
