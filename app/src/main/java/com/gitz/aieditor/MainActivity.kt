@@ -218,15 +218,40 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun GitzHome() {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val savedPreferences = remember {
-        context.getSharedPreferences("gitz_editor_state", android.content.Context.MODE_PRIVATE)
+    val launchProjectId = remember {
+        (context as? android.app.Activity)?.intent?.getStringExtra("project_id")
+    }
+    val savedPreferences = remember(launchProjectId) {
+        val targetName = launchProjectId?.let { "gitz_editor_state_$it" } ?: "gitz_editor_state"
+        val target = context.getSharedPreferences(targetName, android.content.Context.MODE_PRIVATE)
+        if (launchProjectId != null && target.all.isEmpty()) {
+            val project = ProjectStore(context).list().firstOrNull { it.id == launchProjectId }
+            val legacy = context.getSharedPreferences("gitz_editor_state", android.content.Context.MODE_PRIVATE)
+            if (project != null && project.sourceUri.isNotBlank() &&
+                legacy.getString("last_video_uri", null) == project.sourceUri
+            ) {
+                val editor = target.edit()
+                legacy.all.forEach { (key, value) ->
+                    when (value) {
+                        is String -> editor.putString(key, value)
+                        is Int -> editor.putInt(key, value)
+                        is Long -> editor.putLong(key, value)
+                        is Float -> editor.putFloat(key, value)
+                        is Boolean -> editor.putBoolean(key, value)
+                        is Set<*> -> editor.putStringSet(key, value.filterIsInstance<String>().toSet())
+                    }
+                }
+                editor.apply()
+            }
+        }
+        target
     }
     val projectStore = remember { ProjectStore(context) }
     var projects by remember { mutableStateOf(projectStore.list()) }
     var showProjectPage by remember { mutableStateOf(false) }
     var createProjectDialogOpen by remember { mutableStateOf(false) }
     var newProjectName by remember { mutableStateOf("") }
-    var activeProjectId by remember { mutableStateOf<String?>(null) }
+    var activeProjectId by remember { mutableStateOf<String?>(launchProjectId) }
     var projectDialogOpen by remember { mutableStateOf(false) }
     var renameProject by remember { mutableStateOf<GitzProject?>(null) }
     var renameProjectName by remember { mutableStateOf("") }
@@ -982,7 +1007,10 @@ private fun GitzHome() {
             }
             PreviewIconControl(Icons.Outlined.RestartAlt, "Reset", !isExporting && videoUri != null) { resetEditDialogOpen = true }
             TextAction("Render", enabled = !isExporting && videoUri != null, accent = true, onClick = renderAction)
-            TextAction("Proyek", onClick = { showProjectPage = true })
+            TextAction("Proyek", onClick = {
+                context.startActivity(android.content.Intent(context, ProjectActivity::class.java))
+                (context as? android.app.Activity)?.finish()
+            })
             TextAction("Setelan", onClick = { settingsDialogOpen = true })
         }
 
