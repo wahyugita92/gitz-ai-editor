@@ -1681,7 +1681,7 @@ private fun GitzHome() {
                             previewStatus = "Failed to create project: " + (it.message ?: "error")
                         }
                     }
-                ) { Text("Buat") }
+                ) { Text("Create") }
             },
             dismissButton = {
                 TextButton(onClick = { createProjectDialogOpen = false }) { Text("Cancel") }
@@ -1701,7 +1701,7 @@ private fun GitzHome() {
                 ) {
                     Text("Each selected video will be created as a separate project. Editing changes are saved automatically.", color = Muted, fontSize = 12.sp)
                     if (projects.isEmpty()) {
-                        Text("No projects yet. Pilih video untuk membuat proyek pertama.", color = Muted)
+                        Text("No projects yet. Select a video to create your first project.", color = Muted)
                     } else {
                         projects.forEach { project ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1712,11 +1712,11 @@ private fun GitzHome() {
                                 TextButton(onClick = {
                                     renameProject = project
                                     renameProjectName = project.name
-                                }) { Text("Name") }
+                                }) { Text("Rename") }
                                 TextButton(onClick = {
                                     runCatching {
                                         projectStore.create(
-                                            project.name + " (Duplicatean)",
+                                            project.name + " (Copy)",
                                             project.sourceUri,
                                             project.outputFormat,
                                             project.editStateJson
@@ -2345,7 +2345,7 @@ private fun GitzHome() {
                                     setDataAndType(videoUri, "video/mp4")
                                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                 }
-                                context.startActivity(Intent.createChooser(openIntent, "Putar hasil Render MP4"))
+                                context.startActivity(Intent.createChooser(openIntent, "Play rendered MP4"))
                             } catch (e: Exception) {
                                 exportMessage = "Unable to open the video automatically. File saved at:\n" +
                                     (lastExportFile?.absolutePath ?: "Movies/Gitz AI Editor")
