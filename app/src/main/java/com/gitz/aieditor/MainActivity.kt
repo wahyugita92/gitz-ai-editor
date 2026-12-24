@@ -2194,12 +2194,13 @@ private fun GitzHome() {
             text = {
                 Column {
                     AppText("Language", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    val selectedLanguage = LocalAppLanguage.current
+                    val setAppLanguage = LocalSetAppLanguage.current
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        val selectedLanguage = LocalAppLanguage.current
-                        TextButton(onClick = { LocalSetAppLanguage.current(AppLanguage.ENGLISH) }) {
+                        TextButton(onClick = { setAppLanguage(AppLanguage.ENGLISH) }) {
                             AppText(if (selectedLanguage == AppLanguage.ENGLISH) "✓ English" else "English")
                         }
-                        TextButton(onClick = { LocalSetAppLanguage.current(AppLanguage.INDONESIAN) }) {
+                        TextButton(onClick = { setAppLanguage(AppLanguage.INDONESIAN) }) {
                             AppText(if (selectedLanguage == AppLanguage.INDONESIAN) "✓ Bahasa Indonesia" else "Bahasa Indonesia")
                         }
                     }
