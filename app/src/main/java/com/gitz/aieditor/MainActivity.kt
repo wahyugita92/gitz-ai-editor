@@ -3852,6 +3852,14 @@ private fun TimelineEditor(
                             drawPath(marker, Color(0xFFFF5252))
                         }
                     }
+                    // Empty TEXT track: visual placeholder only, with no editing behavior.
+                    Box(
+                        Modifier.width(timelineWidthPx().coerceAtLeast(42f).dp)
+                            .height(TIMELINE_PLACEHOLDER_LANE_HEIGHT_DP.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color(0xFF151B24))
+                            .border(1.dp, Color(0xFF303849), RoundedCornerShape(4.dp))
+                    )
                     // Captions clips retain their existing behavior; the lane stays visible when empty.
                     val captionTrackWidth = timelineWidthPx().coerceAtLeast(42f).dp
                     Box(Modifier.width(captionTrackWidth).height(TIMELINE_CAPTION_LANE_HEIGHT_DP.dp)) {
@@ -3869,14 +3877,6 @@ private fun TimelineEditor(
                             }
                         }
                     }
-                    // Empty TEXT track: visual placeholder only, with no editing behavior.
-                    Box(
-                        Modifier.width(timelineWidthPx().coerceAtLeast(42f).dp)
-                            .height(TIMELINE_PLACEHOLDER_LANE_HEIGHT_DP.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(Color(0xFF151B24))
-                            .border(1.dp, Color(0xFF303849), RoundedCornerShape(4.dp))
-                    )
                     // One multimedia OVERLAY lane. Images and videos share this row;
                     // clip positions and durations are expressed on the main timeline.
                     Box(
