@@ -1411,8 +1411,8 @@ private fun GitzHome() {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AppText("Set the section of the video you want to use.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                     Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                        AppText("Start  ${formatTrimTime(safeStart)}", color = Color.White, fontSize = 12.sp)
-                        AppText("End  ${formatTrimTime(safeEnd)}", color = Color.White, fontSize = 12.sp)
+                        AppText("Start  ${formatTrimTime(safeStart)}", color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp)
+                        AppText("End  ${formatTrimTime(safeEnd)}", color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp)
                     }
                     AppText("Start point", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                     androidx.compose.material3.Slider(
@@ -1453,7 +1453,7 @@ private fun GitzHome() {
                 TextButton(onClick = { trimDialogClipId = null }) { AppText("Cancel") }
             },
             containerColor = MaterialTheme.colorScheme.surface,
-            titleContentColor = Color.White,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
             textContentColor = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
@@ -1474,25 +1474,25 @@ private fun GitzHome() {
                         addMediaDialogOpen = false
                         footagePicker.launch(arrayOf("video/*"))
                     }) {
-                        AppText("VIDEO · Main Footage", color = Color.White)
+                        AppText("VIDEO · Main Footage", color = MaterialTheme.colorScheme.onSurface)
                     }
                     TextButton(onClick = {
                         addMediaDialogOpen = false
                         footagePicker.launch(arrayOf("image/*"))
                     }) {
-                        AppText("PHOTO · Main Footage", color = Color.White)
+                        AppText("PHOTO · Main Footage", color = MaterialTheme.colorScheme.onSurface)
                     }
                     TextButton(onClick = {
                         addMediaDialogOpen = false
                         overlayImagePicker.launch(arrayOf("image/*"))
                     }) {
-                        AppText("OVERLAY · Image", color = Color.White)
+                        AppText("OVERLAY · Image", color = MaterialTheme.colorScheme.onSurface)
                     }
                     TextButton(onClick = {
                         addMediaDialogOpen = false
                         overlayVideoPicker.launch(arrayOf("video/*"))
                     }) {
-                        AppText("OVERLAY · Video", color = Color.White)
+                        AppText("OVERLAY · Video", color = MaterialTheme.colorScheme.onSurface)
                     }
                 }
             },
@@ -1500,7 +1500,7 @@ private fun GitzHome() {
                 TextButton(onClick = { addMediaDialogOpen = false }) { AppText("Cancel") }
             },
             containerColor = MaterialTheme.colorScheme.surface,
-            titleContentColor = Color.White,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
             textContentColor = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
@@ -1563,7 +1563,7 @@ private fun GitzHome() {
                 TextButton(onClick = { resetEditDialogOpen = false }) { AppText("Cancel") }
             },
             containerColor = MaterialTheme.colorScheme.surface,
-            titleContentColor = Color.White,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
             textContentColor = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
@@ -1906,7 +1906,7 @@ private fun GitzHome() {
                 title = { AppText("Audio Enhancement") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AppText("Voice enhancement is enabled during rendering.", color = Color.White)
+                        AppText("Voice enhancement is enabled during rendering.", color = MaterialTheme.colorScheme.onSurface)
                         AppText("Adjust voice processing strength:", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                         androidx.compose.material3.Slider(
                             value = voiceEnhancementStrength,
@@ -2001,7 +2001,7 @@ private fun GitzHome() {
             )
             "transition" -> AlertDialog(
                 onDismissRequest = { toolDialog = null },
-                title = { AppText("Transitions", color = Color.White, fontSize = 15.sp) },
+                title = { AppText("Transitions", color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp) },
                 text = {
                     val transitionFolders = listOf("Basic", "Film Burn", "Light Leak")
                     val transitionLibrary = mapOf(
@@ -2188,7 +2188,7 @@ private fun GitzHome() {
             title = { AppText("Auto Captions Settings") },
             text = {
                 Column {
-                    AppText("Language", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    AppText("Language", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     val selectedLanguage = LocalAppLanguage.current
                     val setAppLanguage = LocalSetAppLanguage.current
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2269,7 +2269,7 @@ private fun GitzHome() {
                 }
             },
             containerColor = MaterialTheme.colorScheme.surface,
-            titleContentColor = Color.White,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
             textContentColor = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
@@ -2306,7 +2306,7 @@ private fun GitzHome() {
                 TextButton(onClick = { captionSuccessMessage = null }) { AppText("View Captions") }
             },
             containerColor = MaterialTheme.colorScheme.surface,
-            titleContentColor = Color.White,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
             textContentColor = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
@@ -2348,7 +2348,7 @@ private fun GitzHome() {
                 TextButton(onClick = { editingCaptionLineIndex = null }) { AppText("Cancel") }
             },
             containerColor = MaterialTheme.colorScheme.surface,
-            titleContentColor = Color.White,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
             textContentColor = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
@@ -2386,7 +2386,7 @@ private fun GitzHome() {
                 }
             },
             containerColor = MaterialTheme.colorScheme.surface,
-            titleContentColor = Color.White,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
             textContentColor = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
@@ -2506,7 +2506,7 @@ private fun FormatOption(
         border = androidx.compose.foundation.BorderStroke(if (selected) 2.dp else 1.dp, if (selected) Accent else Color(0xFF252B38))
     ) {
         Column(modifier = Modifier.padding(vertical = 11.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            AppText((if (selected) "✓ " else "") + ratio, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            AppText((if (selected) "✓ " else "") + ratio, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
             AppText(label, fontSize = 10.sp, color = if (selected) Color(0xFFE0D5FF) else MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -4416,7 +4416,7 @@ private fun TimelineEditor(
     if (deletingClip != null) {
         AlertDialog(
             onDismissRequest = { pendingDeleteClip = null },
-            title = { AppText("Delete footage?", color = Color.White) },
+            title = { AppText("Delete footage?", color = MaterialTheme.colorScheme.onSurface) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AppText(
@@ -4446,7 +4446,7 @@ private fun TimelineEditor(
                 }
             },
             containerColor = MaterialTheme.colorScheme.surface,
-            titleContentColor = Color.White,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
             textContentColor = Color(0xFFD1D5DB)
         )
     }
