@@ -71,11 +71,11 @@ private fun ProjectListScreen(onOpen: (String) -> Unit) {
 
     Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF090B10)) {
         Column(modifier = Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text("PROYEK GITZ", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
-            Text("Pilih proyek untuk mulai mengedit.", color = Color(0xFF9CA3AF), fontSize = 13.sp)
+            Text("GITZ PROJECTS", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+            Text("Select a project to start editing.", color = Color(0xFF9CA3AF), fontSize = 13.sp)
             if (projects.isEmpty()) {
                 Column(modifier = Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Belum ada proyek.", color = Color(0xFF9CA3AF))
+                    Text("No projects yet.", color = Color(0xFF9CA3AF))
                 }
             } else {
                 LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -86,46 +86,46 @@ private fun ProjectListScreen(onOpen: (String) -> Unit) {
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(project.name, color = Color.White, fontWeight = FontWeight.SemiBold)
-                                Text(if (project.sourceUri.isBlank()) "Belum ada media" else "Proyek tersimpan", color = Color(0xFF9CA3AF), fontSize = 11.sp)
+                                Text(if (project.sourceUri.isBlank()) "No media added" else "Project saved", color = Color(0xFF9CA3AF), fontSize = 11.sp)
                             }
-                            TextButton(onClick = { onOpen(project.id) }) { Text("Buka") }
-                            TextButton(onClick = { renameTarget = project; renameValue = project.name }) { Text("Nama") }
-                            TextButton(onClick = { deleteTarget = project }) { Text("Hapus", color = Color(0xFFF87171)) }
+                            TextButton(onClick = { onOpen(project.id) }) { Text("Open") }
+                            TextButton(onClick = { renameTarget = project; renameValue = project.name }) { Text("Rename") }
+                            TextButton(onClick = { deleteTarget = project }) { Text("Delete", color = Color(0xFFF87171)) }
                         }
                     }
                 }
             }
-            Button(onClick = { newName = ""; createDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("Tambah Proyek") }
+            Button(onClick = { newName = ""; createDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("Add Project") }
         }
     }
     if (createDialog) AlertDialog(
         onDismissRequest = { createDialog = false },
-        title = { Text("Nama Proyek") },
-        text = { OutlinedTextField(value = newName, onValueChange = { newName = it }, singleLine = true, label = { Text("Nama proyek") }) },
+        title = { Text("Project Name") },
+        text = { OutlinedTextField(value = newName, onValueChange = { newName = it }, singleLine = true, label = { Text("Project name") }) },
         confirmButton = { TextButton(enabled = newName.isNotBlank(), onClick = {
             runCatching { store.create(newName.trim(), "", "9:16") }.onSuccess { created -> projects = store.list(); createDialog = false; onOpen(created.id) }
-        }) { Text("Buat") } },
-        dismissButton = { TextButton(onClick = { createDialog = false }) { Text("Batal") } }
+        }) { Text("Create") } },
+        dismissButton = { TextButton(onClick = { createDialog = false }) { Text("Cancel") } }
     )
     if (renameTarget != null) AlertDialog(
         onDismissRequest = { renameTarget = null },
-        title = { Text("Ganti nama proyek") },
+        title = { Text("Rename Project") },
         text = { OutlinedTextField(value = renameValue, onValueChange = { renameValue = it }, singleLine = true) },
         confirmButton = { TextButton(enabled = renameValue.isNotBlank(), onClick = {
             renameTarget?.let { target -> runCatching { store.update(target.copy(name = renameValue.trim())) }.onSuccess { projects = store.list() } }
             renameTarget = null
-        }) { Text("Simpan") } },
-        dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("Batal") } }
+        }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("Cancel") } }
     )
     if (deleteTarget != null) AlertDialog(
         onDismissRequest = { deleteTarget = null },
-        title = { Text("Hapus proyek?") },
-        text = { Text("Video sumber dan hasil render tidak ikut dihapus.") },
+        title = { Text("Delete Project?") },
+        text = { Text("Source videos and rendered files will not be deleted.") },
         confirmButton = { TextButton(onClick = {
             deleteTarget?.let { store.delete(it.id) }
             projects = store.list()
             deleteTarget = null
-        }) { Text("Hapus", color = Color(0xFFF87171)) } },
-        dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Batal") } }
+        }) { Text("Delete", color = Color(0xFFF87171)) } },
+        dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } }
     )
 }
