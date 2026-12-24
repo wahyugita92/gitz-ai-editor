@@ -1883,56 +1883,57 @@ private fun GitzHome() {
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         AppText("Font", color = Muted, fontSize = 11.sp)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                            listOf(
-                                CaptionFontPreset.POPPINS_SEMIBOLD,
-                                CaptionFontPreset.MONTSERRAT,
-                                CaptionFontPreset.INTER,
-                                CaptionFontPreset.ROBOTO_CONDENSED
-                            ).forEach { font ->
+                        Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                            CaptionFontPreset.values().forEach { font ->
                                 TextButton(
                                     onClick = { captionStyle = captionStyle.copy(font = font) },
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
                                     AppText(
-                                        (if (captionStyle.font == font) "✓ " else "") + font.displayName,
-                                        fontSize = 9.sp
+                                        (if (captionStyle.font == font) "✓  " else "     ") + font.displayName,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        fontSize = 13.sp,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Start
                                     )
                                 }
                             }
                         }
                         AppText("Animation", color = Muted, fontSize = 11.sp)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
                             listOf(
-                                CaptionAnimationMode.WORD_HIGHLIGHT to "Active word",
-                                CaptionAnimationMode.WORD_REPLACE to "One word",
-                                CaptionAnimationMode.WORD_ACCUMULATE to "Progressive"
+                                CaptionAnimationMode.WORD_HIGHLIGHT to "Word Highlight (Active Word)",
+                                CaptionAnimationMode.WORD_REPLACE to "Word Replace (One Word)",
+                                CaptionAnimationMode.WORD_ACCUMULATE to "Word Accumulate (Progressive)"
                             ).forEach { (mode, label) ->
                                 TextButton(
                                     onClick = { captionStyle = captionStyle.copy(animation = mode) },
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
                                     AppText(
-                                        (if (captionStyle.animation == mode) "✓ " else "") + label,
-                                        fontSize = 9.sp
+                                        (if (captionStyle.animation == mode) "✓  " else "     ") + label,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        fontSize = 13.sp,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Start
                                     )
                                 }
                             }
                         }
                         AppText("Position", color = Muted, fontSize = 11.sp)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
                             listOf(
-                                CaptionPosition.TOP_CENTER to "Top",
+                                CaptionPosition.TOP_CENTER to "Top Center",
                                 CaptionPosition.CENTER to "Center",
-                                CaptionPosition.BOTTOM_CENTER to "Bottom"
+                                CaptionPosition.BOTTOM_CENTER to "Bottom Center"
                             ).forEach { (pos, label) ->
                                 TextButton(
                                     onClick = { captionStyle = captionStyle.copy(position = pos) },
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
                                     AppText(
-                                        (if (captionStyle.position == pos) "✓ " else "") + label,
-                                        fontSize = 10.sp
+                                        (if (captionStyle.position == pos) "✓  " else "     ") + label,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        fontSize = 13.sp,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Start
                                     )
                                 }
                             }
