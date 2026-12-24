@@ -94,7 +94,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Slider
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.produceState
@@ -201,6 +200,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             var appLanguage by remember { mutableStateOf(AppLanguageStore.read(this@MainActivity)) }
+            var appThemeMode by remember { mutableStateOf(AppThemeStore.read(this@MainActivity)) }
             ProvideAppLanguage(
                 language = appLanguage,
                 onLanguageChange = { selected ->
@@ -208,14 +208,12 @@ class MainActivity : ComponentActivity() {
                     AppLanguageStore.write(this@MainActivity, selected)
                 }
             ) {
-                MaterialTheme(
-                    colorScheme = darkColorScheme(
-                        primary = Accent,
-                        background = Background,
-                        surface = Panel,
-                        onBackground = Color.White,
-                        onSurface = Color.White
-                    )
+                ProvideAppTheme(
+                    mode = appThemeMode,
+                    onModeChange = { selected ->
+                        appThemeMode = selected
+                        AppThemeStore.write(this@MainActivity, selected)
+                    }
                 ) { GitzHome() }
             }
         }
