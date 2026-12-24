@@ -76,7 +76,7 @@ private val indonesianText = mapOf(
     "Only temporary files will be deleted. Projects, source videos, rendered MP4 files, settings, and the Groq API key will remain safe." to "Hanya file sementara yang akan dihapus. Proyek, video sumber, file MP4 hasil render, pengaturan, dan Groq API key tetap aman.",
     "API key removed." to "API key dihapus.",
     "API key saved. Starting Auto Captions..." to "API key disimpan. Memulai Auto Captions...",
-    "Video processed successfully" to "Video berhasil diproses"
+    "Video processed successfully" to "Video berhasil diproses",
     "Select Media" to "Pilih Media",
     "Video Overlay Settings" to "Pengaturan Overlay Video",
     "Image Overlay Settings" to "Pengaturan Overlay Gambar",
