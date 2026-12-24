@@ -39,11 +39,11 @@ object VideoAudioChunkDecoder {
                     break
                 }
             }
-            check(audioTrack >= 0 && audioFormat != null) { "Video tidak memiliki audio" }
+            check(audioTrack >= 0 && audioFormat != null) { "The video has no audio" }
             extractor.selectTrack(audioTrack)
 
             val mime = audioFormat.getString(MediaFormat.KEY_MIME)
-                ?: error("Format audio tidak dikenal")
+                ?: error("Unknown audio format")
             // Prefer a software audio decoder when available. On older phones,
             // decoding the soundtrack with a hardware codec at the same time as
             // ExoPlayer decodes video can stall the live preview during Auto Caption.
@@ -89,7 +89,7 @@ object VideoAudioChunkDecoder {
                     val inputIndex = codec.dequeueInputBuffer(TIMEOUT_US)
                     if (inputIndex >= 0) {
                         val inputBuffer = codec.getInputBuffer(inputIndex)
-                            ?: error("Buffer input decoder tidak tersedia")
+                            ?: error("Decoder input buffer is unavailable")
                         inputBuffer.clear()
                         val size = extractor.readSampleData(inputBuffer, 0)
                         if (size < 0) {
