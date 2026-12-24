@@ -32,7 +32,7 @@ object SilenceAutoEditor {
         } finally {
             retriever.release()
         }
-        require(durationMs > 0L) { "Durasi video tidak terbaca." }
+        require(durationMs > 0L) { "Unable to read video duration." }
 
         val extractor = MediaExtractor()
         var decoder: MediaCodec? = null
@@ -49,7 +49,7 @@ object SilenceAutoEditor {
                     break
                 }
             }
-            require(audioTrack >= 0 && audioFormat != null) { "Video ini tidak memiliki audio untuk dianalisis." }
+            require(audioTrack >= 0 && audioFormat != null) { "This video has no audio to analyze." }
             extractor.selectTrack(audioTrack)
             val mime = audioFormat.getString(MediaFormat.KEY_MIME)!!
             decoder = MediaCodec.createDecoderByType(mime)
@@ -181,12 +181,12 @@ object SilenceAutoEditor {
         zoomKeyframes: List<ZoomKeyframe> = emptyList(),
         overlayClips: List<OverlayClip> = emptyList()
     ): List<EditedMediaItem> {
-        require(footage.isNotEmpty()) { "Tambahkan minimal satu footage." }
+        require(footage.isNotEmpty()) { "Add at least one clip." }
         val unsupportedTransitions = transitionConfigs.values
             .filter { it.durationMs > 0 && it.style !in setOf("Dip to Black", "Dip to White", "Flash", "Film Burn 1", "Film Burn 2", "Light Leak 1", "Light Leak 2") }
             .map { it.style }.distinct()
         require(unsupportedTransitions.isEmpty()) {
-            "Efek ${unsupportedTransitions.joinToString(", ")} belum tersedia untuk render. Pilih salah satu dari 7 transisi yang tersedia atau Cut."
+            "Effects ${unsupportedTransitions.joinToString(", ")} are not available for rendering. Choose one of the 7 available transitions or Cut."
         }
         val renderSegments = footage.mapIndexed { index, clip ->
             OverlayRenderSegment(clip.id, footage.take(index).sumOf { it.durationMs }, clip.durationMs)
