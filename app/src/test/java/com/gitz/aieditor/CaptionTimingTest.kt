@@ -230,6 +230,62 @@ class CaptionTimingTest {
     }
 
 
+    @org.junit.Test
+    fun interleavedPermanentIdsRemainSingleNavigationBlocks() {
+        val words = listOf(
+            CaptionWord("A1", 0L, 120L, "block-a"),
+            CaptionWord("B1", 40L, 90L, "block-b"),
+            CaptionWord("A2", 130L, 220L, "block-a"),
+            CaptionWord("C1", 260L, 320L, "block-c")
+        )
+
+        val blocks = buildCaptionBlocksById(words)
+
+        org.junit.Assert.assertEquals(listOf("block-a", "block-b", "block-c"), blocks.map { it.id })
+        org.junit.Assert.assertEquals(listOf("A1", "A2"), blocks[0].words.map { it.text })
+        org.junit.Assert.assertEquals("block-b", adjacentCaptionBlockId(blocks, "block-a", 1))
+        org.junit.Assert.assertEquals("block-c", adjacentCaptionBlockId(blocks, "block-b", 1))
+    }
+
+    @org.junit.Test
+    fun editingInterleavedBlockChangesOnlyThatPermanentId() {
+        val source = listOf(
+            CaptionWord("A1", 0L, 100L, "block-a"),
+            CaptionWord("B1", 40L, 90L, "block-b"),
+            CaptionWord("A2", 100L, 200L, "block-a"),
+            CaptionWord("C1", 250L, 300L, "block-c")
+        )
+
+        val updated = replaceCaptionBlockText(source, "block-a", "A baru tambahan")
+        val blocks = buildCaptionBlocksById(updated)
+
+        org.junit.Assert.assertEquals("A baru tambahan", blocks.first { it.id == "block-a" }.text)
+        org.junit.Assert.assertEquals("B1", blocks.first { it.id == "block-b" }.text)
+        org.junit.Assert.assertEquals("C1", blocks.first { it.id == "block-c" }.text)
+        org.junit.Assert.assertEquals(40L, blocks.first { it.id == "block-b" }.startMs)
+        org.junit.Assert.assertEquals(90L, blocks.first { it.id == "block-b" }.endMs)
+        org.junit.Assert.assertEquals(250L, blocks.first { it.id == "block-c" }.startMs)
+        org.junit.Assert.assertEquals(300L, blocks.first { it.id == "block-c" }.endMs)
+        org.junit.Assert.assertTrue(updated.filter { it.blockId == "block-a" }.all { it.blockId == "block-a" })
+    }
+
+    @org.junit.Test
+    fun repeatedNavigationAfterSaveUsesWholeBlockIds() {
+        val source = listOf(
+            CaptionWord("A1", 0L, 100L, "block-a"),
+            CaptionWord("B1", 40L, 90L, "block-b"),
+            CaptionWord("A2", 100L, 200L, "block-a"),
+            CaptionWord("C1", 250L, 300L, "block-c")
+        )
+        val edited = replaceCaptionBlockText(source, "block-a", "A baru")
+        val afterSave = buildCaptionBlocksById(edited)
+
+        org.junit.Assert.assertEquals("block-b", adjacentCaptionBlockId(afterSave, "block-a", 1))
+        org.junit.Assert.assertEquals("block-a", adjacentCaptionBlockId(afterSave, "block-b", -1))
+        org.junit.Assert.assertEquals("block-c", adjacentCaptionBlockId(afterSave, "block-b", 1))
+        org.junit.Assert.assertEquals("A baru", afterSave.first { it.id == "block-a" }.text)
+    }
+
 }
 
 
