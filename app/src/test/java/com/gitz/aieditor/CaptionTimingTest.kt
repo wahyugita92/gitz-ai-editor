@@ -234,3 +234,38 @@ class CaptionTimingTest {
 
 
 }
+
+
+class CaptionBlockIdentityTest {
+    @org.junit.Test
+    fun editingWordCountKeepsBlockIdsAndNeighborBlocksUnchanged() {
+        val source = listOf(
+            CaptionWord("Satu", 0L, 100L, "block-a"),
+            CaptionWord("dua.", 100L, 200L, "block-a"),
+            CaptionWord("Tetap", 300L, 400L, "block-b"),
+            CaptionWord("utuh.", 400L, 500L, "block-b")
+        )
+        val updated = replaceCaptionLineText(source, 0, "Satu kata tambahan.", 3)
+        val lines = buildCaptionLines(updated, 3)
+
+        org.junit.Assert.assertEquals(listOf("block-a", "block-b"), lines.map { it.id })
+        org.junit.Assert.assertEquals("Satu kata tambahan.", lines[0].text)
+        org.junit.Assert.assertEquals("Tetap utuh.", lines[1].text)
+        org.junit.Assert.assertEquals(300L, lines[1].startMs)
+        org.junit.Assert.assertEquals(500L, lines[1].endMs)
+    }
+
+    @org.junit.Test
+    fun legacyCaptionWordsReceiveStableIdsOnce() {
+        val legacy = listOf(
+            CaptionWord("Satu", 0L, 100L),
+            CaptionWord("dua.", 100L, 200L),
+            CaptionWord("Tiga", 300L, 400L)
+        )
+        val migrated = ensureCaptionBlockIds(legacy, 2)
+        val migratedAgain = ensureCaptionBlockIds(migrated, 2)
+
+        org.junit.Assert.assertTrue(migrated.all { it.blockId.isNotBlank() })
+        org.junit.Assert.assertEquals(migrated.map { it.blockId }, migratedAgain.map { it.blockId })
+    }
+}
