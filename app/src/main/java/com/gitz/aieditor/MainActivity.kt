@@ -2491,7 +2491,7 @@ private fun GitzHome() {
                     val index = editingCaptionLineIndex
                     if (index != null) {
                         runCatching {
-                            replaceCaptionLineText(captionWords, index, editingCaptionLineText)
+                            replaceCaptionLineText(captionWords, index, editingCaptionLineText, captionStyle.wordsPerLine)
                         }.onSuccess { updated ->
                             captionWords = updated
                             captionStatus = "Captions text updated."
