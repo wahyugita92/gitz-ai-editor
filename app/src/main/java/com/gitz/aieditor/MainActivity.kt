@@ -623,7 +623,7 @@ private fun GitzHome() {
                 mainHandler.post {
                     // Updating captionWords recomposes the overlay directly. Do not restart ExoPlayer:
                     // older devices can stall while preparing the same video again.
-                    captionWords = words
+                    captionWords = ensureCaptionBlockIds(words, captionStyle.wordsPerLine)
                     captionBusy = false
                     captionStatus = if (words.isEmpty()) {
                         "No speech was detected for captions. Try a video with clearer audio."
@@ -1403,7 +1403,7 @@ private fun GitzHome() {
             val state = org.json.JSONObject()
                 .put("captionWords", org.json.JSONArray().apply {
                     captionWords.forEach { word ->
-                        put(org.json.JSONObject().put("text", word.text).put("startMs", word.startMs).put("endMs", word.endMs))
+                        put(org.json.JSONObject().put("text", word.text).put("startMs", word.startMs).put("endMs", word.endMs).put("blockId", word.blockId))
                     }
                 })
                 .put("captionFont", captionStyle.font.name)
@@ -1786,7 +1786,8 @@ private fun GitzHome() {
                                                     val text = item.optString("text")
                                                     val start = item.optLong("startMs", 0L)
                                                     val end = item.optLong("endMs", 0L)
-                                                    if (text.isNotBlank() && end > start) add(CaptionWord(text, start, end))
+                                                    val blockId = item.optString("blockId")
+                                                    if (text.isNotBlank() && end > start) add(CaptionWord(text, start, end, blockId))
                                                 }
                                             }
                                         }.orEmpty()
@@ -1816,7 +1817,7 @@ private fun GitzHome() {
                                         videoUri = uri
                                         activeProjectId = project.id
                                         format = project.outputFormat
-                                        captionWords = restoredWords
+                                        captionWords = ensureCaptionBlockIds(restoredWords, state.optInt("captionWordsPerLine", 3).coerceIn(1, 10))
                                         captionStyle = CaptionStyleConfig(
                                             font = runCatching { CaptionFontPreset.valueOf(state.optString("captionFont")) }.getOrDefault(CaptionFontPreset.POPPINS_SEMIBOLD),
                                             animation = runCatching { CaptionAnimationMode.valueOf(state.optString("captionAnimation")) }.getOrDefault(CaptionAnimationMode.WORD_HIGHLIGHT),
