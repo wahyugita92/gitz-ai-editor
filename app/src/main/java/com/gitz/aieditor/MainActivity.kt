@@ -416,7 +416,7 @@ private fun GitzHome() {
     var captionColorMenuOpen by remember { mutableStateOf(false) }
     var groqSettingsExpanded by remember { mutableStateOf(false) }
     var customCaptionColorHex by remember { mutableStateOf("FFD54F") }
-    var editingCaptionLineIndex by remember { mutableStateOf<Int?>(null) }
+    var editingCaptionBlockId by remember { mutableStateOf<String?>(null) }
     var editingCaptionLineText by remember { mutableStateOf("") }
     var editingCaptionLineOriginalText by remember { mutableStateOf("") }
     var voiceEnhancementStrength by remember { mutableStateOf(0.8f) }
@@ -441,8 +441,9 @@ private fun GitzHome() {
         buildCaptionLines(captionWords, captionStyle.wordsPerLine)
     }
     fun saveCaptionDraft(): Boolean {
-        val index = editingCaptionLineIndex ?: return false
+        val blockId = editingCaptionBlockId ?: return false
         val currentLines = buildCaptionLines(captionWords, captionStyle.wordsPerLine)
+        val index = currentLines.indexOfFirst { it.id == blockId }
         val currentLine = currentLines.getOrNull(index) ?: return false
         if (editingCaptionLineText == editingCaptionLineOriginalText) return true
         return runCatching {
@@ -450,11 +451,10 @@ private fun GitzHome() {
         }.onSuccess { updated ->
             captionWords = updated
             val updatedLines = buildCaptionLines(updated, captionStyle.wordsPerLine)
-            val resolvedIndex = updatedLines.indexOfFirst { it.startMs == currentLine.startMs }
-                .takeIf { it >= 0 }
-                ?: (index.coerceAtMost((updatedLines.size - 1).coerceAtLeast(0)))
-            editingCaptionLineIndex = resolvedIndex
-            editingCaptionLineText = updatedLines.getOrNull(resolvedIndex)?.text.orEmpty()
+            val resolvedLine = updatedLines.firstOrNull { it.id == currentLine.id }
+                ?: return@onSuccess
+            editingCaptionBlockId = resolvedLine.id
+            editingCaptionLineText = resolvedLine.text
             editingCaptionLineOriginalText = editingCaptionLineText
             captionStatus = "Captions text updated."
         }.onFailure { error ->
@@ -1222,7 +1222,7 @@ private fun GitzHome() {
                 onCaptionWordTap = { word ->
                     val lineIndex = transcriptLines.indexOfFirst { line -> line.words.contains(word) }
                     if (lineIndex >= 0) {
-                        editingCaptionLineIndex = lineIndex
+                        editingCaptionBlockId = transcriptLines[lineIndex].id
                         editingCaptionLineText = transcriptLines[lineIndex].text
                         editingCaptionLineOriginalText = transcriptLines[lineIndex].text
                     }
@@ -2493,12 +2493,13 @@ private fun GitzHome() {
         )
     }
 
-    if (editingCaptionLineIndex != null) {
-        val currentEditIndex = editingCaptionLineIndex ?: 0
+    if (editingCaptionBlockId != null) {
         val currentEditLines = transcriptLines
+        val currentEditIndex = currentEditLines.indexOfFirst { it.id == editingCaptionBlockId }
+        if (currentEditIndex < 0) editingCaptionBlockId = null
         val hasUnsavedCaptionChanges = editingCaptionLineText != editingCaptionLineOriginalText
         AlertDialog(
-            onDismissRequest = { editingCaptionLineIndex = null },
+            onDismissRequest = { editingCaptionBlockId = null },
             title = { AppText("Edit Captions Text") },
             text = {
                 Column {
@@ -2519,10 +2520,10 @@ private fun GitzHome() {
                         enabled = currentEditIndex > 0,
                         onClick = {
                             if (saveCaptionDraft()) {
-                                val target = (editingCaptionLineIndex ?: currentEditIndex) - 1
+                                val target = currentEditIndex - 1
                                 val lines = buildCaptionLines(captionWords, captionStyle.wordsPerLine)
                                 if (target in lines.indices) {
-                                    editingCaptionLineIndex = target
+                                    editingCaptionBlockId = lines[target].id
                                     editingCaptionLineText = lines[target].text
                                     editingCaptionLineOriginalText = lines[target].text
                                 }
@@ -2533,10 +2534,10 @@ private fun GitzHome() {
                         enabled = currentEditIndex < currentEditLines.lastIndex,
                         onClick = {
                             if (saveCaptionDraft()) {
-                                val target = (editingCaptionLineIndex ?: currentEditIndex) + 1
+                                val target = currentEditIndex + 1
                                 val lines = buildCaptionLines(captionWords, captionStyle.wordsPerLine)
                                 if (target in lines.indices) {
-                                    editingCaptionLineIndex = target
+                                    editingCaptionBlockId = lines[target].id
                                     editingCaptionLineText = lines[target].text
                                     editingCaptionLineOriginalText = lines[target].text
                                 }
@@ -2550,7 +2551,7 @@ private fun GitzHome() {
                             contentColor = Color.White
                         )
                     ) { AppText("Save") }
-                    TextButton(onClick = { editingCaptionLineIndex = null }) { AppText("Exit") }
+                    TextButton(onClick = { editingCaptionBlockId = null }) { AppText("Exit") }
                 }
             },
             containerColor = Panel,
