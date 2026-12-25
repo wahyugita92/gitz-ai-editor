@@ -2495,7 +2495,7 @@ private fun GitzHome() {
 
     if (editingCaptionBlockId != null) {
         val currentEditLines = transcriptLines
-        val currentEditIndex = currentEditLines.indexOfFirst { it.id == editingCaptionBlockId }
+        val currentEditIndex = captionBlockIndex(currentEditLines, editingCaptionBlockId.orEmpty())
         if (currentEditIndex < 0) editingCaptionBlockId = null
         val hasUnsavedCaptionChanges = editingCaptionLineText != editingCaptionLineOriginalText
         AlertDialog(
@@ -2517,29 +2517,41 @@ private fun GitzHome() {
             confirmButton = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(
-                        enabled = currentEditIndex > 0,
+                        enabled = adjacentCaptionBlockId(
+                            currentEditLines, editingCaptionBlockId.orEmpty(), -1
+                        ) != null,
                         onClick = {
                             if (saveCaptionDraft()) {
-                                val target = currentEditIndex - 1
-                                val lines = buildCaptionLines(captionWords, captionStyle.wordsPerLine)
-                                if (target in lines.indices) {
-                                    editingCaptionBlockId = lines[target].id
-                                    editingCaptionLineText = lines[target].text
-                                    editingCaptionLineOriginalText = lines[target].text
+                                val linesAfterSave = buildCaptionLines(captionWords, captionStyle.wordsPerLine)
+                                val savedBlockId = editingCaptionBlockId
+                                val targetId = savedBlockId?.let {
+                                    adjacentCaptionBlockId(linesAfterSave, it, -1)
+                                }
+                                val targetLine = targetId?.let { id -> linesAfterSave.firstOrNull { it.id == id } }
+                                if (targetLine != null) {
+                                    editingCaptionBlockId = targetLine.id
+                                    editingCaptionLineText = targetLine.text
+                                    editingCaptionLineOriginalText = targetLine.text
                                 }
                             }
                         }
                     ) { AppText("Previous") }
                     TextButton(
-                        enabled = currentEditIndex < currentEditLines.lastIndex,
+                        enabled = adjacentCaptionBlockId(
+                            currentEditLines, editingCaptionBlockId.orEmpty(), 1
+                        ) != null,
                         onClick = {
                             if (saveCaptionDraft()) {
-                                val target = currentEditIndex + 1
-                                val lines = buildCaptionLines(captionWords, captionStyle.wordsPerLine)
-                                if (target in lines.indices) {
-                                    editingCaptionBlockId = lines[target].id
-                                    editingCaptionLineText = lines[target].text
-                                    editingCaptionLineOriginalText = lines[target].text
+                                val linesAfterSave = buildCaptionLines(captionWords, captionStyle.wordsPerLine)
+                                val savedBlockId = editingCaptionBlockId
+                                val targetId = savedBlockId?.let {
+                                    adjacentCaptionBlockId(linesAfterSave, it, 1)
+                                }
+                                val targetLine = targetId?.let { id -> linesAfterSave.firstOrNull { it.id == id } }
+                                if (targetLine != null) {
+                                    editingCaptionBlockId = targetLine.id
+                                    editingCaptionLineText = targetLine.text
+                                    editingCaptionLineOriginalText = targetLine.text
                                 }
                             }
                         }
