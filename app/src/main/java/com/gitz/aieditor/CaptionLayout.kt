@@ -7,7 +7,8 @@ package com.gitz.aieditor
 data class CaptionLine(
     val words: List<CaptionWord>,
     val startMs: Long,
-    val endMs: Long
+    val endMs: Long,
+    val id: String = words.firstOrNull()?.blockId.orEmpty()
 ) {
     val text: String get() = words.joinToString(" ") { it.text }
 }
@@ -19,12 +20,31 @@ data class CaptionLine(
  */
 fun buildCaptionLines(
     words: List<CaptionWord>,
-    wordsPerLine: Int = 6
+    wordsPerLine: Int = 6,
+    useStoredBlocks: Boolean = true
 ): List<CaptionLine> {
     require(wordsPerLine in 1..10) { "Words per line must be between 1 and 10" }
     if (words.isEmpty()) return emptyList()
 
     val ordered = words.sortedWith(compareBy<CaptionWord> { it.startMs }.thenBy { it.endMs })
+    if (useStoredBlocks && ordered.all { it.blockId.isNotBlank() }) {
+        val result = mutableListOf<CaptionLine>()
+        var current = mutableListOf<CaptionWord>()
+        var currentId = ""
+        fun flushStored() {
+            if (current.isNotEmpty()) {
+                result += CaptionLine(current.toList(), current.first().startMs, current.last().endMs, currentId)
+                current = mutableListOf()
+            }
+        }
+        ordered.forEach { word ->
+            if (current.isNotEmpty() && word.blockId != currentId) flushStored()
+            if (current.isEmpty()) currentId = word.blockId
+            current += word
+        }
+        flushStored()
+        return result
+    }
     // Whisper can return overlapping word intervals. Trim each word at the
     // next word's start so only one timed word can be active at a time.
     // If two words share a start time, keep the later-ending recognition.
@@ -48,7 +68,8 @@ fun buildCaptionLines(
             result += CaptionLine(
                 words = current.toList(),
                 startMs = current.first().startMs,
-                endMs = current.last().endMs
+                endMs = current.last().endMs,
+                id = current.first().blockId
             )
             current = mutableListOf()
         }
@@ -135,7 +156,7 @@ fun mapCaptionWordsToClip(
         } else {
             val localStart = (word.startMs - clipStartMs).coerceAtLeast(0L)
             val localEnd = (word.endMs - clipStartMs).coerceAtMost(clipEndMs - clipStartMs)
-            if (localEnd > localStart) CaptionWord(word.text, localStart, localEnd) else null
+            if (localEnd > localStart) word.copy(startMs = localStart, endMs = localEnd) else null
         }
     }
 }
@@ -158,7 +179,7 @@ fun replaceCaptionLineText(
     val replacement = when {
         tokens.isEmpty() -> emptyList()
         tokens.size == line.words.size -> tokens.mapIndexed { index, token ->
-            CaptionWord(token, line.words[index].startMs, line.words[index].endMs)
+            CaptionWord(token, line.words[index].startMs, line.words[index].endMs, line.id)
         }
         else -> {
             val duration = line.endMs - line.startMs
@@ -166,7 +187,7 @@ fun replaceCaptionLineText(
             tokens.mapIndexed { index, token ->
                 val start = line.startMs + duration * index / tokens.size
                 val end = line.startMs + duration * (index + 1) / tokens.size
-                CaptionWord(token, start, end)
+                CaptionWord(token, start, end, line.id)
             }
         }
     }
