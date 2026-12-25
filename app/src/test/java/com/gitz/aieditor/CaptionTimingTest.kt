@@ -166,6 +166,32 @@ class CaptionTimingTest {
     }
 
     @Test
+    fun manualCaptionEditUsesConfiguredWordsPerLineGrouping() {
+        val source = listOf(
+            CaptionWord("satu", 0L, 100L),
+            CaptionWord("dua", 100L, 200L),
+            CaptionWord("tiga", 200L, 300L),
+            CaptionWord("empat", 300L, 400L),
+            CaptionWord("lima", 400L, 500L),
+            CaptionWord("enam", 500L, 600L),
+            CaptionWord("tujuh", 600L, 700L)
+        )
+
+        assertEquals(
+            listOf(
+                CaptionWord("satu", 0L, 100L),
+                CaptionWord("dua", 100L, 200L),
+                CaptionWord("tiga", 200L, 300L),
+                CaptionWord("EMPAT", 300L, 400L),
+                CaptionWord("LIMA", 400L, 500L),
+                CaptionWord("ENAM", 500L, 600L),
+                CaptionWord("tujuh", 600L, 700L)
+            ),
+            replaceCaptionLineText(source, 1, "EMPAT LIMA ENAM", wordsPerLine = 3)
+        )
+    }
+
+    @Test
     fun emptyManualCaptionEditRemovesSelectedLine() {
         val source = listOf(
             CaptionWord("hapus", 100L, 200L),
