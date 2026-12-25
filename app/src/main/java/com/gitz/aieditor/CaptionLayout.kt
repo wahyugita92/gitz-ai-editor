@@ -148,9 +148,10 @@ fun mapCaptionWordsToClip(
 fun replaceCaptionLineText(
     words: List<CaptionWord>,
     lineIndex: Int,
-    replacementText: String
+    replacementText: String,
+    wordsPerLine: Int = 6
 ): List<CaptionWord> {
-    val lines = buildCaptionLines(words)
+    val lines = buildCaptionLines(words, wordsPerLine)
     require(lineIndex in lines.indices) { "Caption line index is out of range" }
     val line = lines[lineIndex]
     val tokens = replacementText.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
