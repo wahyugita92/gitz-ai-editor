@@ -201,8 +201,7 @@ object SilenceAutoEditor {
             val localCaptionWords = if (clip.mediaType == FootageMediaType.IMAGE) emptyList() else captionWords.mapNotNull { word ->
                 val overlapStart = maxOf(word.startMs, clipStartOnTimeline)
                 val overlapEnd = minOf(word.endMs, clipEndOnTimeline)
-                if (overlapEnd <= overlapStart) null else CaptionWord(
-                    text = word.text,
+                if (overlapEnd <= overlapStart) null else word.copy(
                     startMs = clip.trimStartMs + (overlapStart - clipStartOnTimeline),
                     endMs = clip.trimStartMs + (overlapEnd - clipStartOnTimeline)
                 )
