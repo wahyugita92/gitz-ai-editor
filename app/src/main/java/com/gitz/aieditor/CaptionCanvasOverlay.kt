@@ -22,10 +22,9 @@ class CaptionCanvasOverlay(
     private val localLines = buildCaptionLines(sourceWords, captionStyle.wordsPerLine)
     private val sequenceLines = buildCaptionLines(
         sourceWords.map { word ->
-            CaptionWord(
-                word.text,
-                word.startMs + sequenceStartMs,
-                word.endMs + sequenceStartMs
+            word.copy(
+                startMs = word.startMs + sequenceStartMs,
+                endMs = word.endMs + sequenceStartMs
             )
         },
         captionStyle.wordsPerLine
