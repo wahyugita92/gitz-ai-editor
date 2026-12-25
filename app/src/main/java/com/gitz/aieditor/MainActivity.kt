@@ -442,19 +442,17 @@ private fun GitzHome() {
     }
     fun saveCaptionDraft(): Boolean {
         val blockId = editingCaptionBlockId ?: return false
-        val currentLines = buildCaptionLines(captionWords, captionStyle.wordsPerLine)
-        val index = currentLines.indexOfFirst { it.id == blockId }
-        val currentLine = currentLines.getOrNull(index) ?: return false
+        val currentBlock = buildCaptionBlocksById(captionWords).firstOrNull { it.id == blockId }
+            ?: return false
         if (editingCaptionLineText == editingCaptionLineOriginalText) return true
         return runCatching {
-            replaceCaptionLineText(captionWords, index, editingCaptionLineText, captionStyle.wordsPerLine)
+            replaceCaptionBlockText(captionWords, blockId, editingCaptionLineText)
         }.onSuccess { updated ->
             captionWords = updated
-            val updatedLines = buildCaptionLines(updated, captionStyle.wordsPerLine)
-            val resolvedLine = updatedLines.firstOrNull { it.id == currentLine.id }
+            val resolvedBlock = buildCaptionBlocksById(updated).firstOrNull { it.id == currentBlock.id }
                 ?: return@onSuccess
-            editingCaptionBlockId = resolvedLine.id
-            editingCaptionLineText = resolvedLine.text
+            editingCaptionBlockId = resolvedBlock.id
+            editingCaptionLineText = resolvedBlock.text
             editingCaptionLineOriginalText = editingCaptionLineText
             captionStatus = "Captions text updated."
         }.onFailure { error ->
@@ -2494,7 +2492,7 @@ private fun GitzHome() {
     }
 
     if (editingCaptionBlockId != null) {
-        val currentEditLines = transcriptLines
+        val currentEditLines = buildCaptionBlocksById(captionWords)
         val currentEditIndex = captionBlockIndex(currentEditLines, editingCaptionBlockId.orEmpty())
         if (currentEditIndex < 0) editingCaptionBlockId = null
         val hasUnsavedCaptionChanges = editingCaptionLineText != editingCaptionLineOriginalText
@@ -2522,7 +2520,7 @@ private fun GitzHome() {
                         ) != null,
                         onClick = {
                             if (saveCaptionDraft()) {
-                                val linesAfterSave = buildCaptionLines(captionWords, captionStyle.wordsPerLine)
+                                val linesAfterSave = buildCaptionBlocksById(captionWords)
                                 val savedBlockId = editingCaptionBlockId
                                 val targetId = savedBlockId?.let {
                                     adjacentCaptionBlockId(linesAfterSave, it, -1)
