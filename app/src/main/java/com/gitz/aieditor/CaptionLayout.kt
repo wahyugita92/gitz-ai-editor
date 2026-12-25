@@ -82,10 +82,6 @@ fun replaceCaptionBlockText(
     }
 }
 
-/** Finds a caption block's current position using its permanent ID. */
-fun captionBlockIndex(lines: List<CaptionLine>, blockId: String): Int =
-    lines.indexOfFirst { it.id == blockId }
-
 /**
  * Converts Whisper word timestamps into readable caption lines.
  * Starts a new line at punctuation or the configured word limit.
