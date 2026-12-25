@@ -82,10 +82,15 @@ fun activeCaptionWordIndex(words: List<CaptionWord>, positionMs: Long): Int {
 fun ensureCaptionBlockIds(words: List<CaptionWord>, wordsPerLine: Int = 6): List<CaptionWord> {
     if (words.isEmpty() || words.all { it.blockId.isNotBlank() }) return words
     val legacyLines = buildCaptionLines(words, wordsPerLine, useStoredBlocks = false)
-    val byWord = HashMap<CaptionWord, String>()
+    val ids = MutableList(words.size) { "" }
     legacyLines.forEach { line ->
         val id = java.util.UUID.randomUUID().toString()
-        line.words.forEach { word -> byWord[word] = id }
+        line.words.forEach { word ->
+            val index = words.indices.firstOrNull { ids[it].isEmpty() && words[it] == word }
+            if (index != null) ids[index] = id
+        }
     }
-    return words.map { word -> word.copy(blockId = byWord[word] ?: java.util.UUID.randomUUID().toString()) }
+    return words.mapIndexed { index, word ->
+        word.copy(blockId = ids[index].ifBlank { java.util.UUID.randomUUID().toString() })
+    }
 }
