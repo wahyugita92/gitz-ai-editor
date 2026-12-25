@@ -265,7 +265,7 @@ class CaptionBlockIdentityTest {
         var currentId = "block-a"
         var lines = buildCaptionLines(words, 3)
 
-        org.junit.Assert.assertEquals(-1, captionBlockIndex(lines, currentId))
+        org.junit.Assert.assertEquals(0, captionBlockIndex(lines, currentId))
         org.junit.Assert.assertNull(adjacentCaptionBlockId(lines, currentId, -1))
         org.junit.Assert.assertEquals("block-b", adjacentCaptionBlockId(lines, currentId, 1))
 
