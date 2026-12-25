@@ -7,7 +7,8 @@ package com.gitz.aieditor
 data class CaptionWord(
     val text: String,
     val startMs: Long,
-    val endMs: Long
+    val endMs: Long,
+    val blockId: String = ""
 ) {
     init {
         require(text.isNotBlank()) { "Caption word must not be blank" }
@@ -74,4 +75,17 @@ object CaptionColorPresets {
 fun activeCaptionWordIndex(words: List<CaptionWord>, positionMs: Long): Int {
     if (positionMs < 0L) return -1
     return words.indexOfFirst { positionMs >= it.startMs && positionMs < it.endMs }
+}
+
+
+/** Assigns one persisted identity to each legacy caption line exactly once. */
+fun ensureCaptionBlockIds(words: List<CaptionWord>, wordsPerLine: Int = 6): List<CaptionWord> {
+    if (words.isEmpty() || words.all { it.blockId.isNotBlank() }) return words
+    val legacyLines = buildCaptionLines(words, wordsPerLine, useStoredBlocks = false)
+    val byWord = HashMap<CaptionWord, String>()
+    legacyLines.forEach { line ->
+        val id = java.util.UUID.randomUUID().toString()
+        line.words.forEach { word -> byWord[word] = id }
+    }
+    return words.map { word -> word.copy(blockId = byWord[word] ?: java.util.UUID.randomUUID().toString()) }
 }
