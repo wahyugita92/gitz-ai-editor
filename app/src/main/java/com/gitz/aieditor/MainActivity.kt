@@ -1218,11 +1218,11 @@ private fun GitzHome() {
                 },
                 captionWords = captionWords,
                 onCaptionWordTap = { word ->
-                    val lineIndex = transcriptLines.indexOfFirst { line -> line.words.contains(word) }
-                    if (lineIndex >= 0) {
-                        editingCaptionBlockId = transcriptLines[lineIndex].id
-                        editingCaptionLineText = transcriptLines[lineIndex].text
-                        editingCaptionLineOriginalText = transcriptLines[lineIndex].text
+                    val block = buildCaptionBlocksById(captionWords).firstOrNull { it.id == word.blockId }
+                    if (block != null) {
+                        editingCaptionBlockId = block.id
+                        editingCaptionLineText = block.text
+                        editingCaptionLineOriginalText = block.text
                     }
                 },
                 overlayClips = overlayTimeline.clips,
