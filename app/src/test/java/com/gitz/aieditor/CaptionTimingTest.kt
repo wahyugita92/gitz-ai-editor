@@ -192,6 +192,33 @@ class CaptionTimingTest {
     }
 
     @Test
+    fun manualCaptionEditKeepsOtherWordTimingWhenWordCountChangesAndAllowsRegrouping() {
+        val source = listOf(
+            CaptionWord("satu", 0L, 100L),
+            CaptionWord("dua", 100L, 200L),
+            CaptionWord("tiga", 300L, 400L),
+            CaptionWord("empat", 400L, 500L)
+        )
+
+        val updated = replaceCaptionLineText(source, 0, "baru satu tambahan", wordsPerLine = 2)
+
+        assertEquals(
+            listOf(
+                CaptionWord("baru", 0L, 66L),
+                CaptionWord("satu", 66L, 133L),
+                CaptionWord("tambahan", 133L, 200L),
+                CaptionWord("tiga", 300L, 400L),
+                CaptionWord("empat", 400L, 500L)
+            ),
+            updated
+        )
+        assertEquals(
+            listOf("baru satu", "tambahan tiga", "empat"),
+            buildCaptionLines(updated, wordsPerLine = 2).map { it.text }
+        )
+    }
+
+    @Test
     fun emptyManualCaptionEditRemovesSelectedLine() {
         val source = listOf(
             CaptionWord("hapus", 100L, 200L),
