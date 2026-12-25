@@ -13,6 +13,22 @@ data class CaptionLine(
     val text: String get() = words.joinToString(" ") { it.text }
 }
 
+/** Finds a caption's current position using its permanent block ID. */
+fun captionBlockIndex(lines: List<CaptionLine>, blockId: String): Int =
+    lines.indexOfFirst { it.id == blockId }
+
+/** Returns the adjacent block ID from the current ordering, or null at either boundary. */
+fun adjacentCaptionBlockId(
+    lines: List<CaptionLine>,
+    currentBlockId: String,
+    offset: Int
+): String? {
+    require(offset == -1 || offset == 1) { "Caption navigation offset must be -1 or 1" }
+    val currentIndex = captionBlockIndex(lines, currentBlockId)
+    if (currentIndex < 0) return null
+    return lines.getOrNull(currentIndex + offset)?.id
+}
+
 /**
  * Converts Whisper word timestamps into readable caption lines.
  * Starts a new line at punctuation or the configured word limit.
