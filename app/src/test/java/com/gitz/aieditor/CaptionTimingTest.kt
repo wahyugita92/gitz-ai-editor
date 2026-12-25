@@ -253,6 +253,42 @@ class CaptionBlockIdentityTest {
     }
 
     @org.junit.Test
+    fun repeatedCaptionNavigationUsesPermanentIdsAndCurrentOrder() {
+        val source = listOf(
+            CaptionWord("Satu", 0L, 100L, "block-a"),
+            CaptionWord("dua.", 100L, 200L, "block-a"),
+            CaptionWord("Tiga", 300L, 400L, "block-b"),
+            CaptionWord("empat.", 400L, 500L, "block-b"),
+            CaptionWord("Lima", 600L, 700L, "block-c")
+        )
+        var words = source
+        var currentId = "block-a"
+        var lines = buildCaptionLines(words, 3)
+
+        org.junit.Assert.assertEquals(-1, captionBlockIndex(lines, currentId))
+        org.junit.Assert.assertNull(adjacentCaptionBlockId(lines, currentId, -1))
+        org.junit.Assert.assertEquals("block-b", adjacentCaptionBlockId(lines, currentId, 1))
+
+        currentId = adjacentCaptionBlockId(lines, currentId, 1)!!
+        words = replaceCaptionLineText(words, captionBlockIndex(lines, currentId), "Tiga kata baru tambahan.", 3)
+        lines = buildCaptionLines(words, 3)
+        org.junit.Assert.assertEquals("Tiga kata baru tambahan.", lines[1].text)
+        org.junit.Assert.assertEquals("block-b", lines[1].id)
+        org.junit.Assert.assertEquals("block-a", adjacentCaptionBlockId(lines, currentId, -1))
+        org.junit.Assert.assertEquals("block-c", adjacentCaptionBlockId(lines, currentId, 1))
+
+        currentId = adjacentCaptionBlockId(lines, currentId, 1)!!
+        org.junit.Assert.assertEquals("block-c", currentId)
+        org.junit.Assert.assertNull(adjacentCaptionBlockId(lines, currentId, 1))
+
+        currentId = adjacentCaptionBlockId(lines, currentId, -1)!!
+        org.junit.Assert.assertEquals("block-b", currentId)
+        currentId = adjacentCaptionBlockId(lines, currentId, -1)!!
+        org.junit.Assert.assertEquals("block-a", currentId)
+        org.junit.Assert.assertNull(adjacentCaptionBlockId(lines, currentId, -1))
+    }
+
+    @org.junit.Test
     fun legacyCaptionWordsReceiveStableIdsOnce() {
         val legacy = listOf(
             CaptionWord("Satu", 0L, 100L),
