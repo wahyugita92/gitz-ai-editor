@@ -176,8 +176,8 @@ fun replaceCaptionLineText(
     require(lineIndex in lines.indices) { "Caption line index is out of range" }
     val line = lines[lineIndex]
     val tokens = replacementText.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+    require(tokens.isNotEmpty()) { "Caption text cannot be empty; keep the block identity intact" }
     val replacement = when {
-        tokens.isEmpty() -> emptyList()
         tokens.size == line.words.size -> tokens.mapIndexed { index, token ->
             CaptionWord(token, line.words[index].startMs, line.words[index].endMs, line.id)
         }
