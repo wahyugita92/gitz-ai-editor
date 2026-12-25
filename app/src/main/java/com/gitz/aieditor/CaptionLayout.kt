@@ -30,6 +30,63 @@ fun adjacentCaptionBlockId(
 }
 
 /**
+ * Builds one editing/navigation unit per permanent block ID.
+ * Unlike render lines, a block remains a single unit even when its word
+ * timestamps overlap words belonging to another block.
+ */
+fun buildCaptionBlocksById(words: List<CaptionWord>): List<CaptionLine> {
+    if (words.isEmpty()) return emptyList()
+    val identified = words.filter { it.blockId.isNotBlank() }
+    val groups = identified.groupBy { it.blockId }
+    return groups.map { (id, blockWords) ->
+        val orderedWords = blockWords.sortedWith(compareBy<CaptionWord> { it.startMs }.thenBy { it.endMs })
+        CaptionLine(
+            words = orderedWords,
+            startMs = orderedWords.minOf { it.startMs },
+            endMs = orderedWords.maxOf { it.endMs },
+            id = id
+        )
+    }.sortedWith(compareBy<CaptionLine> { it.startMs }.thenBy { it.endMs })
+}
+
+/** Replaces every word carrying [blockId], without touching neighboring block IDs. */
+fun replaceCaptionBlockText(
+    words: List<CaptionWord>,
+    blockId: String,
+    replacementText: String
+): List<CaptionWord> {
+    require(blockId.isNotBlank()) { "Caption block ID is required" }
+    val block = buildCaptionBlocksById(words).firstOrNull { it.id == blockId }
+        ?: throw IllegalArgumentException("Caption block ID was not found")
+    val tokens = replacementText.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+    require(tokens.isNotEmpty()) { "Caption text cannot be empty; keep the block identity intact" }
+    val replacement = if (tokens.size == block.words.size) {
+        tokens.mapIndexed { index, token ->
+            CaptionWord(token, block.words[index].startMs, block.words[index].endMs, blockId)
+        }
+    } else {
+        val duration = block.endMs - block.startMs
+        require(duration >= tokens.size.toLong()) { "Too many words for this caption timing interval" }
+        tokens.mapIndexed { index, token ->
+            val start = block.startMs + duration * index / tokens.size
+            val end = block.startMs + duration * (index + 1) / tokens.size
+            CaptionWord(token, start, end, blockId)
+        }
+    }
+
+    val firstSourceIndex = words.indexOfFirst { it.blockId == blockId }
+    require(firstSourceIndex >= 0) { "Caption block words are not present in the source list" }
+    return words.toMutableList().apply {
+        removeAll { it.blockId == blockId }
+        addAll(firstSourceIndex.coerceAtMost(size), replacement)
+    }
+}
+
+/** Finds a caption block's current position using its permanent ID. */
+fun captionBlockIndex(lines: List<CaptionLine>, blockId: String): Int =
+    lines.indexOfFirst { it.id == blockId }
+
+/**
  * Converts Whisper word timestamps into readable caption lines.
  * Starts a new line at punctuation or the configured word limit.
  * The input is expected to be in chronological order.
