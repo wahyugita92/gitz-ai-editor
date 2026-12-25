@@ -218,18 +218,15 @@ class CaptionTimingTest {
         )
     }
 
-    @Test
-    fun emptyManualCaptionEditRemovesSelectedLine() {
+    @Test(expected = IllegalArgumentException::class)
+    fun emptyManualCaptionEditIsRejectedToPreserveBlockIdentity() {
         val source = listOf(
-            CaptionWord("hapus", 100L, 200L),
-            CaptionWord("ini.", 210L, 300L),
-            CaptionWord("tetap", 400L, 500L)
+            CaptionWord("hapus", 100L, 200L, "block-a"),
+            CaptionWord("ini.", 210L, 300L, "block-a"),
+            CaptionWord("tetap", 400L, 500L, "block-b")
         )
 
-        assertEquals(
-            listOf(CaptionWord("tetap", 400L, 500L)),
-            replaceCaptionLineText(source, 0, "")
-        )
+        replaceCaptionLineText(source, 0, "")
     }
 
 
