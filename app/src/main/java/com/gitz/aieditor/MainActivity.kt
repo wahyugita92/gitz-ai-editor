@@ -418,6 +418,7 @@ private fun GitzHome() {
     var customCaptionColorHex by remember { mutableStateOf("FFD54F") }
     var editingCaptionLineIndex by remember { mutableStateOf<Int?>(null) }
     var editingCaptionLineText by remember { mutableStateOf("") }
+    var editingCaptionLineOriginalText by remember { mutableStateOf("") }
     var voiceEnhancementStrength by remember { mutableStateOf(0.8f) }
     var zoomKeyframes by remember { mutableStateOf<List<ZoomKeyframe>>(emptyList()) }
     // Keep the newest pinch transform available to Render immediately; the persisted timeline is debounced. 
@@ -438,6 +439,27 @@ private fun GitzHome() {
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val transcriptLines = remember(captionWords, captionStyle.wordsPerLine) {
         buildCaptionLines(captionWords, captionStyle.wordsPerLine)
+    }
+    fun saveCaptionDraft(): Boolean {
+        val index = editingCaptionLineIndex ?: return false
+        val currentLines = buildCaptionLines(captionWords, captionStyle.wordsPerLine)
+        val currentLine = currentLines.getOrNull(index) ?: return false
+        if (editingCaptionLineText == editingCaptionLineOriginalText) return true
+        return runCatching {
+            replaceCaptionLineText(captionWords, index, editingCaptionLineText, captionStyle.wordsPerLine)
+        }.onSuccess { updated ->
+            captionWords = updated
+            val updatedLines = buildCaptionLines(updated, captionStyle.wordsPerLine)
+            val resolvedIndex = updatedLines.indexOfFirst { it.startMs == currentLine.startMs }
+                .takeIf { it >= 0 }
+                ?: (index.coerceAtMost((updatedLines.size - 1).coerceAtLeast(0)))
+            editingCaptionLineIndex = resolvedIndex
+            editingCaptionLineText = updatedLines.getOrNull(resolvedIndex)?.text.orEmpty()
+            editingCaptionLineOriginalText = editingCaptionLineText
+            captionStatus = "Captions text updated."
+        }.onFailure { error ->
+            captionStatus = "Unable to save captions: " + (error.message ?: "check the text")
+        }.isSuccess
     }
     var undoHistory by remember { mutableStateOf<List<EditHistorySnapshot>>(emptyList()) }
     var redoHistory by remember { mutableStateOf<List<EditHistorySnapshot>>(emptyList()) }
@@ -1202,6 +1224,7 @@ private fun GitzHome() {
                     if (lineIndex >= 0) {
                         editingCaptionLineIndex = lineIndex
                         editingCaptionLineText = transcriptLines[lineIndex].text
+                        editingCaptionLineOriginalText = transcriptLines[lineIndex].text
                     }
                 },
                 overlayClips = overlayTimeline.clips,
@@ -2470,12 +2493,15 @@ private fun GitzHome() {
     }
 
     if (editingCaptionLineIndex != null) {
+        val currentEditIndex = editingCaptionLineIndex ?: 0
+        val currentEditLines = transcriptLines
+        val hasUnsavedCaptionChanges = editingCaptionLineText != editingCaptionLineOriginalText
         AlertDialog(
             onDismissRequest = { editingCaptionLineIndex = null },
             title = { AppText("Edit Captions Text") },
             text = {
                 Column {
-                    AppText("Word timing is preserved if the word count stays the same.", color = Muted, fontSize = 12.sp)
+                    AppText("Word timing stays within the original caption interval.", color = Muted, fontSize = 12.sp)
                     Spacer(Modifier.height(10.dp))
                     OutlinedTextField(
                         value = editingCaptionLineText,
@@ -2487,23 +2513,44 @@ private fun GitzHome() {
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    val index = editingCaptionLineIndex
-                    if (index != null) {
-                        runCatching {
-                            replaceCaptionLineText(captionWords, index, editingCaptionLineText, captionStyle.wordsPerLine)
-                        }.onSuccess { updated ->
-                            captionWords = updated
-                            captionStatus = "Captions text updated."
-                            editingCaptionLineIndex = null
-                        }.onFailure { error ->
-                            captionStatus = "Unable to save captions: " + (error.message ?: "check the text")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(
+                        enabled = currentEditIndex > 0,
+                        onClick = {
+                            if (saveCaptionDraft()) {
+                                val target = (editingCaptionLineIndex ?: currentEditIndex) - 1
+                                val lines = buildCaptionLines(captionWords, captionStyle.wordsPerLine)
+                                if (target in lines.indices) {
+                                    editingCaptionLineIndex = target
+                                    editingCaptionLineText = lines[target].text
+                                    editingCaptionLineOriginalText = lines[target].text
+                                }
+                            }
                         }
-                    }
-                }) { AppText("Save") }
-            },
-            dismissButton = {
-                TextButton(onClick = { editingCaptionLineIndex = null }) { AppText("Cancel") }
+                    ) { AppText("Previous") }
+                    TextButton(
+                        enabled = currentEditIndex < currentEditLines.lastIndex,
+                        onClick = {
+                            if (saveCaptionDraft()) {
+                                val target = (editingCaptionLineIndex ?: currentEditIndex) + 1
+                                val lines = buildCaptionLines(captionWords, captionStyle.wordsPerLine)
+                                if (target in lines.indices) {
+                                    editingCaptionLineIndex = target
+                                    editingCaptionLineText = lines[target].text
+                                    editingCaptionLineOriginalText = lines[target].text
+                                }
+                            }
+                        }
+                    ) { AppText("Next") }
+                    Button(
+                        onClick = { saveCaptionDraft() },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (hasUnsavedCaptionChanges) Color(0xFFE53935) else Accent,
+                            contentColor = Color.White
+                        )
+                    ) { AppText("Save") }
+                    TextButton(onClick = { editingCaptionLineIndex = null }) { AppText("Exit") }
+                }
             },
             containerColor = Panel,
             titleContentColor = Color.White,
