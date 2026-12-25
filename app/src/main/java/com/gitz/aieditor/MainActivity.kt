@@ -3839,8 +3839,10 @@ private fun TimelineEditor(
                     // Caption visuals keep their original size; a wider transparent hit target makes
                     // short word blocks selectable even when the timeline is fully zoomed out.
                     val captionTrackWidth = timelineWidthPx().coerceAtLeast(42f).dp
+                    val captionPlayheadMs = (trimModePlayheadMs ?: playheadPositionMs).coerceIn(0L, displayedTimelineDuration)
                     Box(Modifier.width(captionTrackWidth).height(TIMELINE_CAPTION_LANE_HEIGHT_DP.dp)) {
                         captionWords.forEach { word ->
+                            val isActiveWord = captionPlayheadMs >= word.startMs && captionPlayheadMs < word.endMs
                             val wordX = timelineTimeToPx(word.startMs).dp
                             val wordWidth = (timelineTimeToPx(word.endMs) - timelineTimeToPx(word.startMs)).coerceAtLeast(16f).dp
                             val touchWidth = maxOf(wordWidth, 36.dp)
@@ -3853,8 +3855,8 @@ private fun TimelineEditor(
                                 Box(
                                     Modifier.width(wordWidth).height(21.dp)
                                         .clip(RoundedCornerShape(3.dp))
-                                        .background(Color(0xFF7153B5))
-                                        .border(1.dp, Color(0xFF9B83DC), RoundedCornerShape(3.dp)),
+                                        .background(if (isActiveWord) Color(0xFFE53935) else Color(0xFF7153B5))
+                                        .border(1.dp, if (isActiveWord) Color(0xFFFF8A80) else Color(0xFF9B83DC), RoundedCornerShape(3.dp)),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     AppText(word.text, color = Color.White, fontSize = 7.sp, maxLines = 1)
