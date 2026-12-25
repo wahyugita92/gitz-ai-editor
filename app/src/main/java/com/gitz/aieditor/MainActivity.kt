@@ -436,7 +436,9 @@ private fun GitzHome() {
     var previewBusy by remember { mutableStateOf(false) }
     var previewStatus by remember { mutableStateOf<String?>(null) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
-    val transcriptLines = remember(captionWords) { buildCaptionLines(captionWords) }
+    val transcriptLines = remember(captionWords, captionStyle.wordsPerLine) {
+        buildCaptionLines(captionWords, captionStyle.wordsPerLine)
+    }
     var undoHistory by remember { mutableStateOf<List<EditHistorySnapshot>>(emptyList()) }
     var redoHistory by remember { mutableStateOf<List<EditHistorySnapshot>>(emptyList()) }
     var lastHistorySnapshot by remember { mutableStateOf<EditHistorySnapshot?>(null) }
