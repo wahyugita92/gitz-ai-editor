@@ -3770,7 +3770,51 @@ private fun TimelineEditor(
                                     }
                                 }
                             }
-
+                            .pointerInput(displayedTimelineDuration, pxPerSecond, enabled, trimModeClipId) {
+                                if (enabled) {
+                                    var dragTarget = rulerPlayheadMs
+                                    var lastSeekDispatchAt = 0L
+                                    detectDragGestures(
+                                        onDragStart = { start ->
+                                            dragTarget = timelinePxToTime(start.x / density + timelineScroll.value / density).coerceIn(0L, displayedTimelineDuration)
+                                            if (trimModeClipId != null) {
+                                                seekTrimPlayhead(dragTarget)
+                                            } else {
+                                                onPlayheadSeek(dragTarget)
+                                            }
+                                            lastSeekDispatchAt = android.os.SystemClock.uptimeMillis()
+                                        },
+                                        onDrag = { change, amount ->
+                                            change.consume()
+                                            dragTarget = timelinePxToTime(change.position.x / density + timelineScroll.value / density).coerceIn(0L, displayedTimelineDuration)
+                                            if (trimModeClipId != null) {
+                                                // Move the red indicator continuously with the finger.
+                                                // Preview seeks remain throttled to avoid decoder starvation.
+                                                trimModePlayheadMs = dragTarget
+                                                trimModePlayheadFixedX = timelineTimeToPx(dragTarget)
+                                            }
+                                            // Avoid flooding ExoPlayer with overlapping seeks while the
+                                            // finger moves. Keep the ruler responsive and dispatch the
+                                            // latest position at a maximum of roughly 12 seeks/second.
+                                            val now = android.os.SystemClock.uptimeMillis()
+                                            if (now - lastSeekDispatchAt >= 80L) {
+                                                lastSeekDispatchAt = now
+                                                onPlayheadSeek(dragTarget)
+                                            }
+                                        },
+                                        onDragEnd = {
+                                            // Commit the exact final finger position. In Trim Mode this
+                                            // also keeps the ruler marker, footage marker, and preview in sync.
+                                            if (trimModeClipId != null) seekTrimPlayhead(dragTarget)
+                                            else onPlayheadSeek(dragTarget)
+                                        },
+                                        onDragCancel = {
+                                            if (trimModeClipId != null) seekTrimPlayhead(dragTarget)
+                                            else onPlayheadSeek(dragTarget)
+                                        }
+                                    )
+                                }
+                            }
                     ) {
                         val labelStep = 5
                         val labelCount = (displayedTimelineDuration / 1000L / labelStep).toInt() + 1
