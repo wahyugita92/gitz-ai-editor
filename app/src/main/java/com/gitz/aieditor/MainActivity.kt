@@ -1982,8 +1982,12 @@ private fun GitzHome() {
                                 text = "No API key yet? Visit console.groq.com, sign in or create an account, generate an API key, then paste it here.",
                                 modifier = Modifier.clickable {
                                     runCatching {
+                                        val browserIntent = Intent(
+                                            Intent.ACTION_VIEW,
+                                            Uri.parse("https://console.groq.com")
+                                        )
                                         context.startActivity(
-                                            Intent(Intent.ACTION_VIEW, Uri.parse("https://console.groq.com"))
+                                            Intent.createChooser(browserIntent, "Pilih browser")
                                         )
                                     }
                                 },
