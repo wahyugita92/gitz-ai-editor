@@ -1985,9 +1985,10 @@ private fun GitzHome() {
                                         androidx.compose.ui.text.SpanStyle(
                                             color = Color.Red,
                                             fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
-                                                    )
+                                            textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline
+                                        )
                                     )
-                                    append("console.groq.com")
+                                    append("console.groq.com/keys")
                                     pop()
                                     append(", sign in or create an account, generate an API key, then paste it here.")
                                 },
@@ -1995,7 +1996,7 @@ private fun GitzHome() {
                                     runCatching {
                                         val browserIntent = Intent(
                                             Intent.ACTION_VIEW,
-                                            Uri.parse("https://console.groq.com")
+                                            Uri.parse("https://console.groq.com/keys")
                                         )
                                         context.startActivity(
                                             Intent.createChooser(browserIntent, "Pilih browser")
@@ -2003,8 +2004,7 @@ private fun GitzHome() {
                                     }
                                 },
                                 color = Muted,
-                                fontSize = 10.sp,
-                                textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline
+                                fontSize = 10.sp
                             )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
