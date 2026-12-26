@@ -1978,7 +1978,15 @@ private fun GitzHome() {
                                 singleLine = true,
                                 visualTransformation = PasswordVisualTransformation()
                             )
-                            AppText("No API key yet? Visit console.groq.com, sign in or create an account, generate an API key, then paste it here.", color = Muted, fontSize = 10.sp)
+                            Box(modifier = Modifier.clickable {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(Intent.ACTION_VIEW, Uri.parse("https://console.groq.com"))
+                                    )
+                                }
+                            }) {
+                                AppText("No API key yet? Visit console.groq.com, sign in or create an account, generate an API key, then paste it here.", color = Muted, fontSize = 10.sp)
+                            }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.End
