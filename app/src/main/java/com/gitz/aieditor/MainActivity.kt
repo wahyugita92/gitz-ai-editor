@@ -1957,6 +1957,53 @@ private fun GitzHome() {
                         modifier = Modifier.verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        androidx.compose.material3.HorizontalDivider(color = Muted.copy(alpha = 0.25f))
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clickable { groqSettingsExpanded = !groqSettingsExpanded }
+                                .padding(vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AppText("Groq Settings", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            AppText(if (groqSettingsExpanded) "⌃" else "⌄", color = Muted, fontSize = 16.sp)
+                        }
+                        if (groqSettingsExpanded) {
+                            AppText("Auto Captions · Groq Whisper Turbo (online)", color = Muted, fontSize = 11.sp)
+                            OutlinedTextField(
+                                value = groqApiKey,
+                                onValueChange = { groqApiKey = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { AppText("Groq API Key") },
+                                placeholder = { AppText("gsk_...") },
+                                singleLine = true,
+                                visualTransformation = PasswordVisualTransformation()
+                            )
+                            AppText("No API key yet? Visit console.groq.com, sign in or create an account, generate an API key, then paste it here.", color = Muted, fontSize = 10.sp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                TextButton(onClick = {
+                                    groqApiKey = ""
+                                    runCatching { GroqApiKeyStore.delete(context) }
+                                    captionStatus = "API key removed."
+                                }) { AppText("Delete key", color = Color(0xFFF87171), fontSize = 11.sp) }
+                                TextButton(onClick = {
+                                    val keyToSave = groqApiKey.trim()
+                                    if (keyToSave.isBlank()) {
+                                        captionStatus = "Enter your Groq API key before saving."
+                                    } else {
+                                        runCatching {
+                                            GroqApiKeyStore.save(context, keyToSave)
+                                        }.onSuccess {
+                                            captionStatus = "Groq API key saved securely."
+                                        }.onFailure { error ->
+                                            captionStatus = "Failed to save API key: " + (error.message ?: "storage error")
+                                        }
+                                    }
+                                }) { AppText("Save API Key", fontSize = 11.sp) }
+                            }
+                        }
                         AppText("Font", color = Muted, fontSize = 11.sp)
                         Box {
                             Row(
@@ -2104,53 +2151,6 @@ private fun GitzHome() {
                             }
                         }
 
-                        androidx.compose.material3.HorizontalDivider(color = Muted.copy(alpha = 0.25f))
-                        Row(
-                            modifier = Modifier.fillMaxWidth().clickable { groqSettingsExpanded = !groqSettingsExpanded }
-                                .padding(vertical = 6.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            AppText("Groq Settings", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                            AppText(if (groqSettingsExpanded) "⌃" else "⌄", color = Muted, fontSize = 16.sp)
-                        }
-                        if (groqSettingsExpanded) {
-                            AppText("Auto Captions · Groq Whisper Turbo (online)", color = Muted, fontSize = 11.sp)
-                            OutlinedTextField(
-                                value = groqApiKey,
-                                onValueChange = { groqApiKey = it },
-                                modifier = Modifier.fillMaxWidth(),
-                                label = { AppText("Groq API Key") },
-                                placeholder = { AppText("gsk_...") },
-                                singleLine = true,
-                                visualTransformation = PasswordVisualTransformation()
-                            )
-                            AppText("Key encrypted on this device · Get a key at console.groq.com", color = Muted, fontSize = 10.sp)
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End
-                            ) {
-                                TextButton(onClick = {
-                                    groqApiKey = ""
-                                    runCatching { GroqApiKeyStore.delete(context) }
-                                    captionStatus = "API key removed."
-                                }) { AppText("Delete key", color = Color(0xFFF87171), fontSize = 11.sp) }
-                                TextButton(onClick = {
-                                    val keyToSave = groqApiKey.trim()
-                                    if (keyToSave.isBlank()) {
-                                        captionStatus = "Enter your Groq API key before saving."
-                                    } else {
-                                        runCatching {
-                                            GroqApiKeyStore.save(context, keyToSave)
-                                        }.onSuccess {
-                                            captionStatus = "Groq API key saved securely."
-                                        }.onFailure { error ->
-                                            captionStatus = "Failed to save API key: " + (error.message ?: "storage error")
-                                        }
-                                    }
-                                }) { AppText("Save API Key", fontSize = 11.sp) }
-                            }
-                        }
                     }
                 },
                 confirmButton = {
