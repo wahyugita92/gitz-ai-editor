@@ -1979,7 +1979,18 @@ private fun GitzHome() {
                                 visualTransformation = PasswordVisualTransformation()
                             )
                             androidx.compose.material3.Text(
-                                text = "No API key yet? Visit console.groq.com, sign in or create an account, generate an API key, then paste it here.",
+                                text = androidx.compose.ui.text.buildAnnotatedString {
+                                    append("No API key yet? Visit ")
+                                    pushStyle(
+                                        androidx.compose.ui.text.SpanStyle(
+                                            color = Color.Red,
+                                            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                                                    )
+                                    )
+                                    append("console.groq.com")
+                                    pop()
+                                    append(", sign in or create an account, generate an API key, then paste it here.")
+                                },
                                 modifier = Modifier.clickable {
                                     runCatching {
                                         val browserIntent = Intent(
