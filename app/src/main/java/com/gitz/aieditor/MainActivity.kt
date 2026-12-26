@@ -235,6 +235,11 @@ private fun GitzHome() {
     val launchProject = remember(launchProjectId) {
         launchProjectId?.let { id -> ProjectStore(context).list().firstOrNull { it.id == id } }
     }
+    val launchEditState = remember(launchProjectId, launchProject?.editStateJson) {
+        launchProject?.editStateJson?.takeIf { it.isNotBlank() }?.let { raw ->
+            runCatching { org.json.JSONObject(raw) }.getOrNull()
+        }
+    }
     val savedPreferences = remember(launchProjectId) {
         val targetName = launchProjectId?.let { "gitz_editor_state_$it" } ?: "gitz_editor_state"
         val target = context.getSharedPreferences(targetName, android.content.Context.MODE_PRIVATE)
@@ -402,14 +407,45 @@ private fun GitzHome() {
     var captionBusy by remember { mutableStateOf(false) }
     var captionStatus by remember { mutableStateOf<String?>(null) }
     var captionSuccessMessage by remember { mutableStateOf<String?>(null) }
-    var captionWords by remember { mutableStateOf<List<CaptionWord>>(emptyList()) }
+    var captionWords by remember(launchProjectId) {
+        mutableStateOf(
+            launchEditState?.optJSONArray("captionWords")?.let { array ->
+                buildList {
+                    for (i in 0 until array.length()) {
+                        val item = array.optJSONObject(i) ?: continue
+                        val text = item.optString("text")
+                        val start = item.optLong("startMs", 0L)
+                        val end = item.optLong("endMs", 0L)
+                        val blockId = item.optString("blockId")
+                        if (text.isNotBlank() && end > start) add(CaptionWord(text, start, end, blockId))
+                    }
+                }
+            }?.let { words ->
+                ensureCaptionBlockIds(words, launchEditState.optInt("captionWordsPerLine", 3).coerceIn(1, 10))
+            }.orEmpty()
+        )
+    }
     var captionProgress by remember { mutableStateOf(0) }
     var settingsDialogOpen by remember { mutableStateOf(false) }
     var toolDialog by remember { mutableStateOf<String?>(null) }
     var pendingTimelineTransition by remember { mutableStateOf<String?>(null) }
     var selectedTransitionFolder by remember { mutableStateOf("Basic") }
     var groqApiKey by remember { mutableStateOf(GroqApiKeyStore.load(context).orEmpty()) }
-    var captionStyle by remember { mutableStateOf(CaptionStyleConfig()) }
+    var captionStyle by remember(launchProjectId) {
+        mutableStateOf(
+            CaptionStyleConfig(
+                font = runCatching { CaptionFontPreset.valueOf(launchEditState?.optString("captionFont").orEmpty()) }.getOrDefault(CaptionFontPreset.POPPINS_SEMIBOLD),
+                animation = runCatching { CaptionAnimationMode.valueOf(launchEditState?.optString("captionAnimation").orEmpty()) }.getOrDefault(CaptionAnimationMode.WORD_HIGHLIGHT),
+                activeWordColor = launchEditState?.optLong("captionActiveColor", 0xFFFFD54FL) ?: 0xFFFFD54FL,
+                inactiveWordColor = launchEditState?.optLong("captionInactiveColor", 0xFFFFFFFFL) ?: 0xFFFFFFFFL,
+                position = runCatching { CaptionPosition.valueOf(launchEditState?.optString("captionPosition").orEmpty()) }.getOrDefault(CaptionPosition.BOTTOM_CENTER),
+                fontSizeSp = (launchEditState?.optDouble("captionFontSize", 16.0) ?: 16.0).toFloat().coerceIn(12f, 48f),
+                wordsPerLine = (launchEditState?.optInt("captionWordsPerLine", 3) ?: 3).coerceIn(1, 10),
+                offsetX = (launchEditState?.optDouble("captionOffsetX", 0.0) ?: 0.0).toFloat().coerceIn(-0.45f, 0.45f),
+                offsetY = (launchEditState?.optDouble("captionOffsetY", 0.0) ?: 0.0).toFloat().coerceIn(-0.45f, 0.45f)
+            )
+        )
+    }
     var captionFontMenuOpen by remember { mutableStateOf(false) }
     var captionAnimationMenuOpen by remember { mutableStateOf(false) }
     var captionPositionMenuOpen by remember { mutableStateOf(false) }
