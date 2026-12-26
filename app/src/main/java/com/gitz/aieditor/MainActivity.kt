@@ -2540,7 +2540,7 @@ private fun GitzHome() {
                         ) != null,
                         onClick = {
                             if (saveCaptionDraft()) {
-                                val linesAfterSave = buildCaptionLines(captionWords, captionStyle.wordsPerLine)
+                                val linesAfterSave = buildCaptionBlocksById(captionWords)
                                 val savedBlockId = editingCaptionBlockId
                                 val targetId = savedBlockId?.let {
                                     adjacentCaptionBlockId(linesAfterSave, it, 1)
