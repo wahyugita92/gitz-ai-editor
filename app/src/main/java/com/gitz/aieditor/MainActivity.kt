@@ -428,7 +428,6 @@ private fun GitzHome() {
     var captionProgress by remember { mutableStateOf(0) }
     var settingsDialogOpen by remember { mutableStateOf(false) }
     var toolDialog by remember { mutableStateOf<String?>(null) }
-    var motionGraphicsPrompt by remember { mutableStateOf("") }
     var pendingTimelineTransition by remember { mutableStateOf<String?>(null) }
     var selectedTransitionFolder by remember { mutableStateOf("Basic") }
     var groqApiKey by remember { mutableStateOf(GroqApiKeyStore.load(context).orEmpty()) }
@@ -1227,8 +1226,8 @@ private fun GitzHome() {
                                 onClick = { toolDialog = "format" }, onLongClick = { toolDialog = "format" }, modifier = Modifier.width(64.dp))
                             CompactTool("Transitions", "Settings", enabled = videoUri != null,
                                 onClick = { toolDialog = "transition" }, onLongClick = { toolDialog = "transition" }, modifier = Modifier.width(64.dp))
-                            CompactTool("Motion", "Graphics", enabled = true,
-                                onClick = { toolDialog = "motion" }, onLongClick = { toolDialog = "motion" }, modifier = Modifier.width(64.dp))
+                            CompactTool("Remove BG", "Green Screen", enabled = true,
+                                onClick = { toolDialog = "remove_background" }, onLongClick = { toolDialog = "remove_background" }, modifier = Modifier.width(64.dp))
                             AppText("Overlay", modifier = Modifier.width(64.dp).padding(horizontal = 1.dp, vertical = 5.dp), color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             AppText("Add Text", modifier = Modifier.width(64.dp).padding(horizontal = 1.dp, vertical = 5.dp), color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             AppText("Music", modifier = Modifier.width(64.dp).padding(horizontal = 1.dp, vertical = 5.dp), color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -2479,42 +2478,55 @@ private fun GitzHome() {
                 dismissButton = { TextButton(onClick = { toolDialog = null }) { AppText("Close") } },
                 containerColor = Panel
             )
-            "motion" -> AlertDialog(
+            "remove_background" -> AlertDialog(
                 onDismissRequest = { toolDialog = null },
-                title = { AppText("AI Motion Graphics") },
+                title = { AppText("Remove Background") },
                 text = {
                     Column(
                         modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        AppText("Describe the animation you want to create.", color = Muted, fontSize = 12.sp)
-                        OutlinedTextField(
-                            value = motionGraphicsPrompt,
-                            onValueChange = { motionGraphicsPrompt = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            placeholder = { AppText("Example: An animated bar chart showing prices going up...") },
-                            minLines = 3,
-                            maxLines = 5
-                        )
+                        AppText("Remove the background from the selected video and keep the person visible.", color = Muted, fontSize = 12.sp)
                         Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(150.dp)
+                            modifier = Modifier.fillMaxWidth().height(160.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(Background)
+                                .background(Color(0xFF26332F))
                                 .border(1.dp, Muted.copy(alpha = 0.25f), RoundedCornerShape(10.dp)),
                             contentAlignment = Alignment.Center
                         ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = Muted, modifier = Modifier.size(28.dp))
-                                AppText("Animation preview", color = Muted, fontSize = 12.sp)
+                            Canvas(Modifier.fillMaxSize()) {
+                                val cell = 18.dp.toPx()
+                                val light = Color(0xFF394640)
+                                val dark = Color(0xFF26332F)
+                                var y = 0f
+                                var row = 0
+                                while (y < size.height) {
+                                    var x = 0f
+                                    var col = 0
+                                    while (x < size.width) {
+                                        drawRect(if ((row + col) % 2 == 0) light else dark, Offset(x, y), Size(cell, cell))
+                                        x += cell
+                                        col++
+                                    }
+                                    y += cell
+                                    row++
+                                }
+                            }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Icon(Icons.Outlined.Person, contentDescription = null, tint = Color.White, modifier = Modifier.size(48.dp))
+                                AppText("SUBJECT PREVIEW", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                            Box(Modifier.align(Alignment.TopEnd).padding(8.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFF176B4A)).padding(horizontal = 7.dp, vertical = 4.dp)) {
+                                AppText("TRANSPARENT", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
-                        AppText("Generated animations will be added to the Overlay track. This panel is a visual placeholder; generation is not available yet.", color = Muted, fontSize = 11.sp)
+                        AppText("Background removal", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        AppText("The result will keep the subject and make the background transparent.", color = Muted, fontSize = 11.sp)
+                        AppText("Preview only — background removal is not available yet.", color = Muted, fontSize = 11.sp)
                     }
                 },
                 confirmButton = {
-                    Button(onClick = {}, enabled = false) { AppText("Generate") }
+                    Button(onClick = {}, enabled = false) { AppText("Remove Background") }
                 },
                 dismissButton = {
                     TextButton(onClick = { toolDialog = null }) { AppText("Close") }
