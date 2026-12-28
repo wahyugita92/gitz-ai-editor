@@ -428,6 +428,7 @@ private fun GitzHome() {
     var captionProgress by remember { mutableStateOf(0) }
     var settingsDialogOpen by remember { mutableStateOf(false) }
     var toolDialog by remember { mutableStateOf<String?>(null) }
+    var motionGraphicsPrompt by remember { mutableStateOf("") }
     var pendingTimelineTransition by remember { mutableStateOf<String?>(null) }
     var selectedTransitionFolder by remember { mutableStateOf("Basic") }
     var groqApiKey by remember { mutableStateOf(GroqApiKeyStore.load(context).orEmpty()) }
@@ -1226,6 +1227,8 @@ private fun GitzHome() {
                                 onClick = { toolDialog = "format" }, onLongClick = { toolDialog = "format" }, modifier = Modifier.width(64.dp))
                             CompactTool("Transitions", "Settings", enabled = videoUri != null,
                                 onClick = { toolDialog = "transition" }, onLongClick = { toolDialog = "transition" }, modifier = Modifier.width(64.dp))
+                            CompactTool("Motion", "Graphics", enabled = true,
+                                onClick = { toolDialog = "motion" }, onLongClick = { toolDialog = "motion" }, modifier = Modifier.width(64.dp))
                             AppText("Overlay", modifier = Modifier.width(64.dp).padding(horizontal = 1.dp, vertical = 5.dp), color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             AppText("Add Text", modifier = Modifier.width(64.dp).padding(horizontal = 1.dp, vertical = 5.dp), color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             AppText("Music", modifier = Modifier.width(64.dp).padding(horizontal = 1.dp, vertical = 5.dp), color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -2474,6 +2477,48 @@ private fun GitzHome() {
                     }) { AppText("Apply to Preview") }
                 },
                 dismissButton = { TextButton(onClick = { toolDialog = null }) { AppText("Close") } },
+                containerColor = Panel
+            )
+            "motion" -> AlertDialog(
+                onDismissRequest = { toolDialog = null },
+                title = { AppText("AI Motion Graphics") },
+                text = {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        AppText("Describe the animation you want to create.", color = Muted, fontSize = 12.sp)
+                        OutlinedTextField(
+                            value = motionGraphicsPrompt,
+                            onValueChange = { motionGraphicsPrompt = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            placeholder = { AppText("Example: An animated bar chart showing prices going up...") },
+                            minLines = 3,
+                            maxLines = 5
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(150.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Background)
+                                .border(1.dp, Muted.copy(alpha = 0.25f), RoundedCornerShape(10.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = Muted, modifier = Modifier.size(28.dp))
+                                AppText("Animation preview", color = Muted, fontSize = 12.sp)
+                            }
+                        }
+                        AppText("Generated animations will be added to the Overlay track. This panel is a visual placeholder; generation is not available yet.", color = Muted, fontSize = 11.sp)
+                    }
+                },
+                confirmButton = {
+                    Button(onClick = {}, enabled = false) { AppText("Generate") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { toolDialog = null }) { AppText("Close") }
+                },
                 containerColor = Panel
             )
             "cut" -> AlertDialog(
