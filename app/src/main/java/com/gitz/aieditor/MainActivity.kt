@@ -431,12 +431,6 @@ private fun GitzHome() {
     var captionProgress by remember { mutableStateOf(0) }
     var settingsDialogOpen by remember { mutableStateOf(false) }
     var toolDialog by remember { mutableStateOf<String?>(null) }
-    var bgTestSourceBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    var bgTestCutoutBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    var bgTestBusy by remember { mutableStateOf(false) }
-    var bgTestElapsedMs by remember { mutableStateOf<Long?>(null) }
-    var bgTestError by remember { mutableStateOf<String?>(null) }
-    val bgTestScope = rememberCoroutineScope()
     var pendingTimelineTransition by remember { mutableStateOf<String?>(null) }
     var selectedTransitionFolder by remember { mutableStateOf("Basic") }
     var groqApiKey by remember { mutableStateOf(GroqApiKeyStore.load(context).orEmpty()) }
@@ -720,39 +714,6 @@ private fun GitzHome() {
         // Keep the previous transcript visible until the replacement succeeds.
         // A failed re-transcription must not erase captions the user already edited.
         runCaptionTranscription(sources, apiKey)
-    }
-
-    val bgTestImagePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            bgTestScope.launch {
-                bgTestBusy = true
-                bgTestError = null
-                bgTestCutoutBitmap = null
-                bgTestElapsedMs = null
-                try {
-                    val loaded = withContext(Dispatchers.IO) {
-                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-                        val largest = maxOf(bounds.outWidth, bounds.outHeight).coerceAtLeast(1)
-                        var sample = 1
-                        while (largest / sample > 960) sample *= 2
-                        val options = BitmapFactory.Options().apply {
-                            inSampleSize = sample
-                            inPreferredConfig = Bitmap.Config.ARGB_8888
-                        }
-                        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
-                            ?: error("The selected image could not be opened.")
-                    }
-                    bgTestSourceBitmap = loaded
-                } catch (error: Exception) {
-                    bgTestError = error.message ?: "Could not load the selected image."
-                } finally {
-                    bgTestBusy = false
-                }
-            }
-        }
     }
 
     val visualPicker = rememberLauncherForActivityResult(
@@ -2520,132 +2481,7 @@ private fun GitzHome() {
                 dismissButton = { TextButton(onClick = { toolDialog = null }) { AppText("Close") } },
                 containerColor = Panel
             )
-            "remove_background" -> AlertDialog(
-                onDismissRequest = { if (!bgTestBusy) toolDialog = null },
-                title = { AppText("Remove Background — Image Test") },
-                text = {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        AppText("Test on-device person segmentation with one photo. This does not change your project or timeline.", color = Muted, fontSize = 12.sp)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            Button(
-                                onClick = { bgTestImagePicker.launch(arrayOf("image/jpeg", "image/png")) },
-                                enabled = !bgTestBusy,
-                                modifier = Modifier.weight(1f)
-                            ) { AppText("Choose Photo") }
-                            Button(
-                                onClick = {
-                                    val source = bgTestSourceBitmap
-                                    if (source != null && !bgTestBusy) {
-                                        bgTestBusy = true
-                                        bgTestError = null
-                                        bgTestScope.launch {
-                                            val started = SystemClock.elapsedRealtime()
-                                            try {
-                                                val output = withContext(Dispatchers.Default) {
-                                                    val processor = SelfieSegmentationProcessor(480)
-                                                    try {
-                                                        val mask = Tasks.await(processor.process(source))
-                                                        // Keep the original photo dimensions and aspect ratio.
-                                                        // Resample only the ML Kit mask to the source bitmap coordinates.
-                                                        val sourcePixels = IntArray(source.width * source.height)
-                                                        source.getPixels(sourcePixels, 0, source.width, 0, 0, source.width, source.height)
-                                                        val outputPixels = IntArray(sourcePixels.size)
-                                                        for (y in 0 until source.height) {
-                                                            val maskY = (((y + 0.5f) * mask.height) / source.height).toInt()
-                                                                .coerceIn(0, mask.height - 1)
-                                                            for (x in 0 until source.width) {
-                                                                val maskX = (((x + 0.5f) * mask.width) / source.width).toInt()
-                                                                    .coerceIn(0, mask.width - 1)
-                                                                val sourceIndex = y * source.width + x
-                                                                val maskIndex = maskY * mask.width + maskX
-                                                                val alpha = (mask.confidence[maskIndex].coerceIn(0f, 1f) * 255f).toInt()
-                                                                outputPixels[sourceIndex] = (sourcePixels[sourceIndex] and 0x00FFFFFF) or (alpha shl 24)
-                                                            }
-                                                        }
-                                                        Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888).apply {
-                                                            setPixels(outputPixels, 0, source.width, 0, 0, source.width, source.height)
-                                                        }
-                                                    } finally {
-                                                        processor.close()
-                                                    }
-                                                }
-                                                bgTestCutoutBitmap = output
-                                                bgTestElapsedMs = SystemClock.elapsedRealtime() - started
-                                            } catch (error: Exception) {
-                                                bgTestError = error.cause?.message ?: error.message ?: "Segmentation failed."
-                                            } finally {
-                                                bgTestBusy = false
-                                            }
-                                        }
-                                    }
-                                },
-                                enabled = bgTestSourceBitmap != null && !bgTestBusy,
-                                modifier = Modifier.weight(1f)
-                            ) { AppText("Run Test") }
-                        }
-                        if (bgTestSourceBitmap != null || bgTestCutoutBitmap != null) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    AppText("ORIGINAL", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
-                                    bgTestSourceBitmap?.let { bitmap ->
-                                        Image(
-                                            bitmap.asImageBitmap(),
-                                            contentDescription = "Original photo",
-                                            modifier = Modifier.fillMaxWidth().height(132.dp).clip(RoundedCornerShape(6.dp)),
-                                            contentScale = ContentScale.Fit
-                                        )
-                                    }
-                                }
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    AppText("CUTOUT", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
-                                    Box(
-                                        modifier = Modifier.fillMaxWidth().height(132.dp)
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(Color(0xFF303A35)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Canvas(Modifier.fillMaxSize()) {
-                                            val cell = 12.dp.toPx()
-                                            var y = 0f
-                                            var row = 0
-                                            while (y < size.height) {
-                                                var x = 0f
-                                                var col = 0
-                                                while (x < size.width) {
-                                                    drawRect(if ((row + col) % 2 == 0) Color(0xFF56635C) else Color(0xFF303A35), Offset(x, y), Size(cell, cell))
-                                                    x += cell
-                                                    col++
-                                                }
-                                                y += cell
-                                                row++
-                                            }
-                                        }
-                                        bgTestCutoutBitmap?.let { bitmap ->
-                                            Image(
-                                                bitmap.asImageBitmap(),
-                                                contentDescription = "Person cutout with transparent background",
-                                                modifier = Modifier.fillMaxSize(),
-                                                contentScale = ContentScale.Fit
-                                            )
-                                        } ?: AppText(if (bgTestBusy) "Processing…" else "Not tested", color = Muted, fontSize = 10.sp)
-                                    }
-                                }
-                            }
-                        }
-                        if (bgTestBusy) AppText("Processing on this device…", color = Color(0xFFFFD180), fontSize = 11.sp)
-                        bgTestElapsedMs?.let { AppText("Processing time: " + it + " ms", color = Color(0xFF9BE7B0), fontSize = 11.sp) }
-                        bgTestError?.let { AppText(it, color = Color(0xFFFF8A80), fontSize = 11.sp) }
-                        AppText("Test only: one still image. Input is reduced to max 960 px; ML Kit inference uses max 480 px. No video processing or export integration.", color = Muted, fontSize = 10.sp)
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = { if (!bgTestBusy) toolDialog = null }) { AppText("Close", color = Color.White) }
-                },
-                containerColor = Panel
-            )
+            "remove_background" -> BackgroundVideoTestDialog(onDismiss = { toolDialog = null })
             "cut" -> AlertDialog(
                 onDismissRequest = { toolDialog = null },
                 title = { AppText("Auto Cut") },
