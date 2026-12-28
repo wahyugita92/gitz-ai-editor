@@ -7,6 +7,8 @@ import android.content.Intent
 import android.content.ClipData
 import android.view.View
 import android.os.Bundle
+import android.os.SystemClock
+import com.google.android.gms.tasks.Tasks
 import android.os.Environment
 import android.os.Handler
 import android.os.HandlerThread
