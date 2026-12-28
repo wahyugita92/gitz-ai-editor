@@ -1,0 +1,258 @@
+package com.gitz.aieditor
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.media.MediaCodec
+import android.media.MediaCodecInfo
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.media.MediaMetadataRetriever
+import android.media.MediaMuxer
+import android.net.Uri
+import java.io.File
+import java.nio.ByteBuffer
+import java.util.concurrent.TimeUnit
+import com.google.android.gms.tasks.Tasks
+
+/**
+ * Isolated, short-form Remove Background exporter.
+ * It does not use or modify the editor's normal render pipeline.
+ */
+internal object BackgroundVideoMp4Renderer {
+    private const val MAX_DURATION_US = 5_000_000L
+    private const val FRAME_INTERVAL_US = 100_000L // 10 fps
+    private const val MAX_DIMENSION = 480
+    private const val MIME = "video/avc"
+
+    fun render(
+        context: Context,
+        sourceUri: Uri,
+        background: Bitmap,
+        output: File,
+        onProgress: (Int) -> Unit = {}
+    ) {
+        require(output.parentFile?.exists() == true) { "Output folder is unavailable." }
+        val retriever = MediaMetadataRetriever()
+        val extractor = MediaExtractor()
+        val processor = SelfieSegmentationProcessor(MAX_DIMENSION)
+        var encoder: MediaCodec? = null
+        var muxer: MediaMuxer? = null
+        try {
+            retriever.setDataSource(context, sourceUri)
+            val durationMs = retriever.extractMetadata(
+                MediaMetadataRetriever.METADATA_KEY_DURATION
+            )?.toLongOrNull()?.coerceAtLeast(1L)
+                ?: error("Could not read the source video duration.")
+            val durationUs = minOf(TimeUnit.MILLISECONDS.toMicros(durationMs), MAX_DURATION_US)
+            val first = retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                ?: error("Could not decode the first video frame.")
+            val scaledFirst = scaleEven(first)
+            if (scaledFirst !== first) first.recycle()
+            val width = scaledFirst.width
+            val height = scaledFirst.height
+            scaledFirst.recycle()
+
+            extractor.setDataSource(context, sourceUri, null)
+            var audioTrack = -1
+            var audioFormat: MediaFormat? = null
+            for (i in 0 until extractor.trackCount) {
+                val format = extractor.getTrackFormat(i)
+                if (format.getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true) {
+                    audioTrack = i
+                    audioFormat = format
+                    break
+                }
+            }
+
+            val format = MediaFormat.createVideoFormat(MIME, width, height).apply {
+                setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar)
+                setInteger(MediaFormat.KEY_BIT_RATE, 1_200_000)
+                setInteger(MediaFormat.KEY_FRAME_RATE, 10)
+                setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
+            }
+            encoder = MediaCodec.createEncoderByType(MIME)
+            val capabilities = encoder.codecInfo.getCapabilitiesForType(MIME)
+            require(capabilities.colorFormats.contains(MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar)) {
+                "This device's video encoder does not support the required YUV format."
+            }
+            encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            encoder.start()
+
+            muxer = MediaMuxer(output.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            val muxerAudioTrack = if (audioFormat != null) muxer.addTrack(audioFormat) else -1
+            var muxerVideoTrack = -1
+            var muxerStarted = false
+            var videoDone = false
+            var frameIndex = 0
+            val frameCount = ((durationUs + FRAME_INTERVAL_US - 1) / FRAME_INTERVAL_US).toInt()
+                .coerceIn(1, 50)
+            val info = MediaCodec.BufferInfo()
+
+            fun startMuxerIfReady() {
+                if (!muxerStarted && muxerVideoTrack >= 0) {
+                    muxer!!.start()
+                    muxerStarted = true
+                }
+            }
+
+            while (!videoDone) {
+                if (frameIndex < frameCount) {
+                    val inputIndex = encoder.dequeueInputBuffer(10_000)
+                    if (inputIndex >= 0) {
+                        val ptsUs = frameIndex * FRAME_INTERVAL_US
+                        val raw = retriever.getFrameAtTime(
+                            ptsUs, MediaMetadataRetriever.OPTION_CLOSEST
+                        ) ?: error("Could not decode video frame at ${ptsUs / 1_000} ms.")
+                        val frame = scaleEven(raw)
+                        if (frame !== raw) raw.recycle()
+                        val composed = try {
+                            val mask = Tasks.await(processor.process(frame))
+                            compositeWithMask(frame, background, mask)
+                        } finally {
+                            frame.recycle()
+                        }
+                        try {
+                            val input = encoder.getInputBuffer(inputIndex)
+                                ?: error("Video encoder input buffer is unavailable.")
+                            input.clear()
+                            val yuv = bitmapToNv12(composed)
+                            require(yuv.size <= input.remaining()) { "Frame exceeds encoder input capacity." }
+                            input.put(yuv)
+                            encoder.queueInputBuffer(inputIndex, 0, yuv.size, ptsUs, 0)
+                        } finally {
+                            composed.recycle()
+                        }
+                        frameIndex++
+                        onProgress((frameIndex * 85 / frameCount).coerceIn(1, 85))
+                    } else {
+                        Thread.sleep(3)
+                    }
+                } else {
+                    val inputIndex = encoder.dequeueInputBuffer(10_000)
+                    if (inputIndex >= 0) {
+                        encoder.queueInputBuffer(inputIndex, 0, 0, durationUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                    }
+                }
+
+                var outputIndex = encoder.dequeueOutputBuffer(info, 10_000)
+                while (outputIndex >= 0) {
+                    val encoded = encoder.getOutputBuffer(outputIndex)
+                    if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0) info.size = 0
+                    if (info.size > 0 && encoded != null) {
+                        startMuxerIfReady()
+                        check(muxerStarted) { "MP4 muxer did not start." }
+                        encoded.position(info.offset)
+                        encoded.limit(info.offset + info.size)
+                        muxer!!.writeSampleData(muxerVideoTrack, encoded, info)
+                    }
+                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) videoDone = true
+                    encoder.releaseOutputBuffer(outputIndex, false)
+                    outputIndex = encoder.dequeueOutputBuffer(info, 0)
+                }
+                if (outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    muxerVideoTrack = muxer!!.addTrack(encoder.outputFormat)
+                    startMuxerIfReady()
+                } else if (outputIndex == MediaCodec.INFO_OUTPUT_BUFFERS_CHANGED) {
+                    // ByteBuffer access is refreshed on each dequeue.
+                }
+            }
+
+            if (audioTrack >= 0 && muxerStarted) {
+                extractor.selectTrack(audioTrack)
+                extractor.seekTo(0L, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+                val audioInfo = MediaCodec.BufferInfo()
+                val buffer = ByteBuffer.allocate(256 * 1024)
+                while (true) {
+                    buffer.clear()
+                    val size = extractor.readSampleData(buffer, 0)
+                    if (size < 0) break
+                    val pts = extractor.sampleTime
+                    if (pts < 0 || pts > durationUs) break
+                    audioInfo.set(0, size, pts, extractor.sampleFlags)
+                    buffer.position(0)
+                    buffer.limit(size)
+                    muxer!!.writeSampleData(muxerAudioTrack, buffer, audioInfo)
+                    if (!extractor.advance()) break
+                }
+            }
+            check(muxerStarted) { "No MP4 video samples were produced." }
+            onProgress(100)
+        } catch (failure: Exception) {
+            output.delete()
+            throw failure
+        } finally {
+            try { encoder?.stop() } catch (_: Exception) {}
+            encoder?.release()
+            try { muxer?.stop() } catch (_: Exception) {}
+            muxer?.release()
+            extractor.release()
+            retriever.release()
+            processor.close()
+        }
+    }
+
+    private fun scaleEven(source: Bitmap): Bitmap {
+        val scale = minOf(1f, MAX_DIMENSION.toFloat() / maxOf(source.width, source.height))
+        val width = ((source.width * scale).toInt().coerceAtLeast(2) / 2) * 2
+        val height = ((source.height * scale).toInt().coerceAtLeast(2) / 2) * 2
+        return if (source.width == width && source.height == height) source
+        else Bitmap.createScaledBitmap(source, width, height, true)
+    }
+
+    private fun compositeWithMask(source: Bitmap, background: Bitmap, mask: PersonMask): Bitmap {
+        val foreground = IntArray(source.width * source.height)
+        source.getPixels(foreground, 0, source.width, 0, 0, source.width, source.height)
+        for (y in 0 until source.height) {
+            val my = (((y + 0.5f) * mask.height) / source.height).toInt().coerceIn(0, mask.height - 1)
+            for (x in 0 until source.width) {
+                val mx = (((x + 0.5f) * mask.width) / source.width).toInt().coerceIn(0, mask.width - 1)
+                val index = y * source.width + x
+                val alpha = (mask.confidence[my * mask.width + mx].coerceIn(0f, 1f) * 255f).toInt()
+                foreground[index] = (foreground[index] and 0x00FFFFFF) or (alpha shl 24)
+            }
+        }
+        val cutout = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+        cutout.setPixels(foreground, 0, source.width, 0, 0, source.width, source.height)
+        val result = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(result)
+        val scale = maxOf(source.width.toFloat() / background.width, source.height.toFloat() / background.height)
+        val dw = background.width * scale
+        val dh = background.height * scale
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        canvas.drawBitmap(background, null, RectF((source.width - dw) / 2f, (source.height - dh) / 2f,
+            (source.width + dw) / 2f, (source.height + dh) / 2f), paint)
+        canvas.drawBitmap(cutout, 0f, 0f, paint)
+        cutout.recycle()
+        return result
+    }
+
+    /** Converts ARGB pixels to NV12 (Y followed by interleaved U/V). */
+    private fun bitmapToNv12(bitmap: Bitmap): ByteArray {
+        val width = bitmap.width
+        val height = bitmap.height
+        val pixels = IntArray(width * height)
+        bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+        val output = ByteArray(width * height * 3 / 2)
+        var yIndex = 0
+        var uvIndex = width * height
+        for (row in 0 until height) {
+            for (col in 0 until width) {
+                val color = pixels[row * width + col]
+                val r = (color shr 16) and 0xff
+                val g = (color shr 8) and 0xff
+                val b = color and 0xff
+                output[yIndex++] = ((66 * r + 129 * g + 25 * b + 128 shr 8) + 16).coerceIn(0, 255).toByte()
+                if (row % 2 == 0 && col % 2 == 0) {
+                    val u = ((-38 * r - 74 * g + 112 * b + 128 shr 8) + 128).coerceIn(0, 255)
+                    val v = ((112 * r - 94 * g - 18 * b + 128 shr 8) + 128).coerceIn(0, 255)
+                    output[uvIndex++] = u.toByte()
+                    output[uvIndex++] = v.toByte()
+                }
+            }
+        }
+        return output
+    }
+}
