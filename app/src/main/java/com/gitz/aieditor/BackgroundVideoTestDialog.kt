@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import java.io.File
 import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -64,6 +65,8 @@ internal fun BackgroundVideoTestDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var selectedVideoName by remember { mutableStateOf<String?>(null) }
+    var selectedVideoUri by remember { mutableStateOf<Uri?>(null) }
+    var rendering by remember { mutableStateOf(false) }
     var selectedBackgroundName by remember { mutableStateOf<String?>(null) }
     var backgroundBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var samples by remember { mutableStateOf<List<BackgroundVideoSample>>(emptyList()) }
@@ -118,6 +121,7 @@ internal fun BackgroundVideoTestDialog(onDismiss: () -> Unit) {
             samples = emptyList()
             totalElapsedMs = null
             errorMessage = null
+            selectedVideoUri = uri
             selectedVideoName = uri.lastPathSegment?.substringAfterLast('/') ?: "Selected video"
             scope.launch {
                 val startedAt = SystemClock.elapsedRealtime()
@@ -210,6 +214,45 @@ internal fun BackgroundVideoTestDialog(onDismiss: () -> Unit) {
         }
     }
 
+    val exportPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("video/mp4")
+    ) { destinationUri: Uri? ->
+        val sourceUri = selectedVideoUri
+        val replacementBackground = backgroundBitmap
+        if (destinationUri != null && sourceUri != null && replacementBackground != null && !busy) {
+            busy = true
+            rendering = true
+            errorMessage = null
+            scope.launch {
+                val temporaryFile = File(context.cacheDir, "gitz_remove_background_export.mp4")
+                try {
+                    withContext(Dispatchers.Default) {
+                        BackgroundVideoMp4Renderer.render(
+                            context = context,
+                            sourceUri = sourceUri,
+                            background = replacementBackground,
+                            output = temporaryFile
+                        )
+                    }
+                    withContext(Dispatchers.IO) {
+                        val output = context.contentResolver.openOutputStream(destinationUri, "w")
+                            ?: error("Could not open the selected save location.")
+                        output.use { stream ->
+                            temporaryFile.inputStream().use { input -> input.copyTo(stream) }
+                        }
+                    }
+                    errorMessage = "MP4 berhasil disimpan."
+                } catch (failure: Exception) {
+                    errorMessage = failure.cause?.message ?: failure.message ?: "MP4 export failed."
+                } finally {
+                    temporaryFile.delete()
+                    rendering = false
+                    busy = false
+                }
+            }
+        }
+    }
+
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = { androidx.compose.material3.Text("Remove Background — Video Test") },
@@ -219,7 +262,7 @@ internal fun BackgroundVideoTestDialog(onDismiss: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 androidx.compose.material3.Text(
-                    "Choose a short video and a replacement background image. The test processes up to 5 frames from the first 5 seconds and previews the subject over that background. It does not change the project, timeline, or export.",
+                    "Choose a video and a replacement background image. Preview samples are shown below. Export creates a separate MP4 (maximum 5 seconds, up to 480p) without changing the project or timeline.",
                     color = Color(0xFF9AA3B2),
                     fontSize = 12.sp
                 )
@@ -245,7 +288,7 @@ internal fun BackgroundVideoTestDialog(onDismiss: () -> Unit) {
                 }
                 if (busy) {
                     androidx.compose.material3.Text(
-                        "Processing sample frames on this device…",
+                        if (rendering) "Rendering MP4 on this device…" else "Processing sample frames on this device…",
                         color = Color(0xFFFFD180),
                         fontSize = 12.sp
                     )
@@ -330,9 +373,16 @@ internal fun BackgroundVideoTestDialog(onDismiss: () -> Unit) {
                 errorMessage?.let {
                     androidx.compose.material3.Text(it, color = Color(0xFFFF8A80), fontSize = 11.sp)
                 }
+                Button(
+                    onClick = { exportPicker.launch("gitz_remove_background.mp4") },
+                    enabled = !busy && selectedVideoUri != null && backgroundBitmap != null,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    androidx.compose.material3.Text("Export MP4 (max 5 seconds)")
+                }
                 Spacer(Modifier.height(2.dp))
                 androidx.compose.material3.Text(
-                    "Visual prototype only: maximum 5 sampled frames. It creates no MP4 and does not modify the editor.",
+                    "Export is limited to 5 seconds and up to 480p. The original audio is retained when available.",
                     color = Color(0xFF9AA3B2),
                     fontSize = 10.sp
                 )
