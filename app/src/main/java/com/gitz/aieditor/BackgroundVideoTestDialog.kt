@@ -1,6 +1,10 @@
 package com.gitz.aieditor
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas as AndroidCanvas
+import android.graphics.Paint
+import android.graphics.RectF
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.SystemClock
@@ -51,6 +55,7 @@ private data class BackgroundVideoSample(
     val timestampMs: Long,
     val source: Bitmap,
     val cutout: Bitmap,
+    val composite: Bitmap?,
     val processingMs: Long
 )
 
@@ -59,10 +64,51 @@ internal fun BackgroundVideoTestDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var selectedVideoName by remember { mutableStateOf<String?>(null) }
+    var selectedBackgroundName by remember { mutableStateOf<String?>(null) }
+    var backgroundBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var samples by remember { mutableStateOf<List<BackgroundVideoSample>>(emptyList()) }
     var busy by remember { mutableStateOf(false) }
     var totalElapsedMs by remember { mutableStateOf<Long?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    val backgroundPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null && !busy) {
+            busy = true
+            errorMessage = null
+            scope.launch {
+                try {
+                    val decoded = withContext(Dispatchers.IO) {
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        context.contentResolver.openInputStream(uri)?.use {
+                            BitmapFactory.decodeStream(it, null, bounds)
+                        }
+                        val largest = maxOf(bounds.outWidth, bounds.outHeight).coerceAtLeast(1)
+                        val sampleSize = (largest / 480).coerceAtLeast(1)
+                        context.contentResolver.openInputStream(uri)?.use {
+                            BitmapFactory.decodeStream(
+                                it, null,
+                                BitmapFactory.Options().apply {
+                                    inSampleSize = sampleSize
+                                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                                }
+                            )
+                        }
+                    } ?: error("Could not decode the background image.")
+                    backgroundBitmap = decoded
+                    selectedBackgroundName = uri.lastPathSegment?.substringAfterLast('/') ?: "Selected background"
+                    samples = samples.map { sample ->
+                        sample.copy(composite = composeBackground(sample.cutout, decoded))
+                    }
+                } catch (failure: Exception) {
+                    errorMessage = failure.message ?: "Could not load the background image."
+                } finally {
+                    busy = false
+                }
+            }
+        }
+    }
 
     val videoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -130,6 +176,7 @@ internal fun BackgroundVideoTestDialog(onDismiss: () -> Unit) {
                                             timestampMs = timestampMs,
                                             source = sourceFrame,
                                             cutout = cutout,
+                                            composite = backgroundBitmap?.let { composeBackground(cutout, it) },
                                             processingMs = SystemClock.elapsedRealtime() - frameStartedAt
                                         )
                                     )
@@ -172,10 +219,20 @@ internal fun BackgroundVideoTestDialog(onDismiss: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 androidx.compose.material3.Text(
-                    "Choose a short video. The test processes up to 5 frames from its first 5 seconds. It does not change the project, timeline, or export.",
+                    "Choose a short video and a replacement background image. The test processes up to 5 frames from the first 5 seconds and previews the subject over that background. It does not change the project, timeline, or export.",
                     color = Color(0xFF9AA3B2),
                     fontSize = 12.sp
                 )
+                Button(
+                    onClick = { backgroundPicker.launch(arrayOf("image/*")) },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    androidx.compose.material3.Text("Choose Replacement Background")
+                }
+                selectedBackgroundName?.let {
+                    androidx.compose.material3.Text("Background: $it", color = Color.White, fontSize = 11.sp)
+                }
                 Button(
                     onClick = { videoPicker.launch(arrayOf("video/*")) },
                     enabled = !busy,
@@ -250,6 +307,17 @@ internal fun BackgroundVideoTestDialog(onDismiss: () -> Unit) {
                                 }
                             }
                         }
+                        sample.composite?.let { composite ->
+                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                androidx.compose.material3.Text("COMPOSITE PREVIEW", color = Color(0xFF9BE7B0), fontSize = 9.sp)
+                                Image(
+                                    composite.asImageBitmap(),
+                                    contentDescription = "Person composited over replacement background",
+                                    modifier = Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(6.dp)),
+                                    contentScale = ContentScale.Fit
+                                )
+                            }
+                        }
                     }
                 }
                 totalElapsedMs?.let {
@@ -264,7 +332,7 @@ internal fun BackgroundVideoTestDialog(onDismiss: () -> Unit) {
                 }
                 Spacer(Modifier.height(2.dp))
                 androidx.compose.material3.Text(
-                    "Test only: maximum 5 sampled frames, at most one per second from the first 5 seconds. No video output is created.",
+                    "Visual prototype only: maximum 5 sampled frames. It creates no MP4 and does not modify the editor.",
                     color = Color(0xFF9AA3B2),
                     fontSize = 10.sp
                 )
@@ -289,4 +357,29 @@ private fun scaleForPreview(source: Bitmap, maxDimension: Int): Bitmap {
         (source.height * scale).toInt().coerceAtLeast(1),
         true
     )
+}
+
+ 
+private fun composeBackground(foreground: Bitmap, background: Bitmap): Bitmap {
+    val output = Bitmap.createBitmap(
+        foreground.width, foreground.height, Bitmap.Config.ARGB_8888
+    )
+    val canvas = AndroidCanvas(output)
+    val scale = maxOf(
+        foreground.width.toFloat() / background.width,
+        foreground.height.toFloat() / background.height
+    )
+    val drawWidth = background.width * scale
+    val drawHeight = background.height * scale
+    val left = (foreground.width - drawWidth) / 2f
+    val top = (foreground.height - drawHeight) / 2f
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    canvas.drawBitmap(
+        background,
+        null,
+        RectF(left, top, left + drawWidth, top + drawHeight),
+        paint
+    )
+    canvas.drawBitmap(foreground, 0f, 0f, paint)
+    return output
 }
