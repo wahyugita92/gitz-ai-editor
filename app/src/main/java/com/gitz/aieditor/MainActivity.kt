@@ -2521,57 +2521,122 @@ private fun GitzHome() {
                 containerColor = Panel
             )
             "remove_background" -> AlertDialog(
-                onDismissRequest = { toolDialog = null },
-                title = { AppText("Remove Background") },
+                onDismissRequest = { if (!bgTestBusy) toolDialog = null },
+                title = { AppText("Remove Background — Image Test") },
                 text = {
                     Column(
                         modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        AppText("Remove the background from the selected video and keep the person visible.", color = Muted, fontSize = 12.sp)
-                        Box(
-                            modifier = Modifier.fillMaxWidth().height(160.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0xFF26332F))
-                                .border(1.dp, Muted.copy(alpha = 0.25f), RoundedCornerShape(10.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Canvas(Modifier.fillMaxSize()) {
-                                val cell = 18.dp.toPx()
-                                val light = Color(0xFF394640)
-                                val dark = Color(0xFF26332F)
-                                var y = 0f
-                                var row = 0
-                                while (y < size.height) {
-                                    var x = 0f
-                                    var col = 0
-                                    while (x < size.width) {
-                                        drawRect(if ((row + col) % 2 == 0) light else dark, Offset(x, y), Size(cell, cell))
-                                        x += cell
-                                        col++
+                        AppText("Test on-device person segmentation with one photo. This does not change your project or timeline.", color = Muted, fontSize = 12.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            Button(
+                                onClick = { bgTestImagePicker.launch(arrayOf("image/jpeg", "image/png")) },
+                                enabled = !bgTestBusy,
+                                modifier = Modifier.weight(1f)
+                            ) { AppText("Choose Photo") }
+                            Button(
+                                onClick = {
+                                    val source = bgTestSourceBitmap
+                                    if (source != null && !bgTestBusy) {
+                                        bgTestBusy = true
+                                        bgTestError = null
+                                        bgTestScope.launch {
+                                            val started = SystemClock.elapsedRealtime()
+                                            try {
+                                                val output = withContext(Dispatchers.Default) {
+                                                    val processor = SelfieSegmentationProcessor(480)
+                                                    try {
+                                                        val mask = Tasks.await(processor.process(source))
+                                                        val scaled = Bitmap.createScaledBitmap(source, mask.width, mask.height, true)
+                                                        try {
+                                                            val pixels = IntArray(mask.width * mask.height)
+                                                            scaled.getPixels(pixels, 0, mask.width, 0, 0, mask.width, mask.height)
+                                                            for (i in pixels.indices) {
+                                                                val alpha = (mask.confidence[i].coerceIn(0f, 1f) * 255f).toInt()
+                                                                pixels[i] = (pixels[i] and 0x00FFFFFF) or (alpha shl 24)
+                                                            }
+                                                            Bitmap.createBitmap(mask.width, mask.height, Bitmap.Config.ARGB_8888).apply {
+                                                                setPixels(pixels, 0, mask.width, 0, 0, mask.width, mask.height)
+                                                            }
+                                                        } finally {
+                                                            if (scaled !== source) scaled.recycle()
+                                                        }
+                                                    } finally {
+                                                        processor.close()
+                                                    }
+                                                }
+                                                bgTestCutoutBitmap = output
+                                                bgTestElapsedMs = SystemClock.elapsedRealtime() - started
+                                            } catch (error: Exception) {
+                                                bgTestError = error.cause?.message ?: error.message ?: "Segmentation failed."
+                                            } finally {
+                                                bgTestBusy = false
+                                            }
+                                        }
                                     }
-                                    y += cell
-                                    row++
+                                },
+                                enabled = bgTestSourceBitmap != null && !bgTestBusy,
+                                modifier = Modifier.weight(1f)
+                            ) { AppText("Run Test") }
+                        }
+                        if (bgTestSourceBitmap != null || bgTestCutoutBitmap != null) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    AppText("ORIGINAL", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                                    bgTestSourceBitmap?.let { bitmap ->
+                                        Image(
+                                            bitmap.asImageBitmap(),
+                                            contentDescription = "Original photo",
+                                            modifier = Modifier.fillMaxWidth().height(132.dp).clip(RoundedCornerShape(6.dp)),
+                                            contentScale = ContentScale.Fit
+                                        )
+                                    }
+                                }
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    AppText("CUTOUT", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                                    Box(
+                                        modifier = Modifier.fillMaxWidth().height(132.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(Color(0xFF303A35)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Canvas(Modifier.fillMaxSize()) {
+                                            val cell = 12.dp.toPx()
+                                            var y = 0f
+                                            var row = 0
+                                            while (y < size.height) {
+                                                var x = 0f
+                                                var col = 0
+                                                while (x < size.width) {
+                                                    drawRect(if ((row + col) % 2 == 0) Color(0xFF56635C) else Color(0xFF303A35), Offset(x, y), Size(cell, cell))
+                                                    x += cell
+                                                    col++
+                                                }
+                                                y += cell
+                                                row++
+                                            }
+                                        }
+                                        bgTestCutoutBitmap?.let { bitmap ->
+                                            Image(
+                                                bitmap.asImageBitmap(),
+                                                contentDescription = "Person cutout with transparent background",
+                                                modifier = Modifier.fillMaxSize(),
+                                                contentScale = ContentScale.Fit
+                                            )
+                                        } ?: AppText(if (bgTestBusy) "Processing…" else "Not tested", color = Muted, fontSize = 10.sp)
+                                    }
                                 }
                             }
-                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                Icon(Icons.Outlined.Person, contentDescription = null, tint = Color.White, modifier = Modifier.size(48.dp))
-                                AppText("SUBJECT PREVIEW", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                            Box(Modifier.align(Alignment.TopEnd).padding(8.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFF176B4A)).padding(horizontal = 7.dp, vertical = 4.dp)) {
-                                AppText("TRANSPARENT", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
-                            }
                         }
-                        AppText("Background removal", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                        AppText("The result will keep the subject and make the background transparent.", color = Muted, fontSize = 11.sp)
-                        AppText("Preview only — background removal is not available yet.", color = Muted, fontSize = 11.sp)
+                        if (bgTestBusy) AppText("Processing on this device…", color = Color(0xFFFFD180), fontSize = 11.sp)
+                        bgTestElapsedMs?.let { AppText("Processing time: " + it + " ms", color = Color(0xFF9BE7B0), fontSize = 11.sp) }
+                        bgTestError?.let { AppText(it, color = Color(0xFFFF8A80), fontSize = 11.sp) }
+                        AppText("Test only: one still image. Input is reduced to max 960 px; ML Kit inference uses max 480 px. No video processing or export integration.", color = Muted, fontSize = 10.sp)
                     }
                 },
                 confirmButton = {
-                    Button(onClick = {}, enabled = false) { AppText("Remove Background") }
-                },
-                dismissButton = {
-                    TextButton(onClick = { toolDialog = null }) { AppText("Close") }
+                    TextButton(onClick = { if (!bgTestBusy) toolDialog = null }) { AppText("Close", color = Color.White) }
                 },
                 containerColor = Panel
             )
