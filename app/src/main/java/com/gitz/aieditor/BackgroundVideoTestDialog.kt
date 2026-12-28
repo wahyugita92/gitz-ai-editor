@@ -96,7 +96,7 @@ internal fun BackgroundVideoTestDialog(onDismiss: () -> Unit) {
                                     timestampMs * 1_000L,
                                     MediaMetadataRetriever.OPTION_CLOSEST
                                 ) ?: continue
-                                val sourceFrame = scaleForPreview(rawFrame, 640)
+                                val sourceFrame = scaleForPreview(rawFrame, 480)
                                 if (sourceFrame !== rawFrame) rawFrame.recycle()
 
                                 val frameStartedAt = SystemClock.elapsedRealtime()
