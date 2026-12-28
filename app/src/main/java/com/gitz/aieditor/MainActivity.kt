@@ -722,6 +722,39 @@ private fun GitzHome() {
         runCaptionTranscription(sources, apiKey)
     }
 
+    val bgTestImagePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            bgTestScope.launch {
+                bgTestBusy = true
+                bgTestError = null
+                bgTestCutoutBitmap = null
+                bgTestElapsedMs = null
+                try {
+                    val loaded = withContext(Dispatchers.IO) {
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                        val largest = maxOf(bounds.outWidth, bounds.outHeight).coerceAtLeast(1)
+                        var sample = 1
+                        while (largest / sample > 960) sample *= 2
+                        val options = BitmapFactory.Options().apply {
+                            inSampleSize = sample
+                            inPreferredConfig = Bitmap.Config.ARGB_8888
+                        }
+                        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+                            ?: error("The selected image could not be opened.")
+                    }
+                    bgTestSourceBitmap = loaded
+                } catch (error: Exception) {
+                    bgTestError = error.message ?: "Could not load the selected image."
+                } finally {
+                    bgTestBusy = false
+                }
+            }
+        }
+    }
+
     val visualPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
