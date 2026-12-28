@@ -1,0 +1,292 @@
+package com.gitz.aieditor
+
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.os.SystemClock
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.google.android.gms.tasks.Tasks
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.ceil
+
+private data class BackgroundVideoSample(
+    val timestampMs: Long,
+    val source: Bitmap,
+    val cutout: Bitmap,
+    val processingMs: Long
+)
+
+@Composable
+internal fun BackgroundVideoTestDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var selectedVideoName by remember { mutableStateOf<String?>(null) }
+    var samples by remember { mutableStateOf<List<BackgroundVideoSample>>(emptyList()) }
+    var busy by remember { mutableStateOf(false) }
+    var totalElapsedMs by remember { mutableStateOf<Long?>(null) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    val videoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null && !busy) {
+            busy = true
+            samples = emptyList()
+            totalElapsedMs = null
+            errorMessage = null
+            selectedVideoName = uri.lastPathSegment?.substringAfterLast('/') ?: "Selected video"
+            scope.launch {
+                val startedAt = SystemClock.elapsedRealtime()
+                var partialSamples: List<BackgroundVideoSample> = emptyList()
+                try {
+                    partialSamples = withContext(Dispatchers.Default) {
+                        val retriever = MediaMetadataRetriever()
+                        val processor = SelfieSegmentationProcessor(480)
+                        val results = mutableListOf<BackgroundVideoSample>()
+                        try {
+                            retriever.setDataSource(context, uri)
+                            val durationMs = retriever.extractMetadata(
+                                MediaMetadataRetriever.METADATA_KEY_DURATION
+                            )?.toLongOrNull()?.coerceAtLeast(1L)
+                                ?: error("Could not read the video duration.")
+                            val frameCount = ceil(durationMs.coerceAtMost(5_000L) / 1_000.0)
+                                .toInt().coerceIn(1, 5)
+
+                            for (index in 0 until frameCount) {
+                                val timestampMs = (index * 1_000L).coerceAtMost((durationMs - 1L).coerceAtLeast(0L))
+                                val rawFrame = retriever.getFrameAtTime(
+                                    timestampMs * 1_000L,
+                                    MediaMetadataRetriever.OPTION_CLOSEST
+                                ) ?: continue
+                                val sourceFrame = scaleForPreview(rawFrame, 640)
+                                if (sourceFrame !== rawFrame) rawFrame.recycle()
+
+                                val frameStartedAt = SystemClock.elapsedRealtime()
+                                try {
+                                    val mask = Tasks.await(processor.process(sourceFrame))
+                                    val sourcePixels = IntArray(sourceFrame.width * sourceFrame.height)
+                                    sourceFrame.getPixels(
+                                        sourcePixels, 0, sourceFrame.width,
+                                        0, 0, sourceFrame.width, sourceFrame.height
+                                    )
+                                    val outputPixels = IntArray(sourcePixels.size)
+                                    for (y in 0 until sourceFrame.height) {
+                                        val maskY = (((y + 0.5f) * mask.height) / sourceFrame.height)
+                                            .toInt().coerceIn(0, mask.height - 1)
+                                        for (x in 0 until sourceFrame.width) {
+                                            val maskX = (((x + 0.5f) * mask.width) / sourceFrame.width)
+                                                .toInt().coerceIn(0, mask.width - 1)
+                                            val pixelIndex = y * sourceFrame.width + x
+                                            val maskIndex = maskY * mask.width + maskX
+                                            val alpha = (mask.confidence[maskIndex].coerceIn(0f, 1f) * 255f).toInt()
+                                            outputPixels[pixelIndex] = (sourcePixels[pixelIndex] and 0x00FFFFFF) or (alpha shl 24)
+                                        }
+                                    }
+                                    val cutout = Bitmap.createBitmap(
+                                        sourceFrame.width, sourceFrame.height, Bitmap.Config.ARGB_8888
+                                    ).apply {
+                                        setPixels(outputPixels, 0, sourceFrame.width, 0, 0, sourceFrame.width, sourceFrame.height)
+                                    }
+                                    results.add(
+                                        BackgroundVideoSample(
+                                            timestampMs = timestampMs,
+                                            source = sourceFrame,
+                                            cutout = cutout,
+                                            processingMs = SystemClock.elapsedRealtime() - frameStartedAt
+                                        )
+                                    )
+                                } catch (frameError: Exception) {
+                                    sourceFrame.recycle()
+                                    throw frameError
+                                }
+                            }
+                            if (results.isEmpty()) error("No video frames could be decoded.")
+                            results
+                        } catch (failure: Exception) {
+                            results.forEach {
+                                it.source.recycle()
+                                it.cutout.recycle()
+                            }
+                            throw failure
+                        } finally {
+                            processor.close()
+                            retriever.release()
+                        }
+                    }
+                    samples = partialSamples
+                    totalElapsedMs = SystemClock.elapsedRealtime() - startedAt
+                } catch (failure: Exception) {
+                    errorMessage = failure.cause?.message ?: failure.message ?: "Video test failed."
+                    totalElapsedMs = SystemClock.elapsedRealtime() - startedAt
+                } finally {
+                    busy = false
+                }
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { androidx.compose.material3.Text("Remove Background — Video Test") },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                androidx.compose.material3.Text(
+                    "Choose a short video. The test processes up to 5 frames from its first 5 seconds. It does not change the project, timeline, or export.",
+                    color = Color(0xFF9AA3B2),
+                    fontSize = 12.sp
+                )
+                Button(
+                    onClick = { videoPicker.launch(arrayOf("video/*")) },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    androidx.compose.material3.Text("Choose Video")
+                }
+                selectedVideoName?.let {
+                    androidx.compose.material3.Text(it, color = Color.White, fontSize = 11.sp)
+                }
+                if (busy) {
+                    androidx.compose.material3.Text(
+                        "Processing sample frames on this device…",
+                        color = Color(0xFFFFD180),
+                        fontSize = 12.sp
+                    )
+                }
+                samples.forEachIndexed { index, sample ->
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        androidx.compose.material3.Text(
+                            "FRAME ${index + 1} • ${"%.1f".format(sample.timestampMs / 1000f)}s • ${sample.processingMs} ms",
+                            color = Color(0xFFB7C0CF),
+                            fontSize = 10.sp
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                androidx.compose.material3.Text("ORIGINAL", color = Color(0xFF9AA3B2), fontSize = 9.sp)
+                                Image(
+                                    sample.source.asImageBitmap(),
+                                    contentDescription = "Original video frame",
+                                    modifier = Modifier.fillMaxWidth().height(112.dp).clip(RoundedCornerShape(6.dp)),
+                                    contentScale = ContentScale.Fit
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                androidx.compose.material3.Text("CUTOUT", color = Color(0xFF9AA3B2), fontSize = 9.sp)
+                                Box(
+                                    modifier = Modifier.fillMaxWidth().height(112.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(Color(0xFF303A35)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Canvas(Modifier.fillMaxSize()) {
+                                        val cell = 12.dp.toPx()
+                                        var y = 0f
+                                        var row = 0
+                                        while (y < size.height) {
+                                            var x = 0f
+                                            var col = 0
+                                            while (x < size.width) {
+                                                drawRect(
+                                                    if ((row + col) % 2 == 0) Color(0xFF56635C) else Color(0xFF303A35),
+                                                    androidx.compose.ui.geometry.Offset(x, y),
+                                                    androidx.compose.ui.geometry.Size(cell, cell)
+                                                )
+                                                x += cell
+                                                col++
+                                            }
+                                            y += cell
+                                            row++
+                                        }
+                                    }
+                                    Image(
+                                        sample.cutout.asImageBitmap(),
+                                        contentDescription = "Transparent person cutout",
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentScale = ContentScale.Fit
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                totalElapsedMs?.let {
+                    androidx.compose.material3.Text(
+                        "Total test time: $it ms",
+                        color = Color(0xFF9BE7B0),
+                        fontSize = 11.sp
+                    )
+                }
+                errorMessage?.let {
+                    androidx.compose.material3.Text(it, color = Color(0xFFFF8A80), fontSize = 11.sp)
+                }
+                Spacer(Modifier.height(2.dp))
+                androidx.compose.material3.Text(
+                    "Test only: maximum 5 sampled frames, at most one per second from the first 5 seconds. No video output is created.",
+                    color = Color(0xFF9AA3B2),
+                    fontSize = 10.sp
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss, enabled = !busy) {
+                androidx.compose.material3.Text("Close", color = Color.White)
+            }
+        },
+        containerColor = Color(0xFF151923)
+    )
+}
+
+private fun scaleForPreview(source: Bitmap, maxDimension: Int): Bitmap {
+    val largest = maxOf(source.width, source.height)
+    if (largest <= maxDimension) return source
+    val scale = maxDimension.toFloat() / largest.toFloat()
+    return Bitmap.createScaledBitmap(
+        source,
+        (source.width * scale).toInt().coerceAtLeast(1),
+        (source.height * scale).toInt().coerceAtLeast(1),
+        true
+    )
+}
