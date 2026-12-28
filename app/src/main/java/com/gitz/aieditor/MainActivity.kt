@@ -431,6 +431,12 @@ private fun GitzHome() {
     var captionProgress by remember { mutableStateOf(0) }
     var settingsDialogOpen by remember { mutableStateOf(false) }
     var toolDialog by remember { mutableStateOf<String?>(null) }
+    var bgTestSourceBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var bgTestCutoutBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var bgTestBusy by remember { mutableStateOf(false) }
+    var bgTestElapsedMs by remember { mutableStateOf<Long?>(null) }
+    var bgTestError by remember { mutableStateOf<String?>(null) }
+    val bgTestScope = rememberCoroutineScope()
     var pendingTimelineTransition by remember { mutableStateOf<String?>(null) }
     var selectedTransitionFolder by remember { mutableStateOf("Basic") }
     var groqApiKey by remember { mutableStateOf(GroqApiKeyStore.load(context).orEmpty()) }
