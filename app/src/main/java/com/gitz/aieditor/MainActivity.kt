@@ -2548,19 +2548,25 @@ private fun GitzHome() {
                                                     val processor = SelfieSegmentationProcessor(480)
                                                     try {
                                                         val mask = Tasks.await(processor.process(source))
-                                                        val scaled = Bitmap.createScaledBitmap(source, mask.width, mask.height, true)
-                                                        try {
-                                                            val pixels = IntArray(mask.width * mask.height)
-                                                            scaled.getPixels(pixels, 0, mask.width, 0, 0, mask.width, mask.height)
-                                                            for (i in pixels.indices) {
-                                                                val alpha = (mask.confidence[i].coerceIn(0f, 1f) * 255f).toInt()
-                                                                pixels[i] = (pixels[i] and 0x00FFFFFF) or (alpha shl 24)
+                                                        // Keep the original photo dimensions and aspect ratio.
+                                                        // Resample only the ML Kit mask to the source bitmap coordinates.
+                                                        val sourcePixels = IntArray(source.width * source.height)
+                                                        source.getPixels(sourcePixels, 0, source.width, 0, 0, source.width, source.height)
+                                                        val outputPixels = IntArray(sourcePixels.size)
+                                                        for (y in 0 until source.height) {
+                                                            val maskY = (((y + 0.5f) * mask.height) / source.height).toInt()
+                                                                .coerceIn(0, mask.height - 1)
+                                                            for (x in 0 until source.width) {
+                                                                val maskX = (((x + 0.5f) * mask.width) / source.width).toInt()
+                                                                    .coerceIn(0, mask.width - 1)
+                                                                val sourceIndex = y * source.width + x
+                                                                val maskIndex = maskY * mask.width + maskX
+                                                                val alpha = (mask.confidence[maskIndex].coerceIn(0f, 1f) * 255f).toInt()
+                                                                outputPixels[sourceIndex] = (sourcePixels[sourceIndex] and 0x00FFFFFF) or (alpha shl 24)
                                                             }
-                                                            Bitmap.createBitmap(mask.width, mask.height, Bitmap.Config.ARGB_8888).apply {
-                                                                setPixels(pixels, 0, mask.width, 0, 0, mask.width, mask.height)
-                                                            }
-                                                        } finally {
-                                                            if (scaled !== source) scaled.recycle()
+                                                        }
+                                                        Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888).apply {
+                                                            setPixels(outputPixels, 0, source.width, 0, 0, source.width, source.height)
                                                         }
                                                     } finally {
                                                         processor.close()
