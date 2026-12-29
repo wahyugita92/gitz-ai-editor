@@ -59,10 +59,10 @@ internal object BackgroundVideoMp4Renderer {
             var audioTrack = -1
             var audioFormat: MediaFormat? = null
             for (i in 0 until extractor.trackCount) {
-                val format = extractor.getTrackFormat(i)
-                if (format.getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true) {
+                val trackFormat = extractor.getTrackFormat(i)
+                if (trackFormat.getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true) {
                     audioTrack = i
-                    audioFormat = format
+                    audioFormat = trackFormat
                     break
                 }
             }
@@ -86,6 +86,7 @@ internal object BackgroundVideoMp4Renderer {
             var muxerVideoTrack = -1
             var muxerStarted = false
             var videoDone = false
+            var inputEosQueued = false
             var frameIndex = 0
             val frameCount = ((durationUs + FRAME_INTERVAL_US - 1) / FRAME_INTERVAL_US).toInt()
                 .coerceIn(1, 50)
@@ -130,10 +131,16 @@ internal object BackgroundVideoMp4Renderer {
                     } else {
                         Thread.sleep(3)
                     }
-                } else {
+                } else if (!inputEosQueued) {
+                    // Queue EOS exactly once. Repeated EOS buffers can terminate or
+                    // confuse encoders on some Android 8.x hardware implementations.
                     val inputIndex = encoder.dequeueInputBuffer(10_000)
                     if (inputIndex >= 0) {
-                        encoder.queueInputBuffer(inputIndex, 0, 0, durationUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                        encoder.queueInputBuffer(
+                            inputIndex, 0, 0, durationUs,
+                            MediaCodec.BUFFER_FLAG_END_OF_STREAM
+                        )
+                        inputEosQueued = true
                     }
                 }
 
