@@ -12,9 +12,11 @@ import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.media.MediaMuxer
 import android.net.Uri
+import android.util.Log
 import java.io.File
 import java.nio.ByteBuffer
 import java.util.concurrent.TimeUnit
+import java.util.zip.CRC32
 import com.google.android.gms.tasks.Tasks
 
 /**
@@ -22,6 +24,7 @@ import com.google.android.gms.tasks.Tasks
  * It does not use or modify the editor's normal render pipeline.
  */
 internal object BackgroundVideoMp4Renderer {
+    private const val TAG = "GitzRemoveBgDiag"
     private const val MAX_DURATION_US = 5_000_000L
     private const val FRAME_INTERVAL_US = 100_000L // 10 fps
     private const val MAX_DIMENSION = 480
@@ -80,6 +83,7 @@ internal object BackgroundVideoMp4Renderer {
             }
             encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             encoder.start()
+            Log.i(TAG, "START codec=${encoder.codecInfo.name} size=${width}x${height} durationUs=${durationUs} frameCount=${((durationUs + FRAME_INTERVAL_US - 1) / FRAME_INTERVAL_US).coerceIn(1, 50)}")
 
             muxer = MediaMuxer(output.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             val muxerAudioTrack = if (audioFormat != null) muxer.addTrack(audioFormat) else -1
@@ -88,6 +92,9 @@ internal object BackgroundVideoMp4Renderer {
             var videoDone = false
             var inputEosQueued = false
             var frameIndex = 0
+            var queuedInputFrames = 0
+            var outputVideoSamples = 0
+            var lastOutputPtsUs = -1L
             val frameCount = ((durationUs + FRAME_INTERVAL_US - 1) / FRAME_INTERVAL_US).toInt()
                 .coerceIn(1, 50)
             val info = MediaCodec.BufferInfo()
@@ -109,6 +116,7 @@ internal object BackgroundVideoMp4Renderer {
                         ) ?: error("Could not decode video frame at ${ptsUs / 1_000} ms.")
                         val frame = scaleEven(raw)
                         if (frame !== raw) raw.recycle()
+                        val sourceCrc = bitmapCrc32(frame)
                         val composed = try {
                             val mask = Tasks.await(processor.process(frame))
                             compositeWithMask(frame, background, mask)
@@ -116,13 +124,17 @@ internal object BackgroundVideoMp4Renderer {
                             frame.recycle()
                         }
                         try {
+                            val composedCrc = bitmapCrc32(composed)
                             val input = encoder.getInputBuffer(inputIndex)
                                 ?: error("Video encoder input buffer is unavailable.")
                             input.clear()
+                            val inputCapacity = input.remaining()
                             val yuv = bitmapToNv12(composed)
                             require(yuv.size <= input.remaining()) { "Frame exceeds encoder input capacity." }
                             input.put(yuv)
                             encoder.queueInputBuffer(inputIndex, 0, yuv.size, ptsUs, 0)
+                            queuedInputFrames++
+                            Log.i(TAG, "INPUT idx=${frameIndex} ptsUs=${ptsUs} sourceCrc=${sourceCrc} composedCrc=${composedCrc} yuvBytes=${yuv.size} inputCapacity=${inputCapacity}")
                         } finally {
                             composed.recycle()
                         }
@@ -154,6 +166,10 @@ internal object BackgroundVideoMp4Renderer {
                         encoded.position(info.offset)
                         encoded.limit(info.offset + info.size)
                         muxer!!.writeSampleData(muxerVideoTrack, encoded, info)
+                        outputVideoSamples++
+                        val monotonic = lastOutputPtsUs < 0L || info.presentationTimeUs > lastOutputPtsUs
+                        Log.i(TAG, "OUTPUT sample=${outputVideoSamples} ptsUs=${info.presentationTimeUs} size=${info.size} monotonic=${monotonic}")
+                        lastOutputPtsUs = info.presentationTimeUs
                     }
                     if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) videoDone = true
                     encoder.releaseOutputBuffer(outputIndex, false)
@@ -186,6 +202,7 @@ internal object BackgroundVideoMp4Renderer {
                 }
             }
             check(muxerStarted) { "No MP4 video samples were produced." }
+            Log.i(TAG, "SUMMARY queuedInputFrames=${queuedInputFrames} outputVideoSamples=${outputVideoSamples} expectedFrames=${frameCount} lastOutputPtsUs=${lastOutputPtsUs}")
             onProgress(100)
         } catch (failure: Exception) {
             output.delete()
@@ -199,6 +216,19 @@ internal object BackgroundVideoMp4Renderer {
             retriever.release()
             processor.close()
         }
+    }
+
+    private fun bitmapCrc32(bitmap: Bitmap): Long {
+        val pixels = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        val crc = CRC32()
+        for (pixel in pixels) {
+            crc.update((pixel ushr 24) and 0xff)
+            crc.update((pixel ushr 16) and 0xff)
+            crc.update((pixel ushr 8) and 0xff)
+            crc.update(pixel and 0xff)
+        }
+        return crc.value
     }
 
     private fun scaleEven(source: Bitmap): Bitmap {
