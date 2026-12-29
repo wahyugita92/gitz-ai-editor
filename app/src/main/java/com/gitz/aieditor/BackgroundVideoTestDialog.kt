@@ -214,6 +214,26 @@ internal fun BackgroundVideoTestDialog(onDismiss: () -> Unit) {
         }
     }
 
+    val diagnosticFile = remember { File(context.cacheDir, "gitz_remove_background_diagnostic.txt") }
+    val diagnosticPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/plain")
+    ) { destinationUri: Uri? ->
+        if (destinationUri != null && diagnosticFile.exists()) {
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(destinationUri, "w")
+                            ?.use { output -> diagnosticFile.inputStream().use { it.copyTo(output) } }
+                            ?: error("Could not save the diagnostic report.")
+                    }
+                    errorMessage = "Diagnostic report berhasil disimpan."
+                } catch (failure: Exception) {
+                    errorMessage = failure.message ?: "Could not save the diagnostic report."
+                }
+            }
+        }
+    }
+
     val exportPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("video/mp4")
     ) { destinationUri: Uri? ->
@@ -223,6 +243,7 @@ internal fun BackgroundVideoTestDialog(onDismiss: () -> Unit) {
             busy = true
             rendering = true
             errorMessage = null
+            diagnosticFile.delete()
             scope.launch {
                 val temporaryFile = File(context.cacheDir, "gitz_remove_background_export.mp4")
                 try {
@@ -231,7 +252,8 @@ internal fun BackgroundVideoTestDialog(onDismiss: () -> Unit) {
                             context = context,
                             sourceUri = sourceUri,
                             background = replacementBackground,
-                            output = temporaryFile
+                            output = temporaryFile,
+                            diagnosticOutput = diagnosticFile
                         )
                     }
                     withContext(Dispatchers.IO) {
@@ -379,6 +401,13 @@ internal fun BackgroundVideoTestDialog(onDismiss: () -> Unit) {
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     androidx.compose.material3.Text("Export MP4 (max 5 seconds)")
+                }
+                Button(
+                    onClick = { diagnosticPicker.launch("gitz_remove_background_diagnostic.txt") },
+                    enabled = !busy && diagnosticFile.exists() && diagnosticFile.length() > 0L,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    androidx.compose.material3.Text("Save Diagnostic Report")
                 }
                 Spacer(Modifier.height(2.dp))
                 androidx.compose.material3.Text(
