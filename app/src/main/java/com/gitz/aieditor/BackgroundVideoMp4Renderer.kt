@@ -35,7 +35,8 @@ internal object BackgroundVideoMp4Renderer {
         sourceUri: Uri,
         background: Bitmap,
         output: File,
-        onProgress: (Int) -> Unit = {}
+        onProgress: (Int) -> Unit = {},
+        diagnosticOutput: File? = null
     ) {
         require(output.parentFile?.exists() == true) { "Output folder is unavailable." }
         val retriever = MediaMetadataRetriever()
@@ -43,6 +44,11 @@ internal object BackgroundVideoMp4Renderer {
         val processor = SelfieSegmentationProcessor(MAX_DIMENSION)
         var encoder: MediaCodec? = null
         var muxer: MediaMuxer? = null
+        val diagnosticReport = StringBuilder()
+        fun recordDiagnostic(message: String) {
+            diagnosticReport.append(message).append('\n')
+            Log.i(TAG, message)
+        }
         try {
             retriever.setDataSource(context, sourceUri)
             val durationMs = retriever.extractMetadata(
@@ -83,7 +89,7 @@ internal object BackgroundVideoMp4Renderer {
             }
             encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             encoder.start()
-            Log.i(TAG, "START codec=${encoder.codecInfo.name} size=${width}x${height} durationUs=${durationUs} frameCount=${((durationUs + FRAME_INTERVAL_US - 1) / FRAME_INTERVAL_US).coerceIn(1, 50)}")
+            recordDiagnostic("START codec=${encoder.codecInfo.name} size=${width}x${height} durationUs=${durationUs} frameCount=${((durationUs + FRAME_INTERVAL_US - 1) / FRAME_INTERVAL_US).coerceIn(1, 50)}")
 
             muxer = MediaMuxer(output.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             val muxerAudioTrack = if (audioFormat != null) muxer.addTrack(audioFormat) else -1
@@ -134,7 +140,7 @@ internal object BackgroundVideoMp4Renderer {
                             input.put(yuv)
                             encoder.queueInputBuffer(inputIndex, 0, yuv.size, ptsUs, 0)
                             queuedInputFrames++
-                            Log.i(TAG, "INPUT idx=${frameIndex} ptsUs=${ptsUs} sourceCrc=${sourceCrc} composedCrc=${composedCrc} yuvBytes=${yuv.size} inputCapacity=${inputCapacity}")
+                            recordDiagnostic("INPUT idx=${frameIndex} ptsUs=${ptsUs} sourceCrc=${sourceCrc} composedCrc=${composedCrc} yuvBytes=${yuv.size} inputCapacity=${inputCapacity}")
                         } finally {
                             composed.recycle()
                         }
@@ -168,7 +174,7 @@ internal object BackgroundVideoMp4Renderer {
                         muxer!!.writeSampleData(muxerVideoTrack, encoded, info)
                         outputVideoSamples++
                         val monotonic = lastOutputPtsUs < 0L || info.presentationTimeUs > lastOutputPtsUs
-                        Log.i(TAG, "OUTPUT sample=${outputVideoSamples} ptsUs=${info.presentationTimeUs} size=${info.size} monotonic=${monotonic}")
+                        recordDiagnostic("OUTPUT sample=${outputVideoSamples} ptsUs=${info.presentationTimeUs} size=${info.size} monotonic=${monotonic}")
                         lastOutputPtsUs = info.presentationTimeUs
                     }
                     if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) videoDone = true
@@ -202,12 +208,18 @@ internal object BackgroundVideoMp4Renderer {
                 }
             }
             check(muxerStarted) { "No MP4 video samples were produced." }
-            Log.i(TAG, "SUMMARY queuedInputFrames=${queuedInputFrames} outputVideoSamples=${outputVideoSamples} expectedFrames=${frameCount} lastOutputPtsUs=${lastOutputPtsUs}")
+            recordDiagnostic("SUMMARY queuedInputFrames=${queuedInputFrames} outputVideoSamples=${outputVideoSamples} expectedFrames=${frameCount} lastOutputPtsUs=${lastOutputPtsUs}")
             onProgress(100)
         } catch (failure: Exception) {
+            recordDiagnostic("FAILURE type=${failure.javaClass.name} message=${failure.message}")
             output.delete()
             throw failure
         } finally {
+            try {
+                diagnosticOutput?.writeText(diagnosticReport.toString())
+            } catch (_: Exception) {
+                // Diagnostic persistence must never interrupt export cleanup.
+            }
             try { encoder?.stop() } catch (_: Exception) {}
             encoder?.release()
             try { muxer?.stop() } catch (_: Exception) {}
