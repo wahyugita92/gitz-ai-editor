@@ -88,7 +88,12 @@ internal class BackgroundVideoSurfaceInput(
     }
 
     fun drawFrame(bitmap: Bitmap, presentationTimeNs: Long) {
-        check(bitmap.width == width && bitmap.height == height) { "Frame size does not match encoder surface." }
+        check(!bitmap.isRecycled && bitmap.width > 0 && bitmap.height > 0) {
+            "Composed frame bitmap is invalid."
+        }
+        // The encoder surface has a fixed viewport (width x height). The GL texture
+        // can have a different source bitmap size; the full-screen quad scales it
+        // into that viewport, so source dimensions must not be required to match.
         check(EGL14.eglMakeCurrent(display, eglSurface, eglSurface, context)) { "Could not activate EGL context." }
         GLES20.glClearColor(0f, 0f, 0f, 1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
