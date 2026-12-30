@@ -44,6 +44,7 @@ internal object BackgroundVideoMp4Renderer {
         var frameDecoder: SequentialVideoFrameDecoder? = null
         val processor = SelfieSegmentationProcessor(MAX_DIMENSION)
         var encoder: MediaCodec? = null
+        var surfaceInput: BackgroundVideoSurfaceInput? = null
         var muxer: MediaMuxer? = null
         val diagnosticReport = StringBuilder()
         fun recordDiagnostic(message: String) {
@@ -85,37 +86,21 @@ internal object BackgroundVideoMp4Renderer {
             frameDecoder = SequentialVideoFrameDecoder(context, sourceUri, videoTrack, videoFormat)
 
             val format = MediaFormat.createVideoFormat(MIME, width, height).apply {
-                setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar)
+                setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
                 setInteger(MediaFormat.KEY_BIT_RATE, 1_200_000)
                 setInteger(MediaFormat.KEY_FRAME_RATE, 10)
                 setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
             }
             encoder = MediaCodec.createEncoderByType(MIME)
             val capabilities = encoder.codecInfo.getCapabilitiesForType(MIME)
-            require(capabilities.colorFormats.contains(MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar)) {
-                "This device's video encoder does not support the required YUV format."
+            require(capabilities.colorFormats.contains(MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)) {
+                "This device's video encoder does not support Surface input."
             }
             encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            val inputSurface = encoder.createInputSurface()
             encoder.start()
-            val encoderInputFormat = try {
-                encoder.inputFormat
-            } catch (failure: Exception) {
-                null
-            }
-            if (encoderInputFormat != null) {
-                fun inputFormatValue(key: String): String =
-                    if (encoderInputFormat.containsKey(key)) encoderInputFormat.getInteger(key).toString()
-                    else "n/a"
-                recordDiagnostic(
-                    "ENCODER_INPUT_FORMAT width=${inputFormatValue(MediaFormat.KEY_WIDTH)} " +
-                        "height=${inputFormatValue(MediaFormat.KEY_HEIGHT)} " +
-                        "colorFormat=${inputFormatValue(MediaFormat.KEY_COLOR_FORMAT)} " +
-                        "stride=${inputFormatValue(MediaFormat.KEY_STRIDE)} " +
-                        "sliceHeight=${inputFormatValue(MediaFormat.KEY_SLICE_HEIGHT)}"
-                )
-            } else {
-                recordDiagnostic("ENCODER_INPUT_FORMAT unavailable")
-            }
+            surfaceInput = BackgroundVideoSurfaceInput(inputSurface, width, height)
+            recordDiagnostic("ENCODER_INPUT_MODE=surface width=${width} height=${height}")
             recordDiagnostic("START codec=${encoder.codecInfo.name} size=${width}x${height} durationUs=${durationUs} frameCount=${((durationUs + FRAME_INTERVAL_US - 1) / FRAME_INTERVAL_US).coerceIn(1, 50)}")
 
             muxer = MediaMuxer(output.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
@@ -123,7 +108,6 @@ internal object BackgroundVideoMp4Renderer {
             var muxerVideoTrack = -1
             var muxerStarted = false
             var videoDone = false
-            var inputEosQueued = false
             var frameIndex = 0
             var queuedInputFrames = 0
             var outputVideoSamples = 0
@@ -139,58 +123,10 @@ internal object BackgroundVideoMp4Renderer {
                 }
             }
 
-            while (!videoDone) {
-                if (frameIndex < frameCount) {
-                    val inputIndex = encoder.dequeueInputBuffer(10_000)
-                    if (inputIndex >= 0) {
-                        val ptsUs = frameIndex * FRAME_INTERVAL_US
-                        val raw = frameDecoder!!.frameAt(ptsUs)
-                            ?: error("Could not decode video frame at ${ptsUs / 1_000} ms.")
-                        val frame = scaleEven(raw)
-                        if (frame !== raw) raw.recycle()
-                        val sourceCrc = bitmapCrc32(frame)
-                        val composed = try {
-                            val mask = Tasks.await(processor.process(frame))
-                            compositeWithMask(frame, background, mask)
-                        } finally {
-                            frame.recycle()
-                        }
-                        try {
-                            val composedCrc = bitmapCrc32(composed)
-                            val input = encoder.getInputBuffer(inputIndex)
-                                ?: error("Video encoder input buffer is unavailable.")
-                            input.clear()
-                            val inputCapacity = input.remaining()
-                            val yuv = bitmapToNv12(composed)
-                            require(yuv.size <= input.remaining()) { "Frame exceeds encoder input capacity." }
-                            input.put(yuv)
-                            encoder.queueInputBuffer(inputIndex, 0, yuv.size, ptsUs, 0)
-                            queuedInputFrames++
-                            recordDiagnostic("INPUT idx=${frameIndex} ptsUs=${ptsUs} sourceCrc=${sourceCrc} composedCrc=${composedCrc} yuvBytes=${yuv.size} inputCapacity=${inputCapacity}")
-                        } finally {
-                            composed.recycle()
-                        }
-                        frameIndex++
-                        onProgress((frameIndex * 85 / frameCount).coerceIn(1, 85))
-                    } else {
-                        Thread.sleep(3)
-                    }
-                } else if (!inputEosQueued) {
-                    // Queue EOS exactly once. Repeated EOS buffers can terminate or
-                    // confuse encoders on some Android 8.x hardware implementations.
-                    val inputIndex = encoder.dequeueInputBuffer(10_000)
-                    if (inputIndex >= 0) {
-                        encoder.queueInputBuffer(
-                            inputIndex, 0, 0, durationUs,
-                            MediaCodec.BUFFER_FLAG_END_OF_STREAM
-                        )
-                        inputEosQueued = true
-                    }
-                }
-
-                var outputIndex = encoder.dequeueOutputBuffer(info, 10_000)
+            fun drainEncoder(timeoutUs: Long) {
+                var outputIndex = encoder!!.dequeueOutputBuffer(info, timeoutUs)
                 while (outputIndex >= 0) {
-                    val encoded = encoder.getOutputBuffer(outputIndex)
+                    val encoded = encoder!!.getOutputBuffer(outputIndex)
                     if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0) info.size = 0
                     if (info.size > 0 && encoded != null) {
                         startMuxerIfReady()
@@ -204,15 +140,47 @@ internal object BackgroundVideoMp4Renderer {
                         lastOutputPtsUs = info.presentationTimeUs
                     }
                     if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) videoDone = true
-                    encoder.releaseOutputBuffer(outputIndex, false)
-                    outputIndex = encoder.dequeueOutputBuffer(info, 0)
+                    encoder!!.releaseOutputBuffer(outputIndex, false)
+                    outputIndex = encoder!!.dequeueOutputBuffer(info, 0)
                 }
                 if (outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                    muxerVideoTrack = muxer!!.addTrack(encoder.outputFormat)
+                    check(muxerVideoTrack < 0) { "Encoder output format changed more than once." }
+                    muxerVideoTrack = muxer!!.addTrack(encoder!!.outputFormat)
                     startMuxerIfReady()
-                } else if (outputIndex == MediaCodec.INFO_OUTPUT_BUFFERS_CHANGED) {
-                    // ByteBuffer access is refreshed on each dequeue.
                 }
+            }
+
+            while (frameIndex < frameCount) {
+                val ptsUs = frameIndex * FRAME_INTERVAL_US
+                val raw = frameDecoder!!.frameAt(ptsUs)
+                    ?: error("Could not decode video frame at ${ptsUs / 1_000} ms.")
+                val frame = scaleEven(raw)
+                if (frame !== raw) raw.recycle()
+                val sourceCrc = bitmapCrc32(frame)
+                val composed = try {
+                    val mask = Tasks.await(processor.process(frame))
+                    compositeWithMask(frame, background, mask)
+                } finally {
+                    frame.recycle()
+                }
+                try {
+                    val composedCrc = bitmapCrc32(composed)
+                    surfaceInput!!.drawFrame(composed, ptsUs * 1_000L)
+                    queuedInputFrames++
+                    recordDiagnostic("INPUT idx=${frameIndex} ptsUs=${ptsUs} sourceCrc=${sourceCrc} composedCrc=${composedCrc} inputMode=surface")
+                } finally {
+                    composed.recycle()
+                }
+                frameIndex++
+                onProgress((frameIndex * 85 / frameCount).coerceIn(1, 85))
+                drainEncoder(10_000)
+            }
+
+            surfaceInput?.close()
+            surfaceInput = null
+            encoder!!.signalEndOfInputStream()
+            while (!videoDone) {
+                drainEncoder(10_000)
             }
 
             if (audioTrack >= 0 && muxerStarted) {
@@ -246,6 +214,7 @@ internal object BackgroundVideoMp4Renderer {
             } catch (_: Exception) {
                 // Diagnostic persistence must never interrupt export cleanup.
             }
+            try { surfaceInput?.close() } catch (_: Exception) {}
             try { encoder?.stop() } catch (_: Exception) {}
             encoder?.release()
             try { muxer?.stop() } catch (_: Exception) {}
