@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Matrix
 import android.graphics.RectF
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
@@ -57,6 +58,10 @@ internal object BackgroundVideoMp4Renderer {
                 MediaMetadataRetriever.METADATA_KEY_DURATION
             )?.toLongOrNull()?.coerceAtLeast(1L)
                 ?: error("Could not read the source video duration.")
+            val rotationDegrees = retriever.extractMetadata(
+                MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION
+            )?.toIntOrNull()?.let { ((it % 360) + 360) % 360 } ?: 0
+            require(rotationDegrees % 90 == 0) { "Unsupported video rotation: $rotationDegrees degrees." }
             val durationUs = minOf(TimeUnit.MILLISECONDS.toMicros(durationMs), MAX_DURATION_US)
             val first = retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
                 ?: error("Could not decode the first video frame.")
@@ -154,8 +159,10 @@ internal object BackgroundVideoMp4Renderer {
                 val ptsUs = frameIndex * FRAME_INTERVAL_US
                 val raw = frameDecoder!!.frameAt(ptsUs)
                     ?: error("Could not decode video frame at ${ptsUs / 1_000} ms.")
-                val frame = scaleEven(raw)
-                if (frame !== raw) raw.recycle()
+                val oriented = rotateVideoFrame(raw, rotationDegrees)
+                if (oriented !== raw) raw.recycle()
+                val frame = scaleEven(oriented)
+                if (frame !== oriented) oriented.recycle()
                 val sourceCrc = bitmapCrc32(frame)
                 val composed = try {
                     val mask = Tasks.await(processor.process(frame))
@@ -416,6 +423,12 @@ internal object BackgroundVideoMp4Renderer {
             crc.update(pixel and 0xff)
         }
         return crc.value
+    }
+
+    private fun rotateVideoFrame(source: Bitmap, rotationDegrees: Int): Bitmap {
+        if (rotationDegrees == 0) return source
+        val matrix = Matrix().apply { postRotate(rotationDegrees.toFloat()) }
+        return Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
     }
 
     private fun scaleEven(source: Bitmap): Bitmap {
