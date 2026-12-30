@@ -262,12 +262,11 @@ internal object BackgroundVideoMp4Renderer {
             val mime = sourceFormat.getString(MediaFormat.KEY_MIME)
                 ?: error("Video MIME type is unavailable.")
             decoder = MediaCodec.createDecoderByType(mime)
-            val decodeFormat = MediaFormat(sourceFormat)
-            decodeFormat.setInteger(
+            sourceFormat.setInteger(
                 MediaFormat.KEY_COLOR_FORMAT,
                 MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible
             )
-            decoder.configure(decodeFormat, null, null, 0)
+            decoder.configure(sourceFormat, null, null, 0)
             decoder.start()
         }
 
