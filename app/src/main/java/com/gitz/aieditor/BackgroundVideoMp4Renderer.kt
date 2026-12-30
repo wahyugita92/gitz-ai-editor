@@ -97,6 +97,25 @@ internal object BackgroundVideoMp4Renderer {
             }
             encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             encoder.start()
+            val encoderInputFormat = try {
+                encoder.inputFormat
+            } catch (failure: Exception) {
+                null
+            }
+            if (encoderInputFormat != null) {
+                fun inputFormatValue(key: String): String =
+                    if (encoderInputFormat.containsKey(key)) encoderInputFormat.getInteger(key).toString()
+                    else "n/a"
+                recordDiagnostic(
+                    "ENCODER_INPUT_FORMAT width=${inputFormatValue(MediaFormat.KEY_WIDTH)} " +
+                        "height=${inputFormatValue(MediaFormat.KEY_HEIGHT)} " +
+                        "colorFormat=${inputFormatValue(MediaFormat.KEY_COLOR_FORMAT)} " +
+                        "stride=${inputFormatValue(MediaFormat.KEY_STRIDE)} " +
+                        "sliceHeight=${inputFormatValue(MediaFormat.KEY_SLICE_HEIGHT)}"
+                )
+            } else {
+                recordDiagnostic("ENCODER_INPUT_FORMAT unavailable")
+            }
             recordDiagnostic("START codec=${encoder.codecInfo.name} size=${width}x${height} durationUs=${durationUs} frameCount=${((durationUs + FRAME_INTERVAL_US - 1) / FRAME_INTERVAL_US).coerceIn(1, 50)}")
 
             muxer = MediaMuxer(output.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
