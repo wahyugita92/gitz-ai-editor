@@ -27,7 +27,8 @@ import com.google.android.gms.tasks.Tasks
 internal object BackgroundVideoMp4Renderer {
     private const val TAG = "GitzRemoveBgDiag"
     private const val MAX_DURATION_US = 5_000_000L
-    private const val FRAME_INTERVAL_US = 100_000L // 10 fps
+    private const val OUTPUT_FRAME_RATE = 25
+    private const val FRAME_INTERVAL_US = 1_000_000L / OUTPUT_FRAME_RATE // 40 ms, 25 fps
     private const val MAX_DIMENSION = 480
     private const val MIME = "video/avc"
 
@@ -92,8 +93,8 @@ internal object BackgroundVideoMp4Renderer {
 
             val format = MediaFormat.createVideoFormat(MIME, width, height).apply {
                 setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-                setInteger(MediaFormat.KEY_BIT_RATE, 1_200_000)
-                setInteger(MediaFormat.KEY_FRAME_RATE, 10)
+                setInteger(MediaFormat.KEY_BIT_RATE, 2_500_000)
+                setInteger(MediaFormat.KEY_FRAME_RATE, OUTPUT_FRAME_RATE)
                 setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
             }
             encoder = MediaCodec.createEncoderByType(MIME)
@@ -106,7 +107,7 @@ internal object BackgroundVideoMp4Renderer {
             encoder.start()
             surfaceInput = BackgroundVideoSurfaceInput(inputSurface, width, height)
             recordDiagnostic("ENCODER_INPUT_MODE=surface width=${width} height=${height}")
-            recordDiagnostic("START codec=${encoder.codecInfo.name} size=${width}x${height} durationUs=${durationUs} frameCount=${((durationUs + FRAME_INTERVAL_US - 1) / FRAME_INTERVAL_US).coerceIn(1, 50)}")
+            recordDiagnostic("START codec=${encoder.codecInfo.name} size=${width}x${height} durationUs=${durationUs} frameCount=${((durationUs + FRAME_INTERVAL_US - 1) / FRAME_INTERVAL_US).coerceIn(1, 125)}")
 
             muxer = MediaMuxer(output.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             val muxerAudioTrack = if (audioFormat != null) muxer.addTrack(audioFormat) else -1
@@ -118,7 +119,7 @@ internal object BackgroundVideoMp4Renderer {
             var outputVideoSamples = 0
             var lastOutputPtsUs = -1L
             val frameCount = ((durationUs + FRAME_INTERVAL_US - 1) / FRAME_INTERVAL_US).toInt()
-                .coerceIn(1, 50)
+                .coerceIn(1, 125)
             val info = MediaCodec.BufferInfo()
 
             fun startMuxerIfReady() {
