@@ -66,16 +66,6 @@ internal object BackgroundVideoMp4Renderer {
             )?.toIntOrNull()?.let { ((it % 360) + 360) % 360 } ?: 0
             require(rotationDegrees % 90 == 0) { "Unsupported video rotation: $rotationDegrees degrees." }
             val durationUs = minOf(TimeUnit.MILLISECONDS.toMicros(durationMs), MAX_DURATION_US)
-            val firstRaw = retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                ?: error("Could not decode the first video frame.")
-            val firstOriented = rotateVideoFrame(firstRaw, rotationDegrees)
-            if (firstOriented !== firstRaw) firstRaw.recycle()
-            val scaledFirst = scaleEven(firstOriented)
-            if (scaledFirst !== firstOriented) firstOriented.recycle()
-            val width = scaledFirst.width
-            val height = scaledFirst.height
-            scaledFirst.recycle()
-
             extractor.setDataSource(context, sourceUri, null)
             var audioTrack = -1
             var audioFormat: MediaFormat? = null
@@ -94,6 +84,18 @@ internal object BackgroundVideoMp4Renderer {
             }
             require(videoTrack >= 0 && videoFormat != null) { "Could not find a decodable video track." }
             frameDecoder = SequentialVideoFrameDecoder(context, sourceUri, videoTrack, videoFormat)
+
+            // Use the exact MediaCodec decoder path used by the export loop to
+            // determine dimensions. MediaMetadataRetriever may auto-rotate its
+            // bitmap on some devices, while MediaCodec output is commonly raw.
+            val firstRawDecoded = frameDecoder!!.frameAt(0L)
+                ?: error("Could not decode the first video frame.")
+            val firstOriented = rotateVideoFrame(firstRawDecoded, rotationDegrees)
+            if (firstOriented !== firstRawDecoded) firstRawDecoded.recycle()
+            var pendingFirstFrame: Bitmap? = scaleEven(firstOriented)
+            if (pendingFirstFrame !== firstOriented) firstOriented.recycle()
+            val width = pendingFirstFrame!!.width
+            val height = pendingFirstFrame!!.height
 
             val format = MediaFormat.createVideoFormat(MIME, width, height).apply {
                 setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
@@ -127,6 +129,20 @@ internal object BackgroundVideoMp4Renderer {
             var queuedInputFrames = 0
             var outputVideoSamples = 0
             var lastOutputPtsUs = -1L
+            val stageTotalsNs = linkedMapOf(
+                "decode_rotate_scale" to 0L,
+                "segmentation" to 0L,
+                "composition" to 0L,
+                "crc" to 0L,
+                "egl_submit" to 0L,
+                "encoder_drain" to 0L
+            )
+            val stageMaxNs = stageTotalsNs.keys.associateWith { 0L }.toMutableMap()
+            fun recordStage(name: String, startedNs: Long) {
+                val elapsed = (System.nanoTime() - startedNs).coerceAtLeast(0L)
+                stageTotalsNs[name] = (stageTotalsNs[name] ?: 0L) + elapsed
+                stageMaxNs[name] = maxOf(stageMaxNs[name] ?: 0L, elapsed)
+            }
             val frameCount = ((durationUs + FRAME_INTERVAL_US - 1) / FRAME_INTERVAL_US).toInt()
                 .coerceIn(1, 125)
             val info = MediaCodec.BufferInfo()
@@ -167,22 +183,45 @@ internal object BackgroundVideoMp4Renderer {
 
             while (frameIndex < frameCount) {
                 val ptsUs = frameIndex * FRAME_INTERVAL_US
-                val raw = frameDecoder!!.frameAt(ptsUs)
-                    ?: error("Could not decode video frame at ${ptsUs / 1_000} ms.")
-                val oriented = rotateVideoFrame(raw, rotationDegrees)
-                if (oriented !== raw) raw.recycle()
-                val frame = scaleEven(oriented)
-                if (frame !== oriented) oriented.recycle()
-                val sourceCrc = bitmapCrc32(frame)
-                val composed = try {
-                    val mask = Tasks.await(processor.process(frame))
-                    compositeWithMask(frame, background, mask)
+                val decodeStartedNs = System.nanoTime()
+                val raw = if (frameIndex == 0) {
+                    pendingFirstFrame.also { pendingFirstFrame = null }
+                        ?: error("The first decoded frame was unavailable.")
+                } else {
+                    val decoded = frameDecoder!!.frameAt(ptsUs)
+                        ?: error("Could not decode video frame at ${ptsUs / 1_000} ms.")
+                    val oriented = rotateVideoFrame(decoded, rotationDegrees)
+                    if (oriented !== decoded) decoded.recycle()
+                    val scaled = scaleEven(oriented)
+                    if (scaled !== oriented) oriented.recycle()
+                    scaled
+                }
+                recordStage("decode_rotate_scale", decodeStartedNs)
+
+                val crcStartedNs = System.nanoTime()
+                val sourceCrc = bitmapCrc32(raw)
+                recordStage("crc", crcStartedNs)
+
+                val segmentationStartedNs = System.nanoTime()
+                val mask = try {
+                    Tasks.await(processor.process(raw))
                 } finally {
-                    frame.recycle()
+                    recordStage("segmentation", segmentationStartedNs)
+                }
+                val compositionStartedNs = System.nanoTime()
+                val composed = try {
+                    compositeWithMask(raw, background, mask)
+                } finally {
+                    raw.recycle()
+                    recordStage("composition", compositionStartedNs)
                 }
                 try {
+                    val composedCrcStartedNs = System.nanoTime()
                     val composedCrc = bitmapCrc32(composed)
+                    recordStage("crc", composedCrcStartedNs)
+                    val eglStartedNs = System.nanoTime()
                     surfaceInput!!.drawFrame(composed, ptsUs * 1_000L)
+                    recordStage("egl_submit", eglStartedNs)
                     queuedInputFrames++
                     recordDiagnostic("INPUT idx=${frameIndex} ptsUs=${ptsUs} sourceCrc=${sourceCrc} composedCrc=${composedCrc} inputMode=surface")
                 } finally {
@@ -190,9 +229,13 @@ internal object BackgroundVideoMp4Renderer {
                 }
                 frameIndex++
                 onProgress((frameIndex * 85 / frameCount).coerceIn(1, 85))
+                val drainStartedNs = System.nanoTime()
                 drainEncoder(10_000)
+                recordStage("encoder_drain", drainStartedNs)
             }
 
+            pendingFirstFrame?.recycle()
+            pendingFirstFrame = null
             surfaceInput?.close()
             surfaceInput = null
             encoder!!.signalEndOfInputStream()
@@ -219,6 +262,12 @@ internal object BackgroundVideoMp4Renderer {
                 }
             }
             check(muxerStarted) { "No MP4 video samples were produced." }
+            val timingSummary = stageTotalsNs.entries.joinToString(" ") { (name, total) ->
+                val averageMs = if (frameCount > 0) total / frameCount / 1_000_000.0 else 0.0
+                val maxMs = (stageMaxNs[name] ?: 0L) / 1_000_000.0
+                "${name}AvgMs=${"%.2f".format(java.util.Locale.US, averageMs)} ${name}MaxMs=${"%.2f".format(java.util.Locale.US, maxMs)}"
+            }
+            recordDiagnostic("TIMING frameCount=${frameCount} ${timingSummary}")
             recordDiagnostic("SUMMARY queuedInputFrames=${queuedInputFrames} outputVideoSamples=${outputVideoSamples} expectedFrames=${frameCount} lastOutputPtsUs=${lastOutputPtsUs}")
             onProgress(100)
         } catch (failure: Exception) {
