@@ -255,6 +255,9 @@ internal object BackgroundVideoMp4Renderer {
         private var outputEos = false
         private var previousBitmap: Bitmap? = null
         private var previousPtsUs = -1L
+        // Keep an independent copy of the most recently delivered frame so a
+        // short/early EOS can still satisfy the final requested timestamp.
+        private var lastDeliveredBitmap: Bitmap? = null
 
         init {
             extractor.setDataSource(context, sourceUri, null)
@@ -323,6 +326,9 @@ internal object BackgroundVideoMp4Renderer {
                             ) prior else current
                             if (selected === prior) current.recycle() else prior?.recycle()
                             previousBitmap = null
+                            lastDeliveredBitmap?.recycle()
+                            lastDeliveredBitmap = selected.copy(Bitmap.Config.ARGB_8888, false)
+                                ?: error("Could not cache the last decoded video frame.")
                             return selected
                         }
                         previousBitmap?.recycle()
@@ -333,7 +339,16 @@ internal object BackgroundVideoMp4Renderer {
                         outputEos = true
                         val last = previousBitmap
                         previousBitmap = null
-                        return last
+                        if (last != null) {
+                            lastDeliveredBitmap?.recycle()
+                            lastDeliveredBitmap = last.copy(Bitmap.Config.ARGB_8888, false)
+                                ?: error("Could not cache the final decoded video frame.")
+                            return last
+                        }
+                        // Some device decoders signal EOS without delivering a
+                        // bitmap for the final requested timestamp. Reuse the last
+                        // valid frame rather than failing the entire export.
+                        return lastDeliveredBitmap?.copy(Bitmap.Config.ARGB_8888, false)
                     }
                 } else if (outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                     // Output images are retrieved from the codec for each decoded frame.
@@ -341,12 +356,20 @@ internal object BackgroundVideoMp4Renderer {
             }
             val last = previousBitmap
             previousBitmap = null
-            return last
+            if (last != null) {
+                lastDeliveredBitmap?.recycle()
+                lastDeliveredBitmap = last.copy(Bitmap.Config.ARGB_8888, false)
+                    ?: error("Could not cache the last decoded video frame.")
+                return last
+            }
+            return lastDeliveredBitmap?.copy(Bitmap.Config.ARGB_8888, false)
         }
 
         fun close() {
             previousBitmap?.recycle()
             previousBitmap = null
+            lastDeliveredBitmap?.recycle()
+            lastDeliveredBitmap = null
             try { decoder.stop() } catch (_: Exception) {}
             decoder.release()
             extractor.release()
