@@ -29,7 +29,9 @@ internal object BackgroundVideoMp4Renderer {
     private const val MAX_DURATION_US = 5_000_000L
     private const val OUTPUT_FRAME_RATE = 25
     private const val FRAME_INTERVAL_US = 1_000_000L / OUTPUT_FRAME_RATE // 40 ms, 25 fps
-    private const val MAX_DIMENSION = 480
+    private const val OUTPUT_MAX_DIMENSION = 720
+    private const val SEGMENTATION_MAX_DIMENSION = 480
+    private const val OUTPUT_BIT_RATE = 4_000_000
     private const val MIME = "video/avc"
 
     fun render(
@@ -44,7 +46,7 @@ internal object BackgroundVideoMp4Renderer {
         val retriever = MediaMetadataRetriever()
         val extractor = MediaExtractor()
         var frameDecoder: SequentialVideoFrameDecoder? = null
-        val processor = SelfieSegmentationProcessor(MAX_DIMENSION)
+        val processor = SelfieSegmentationProcessor(SEGMENTATION_MAX_DIMENSION)
         var encoder: MediaCodec? = null
         var surfaceInput: BackgroundVideoSurfaceInput? = null
         var muxer: MediaMuxer? = null
@@ -93,7 +95,7 @@ internal object BackgroundVideoMp4Renderer {
 
             val format = MediaFormat.createVideoFormat(MIME, width, height).apply {
                 setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-                setInteger(MediaFormat.KEY_BIT_RATE, 2_500_000)
+                setInteger(MediaFormat.KEY_BIT_RATE, OUTPUT_BIT_RATE)
                 setInteger(MediaFormat.KEY_FRAME_RATE, OUTPUT_FRAME_RATE)
                 setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
             }
@@ -101,6 +103,11 @@ internal object BackgroundVideoMp4Renderer {
             val capabilities = encoder.codecInfo.getCapabilitiesForType(MIME)
             require(capabilities.colorFormats.contains(MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)) {
                 "This device's video encoder does not support Surface input."
+            }
+            val videoCapabilities = capabilities.videoCapabilities
+                ?: error("This device's H.264 encoder has no video capability information.")
+            require(videoCapabilities.areSizeAndRateSupported(width, height, OUTPUT_FRAME_RATE.toDouble())) {
+                "This device's H.264 encoder does not support ${width}x${height} at ${OUTPUT_FRAME_RATE} FPS."
             }
             encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             val inputSurface = encoder.createInputSurface()
@@ -433,7 +440,7 @@ internal object BackgroundVideoMp4Renderer {
     }
 
     private fun scaleEven(source: Bitmap): Bitmap {
-        val scale = minOf(1f, MAX_DIMENSION.toFloat() / maxOf(source.width, source.height))
+        val scale = minOf(1f, OUTPUT_MAX_DIMENSION.toFloat() / maxOf(source.width, source.height))
         val width = ((source.width * scale).toInt().coerceAtLeast(2) / 2) * 2
         val height = ((source.height * scale).toInt().coerceAtLeast(2) / 2) * 2
         return if (source.width == width && source.height == height) source
