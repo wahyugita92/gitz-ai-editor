@@ -41,6 +41,7 @@ internal object BackgroundVideoMp4Renderer {
         require(output.parentFile?.exists() == true) { "Output folder is unavailable." }
         val retriever = MediaMetadataRetriever()
         val extractor = MediaExtractor()
+        var frameDecoder: SequentialVideoFrameDecoder? = null
         val processor = SelfieSegmentationProcessor(MAX_DIMENSION)
         var encoder: MediaCodec? = null
         var muxer: MediaMuxer? = null
@@ -67,14 +68,21 @@ internal object BackgroundVideoMp4Renderer {
             extractor.setDataSource(context, sourceUri, null)
             var audioTrack = -1
             var audioFormat: MediaFormat? = null
+            var videoTrack = -1
+            var videoFormat: MediaFormat? = null
             for (i in 0 until extractor.trackCount) {
                 val trackFormat = extractor.getTrackFormat(i)
-                if (trackFormat.getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true) {
+                val mime = trackFormat.getString(MediaFormat.KEY_MIME) ?: continue
+                if (mime.startsWith("audio/") && audioTrack < 0) {
                     audioTrack = i
                     audioFormat = trackFormat
-                    break
+                } else if (mime.startsWith("video/") && videoTrack < 0) {
+                    videoTrack = i
+                    videoFormat = trackFormat
                 }
             }
+            require(videoTrack >= 0 && videoFormat != null) { "Could not find a decodable video track." }
+            frameDecoder = SequentialVideoFrameDecoder(context, sourceUri, videoTrack, videoFormat)
 
             val format = MediaFormat.createVideoFormat(MIME, width, height).apply {
                 setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar)
@@ -117,9 +125,8 @@ internal object BackgroundVideoMp4Renderer {
                     val inputIndex = encoder.dequeueInputBuffer(10_000)
                     if (inputIndex >= 0) {
                         val ptsUs = frameIndex * FRAME_INTERVAL_US
-                        val raw = retriever.getFrameAtTime(
-                            ptsUs, MediaMetadataRetriever.OPTION_CLOSEST
-                        ) ?: error("Could not decode video frame at ${ptsUs / 1_000} ms.")
+                        val raw = frameDecoder!!.frameAt(ptsUs)
+                            ?: error("Could not decode video frame at ${ptsUs / 1_000} ms.")
                         val frame = scaleEven(raw)
                         if (frame !== raw) raw.recycle()
                         val sourceCrc = bitmapCrc32(frame)
@@ -224,9 +231,167 @@ internal object BackgroundVideoMp4Renderer {
             encoder?.release()
             try { muxer?.stop() } catch (_: Exception) {}
             muxer?.release()
+            try { frameDecoder?.close() } catch (_: Exception) {}
             extractor.release()
             retriever.release()
             processor.close()
+        }
+    }
+
+
+    /**
+     * Decodes the source sequentially with MediaCodec. MediaMetadataRetriever on
+     * some Android 8.x vendor builds can return the same bitmap for every timestamp.
+     */
+    private class SequentialVideoFrameDecoder(
+        context: Context,
+        sourceUri: Uri,
+        videoTrack: Int,
+        sourceFormat: MediaFormat
+    ) {
+        private val extractor = MediaExtractor()
+        private val decoder: MediaCodec
+        private var inputEos = false
+        private var outputEos = false
+        private var previousBitmap: Bitmap? = null
+        private var previousPtsUs = -1L
+
+        init {
+            extractor.setDataSource(context, sourceUri, null)
+            extractor.selectTrack(videoTrack)
+            val mime = sourceFormat.getString(MediaFormat.KEY_MIME)
+                ?: error("Video MIME type is unavailable.")
+            decoder = MediaCodec.createDecoderByType(mime)
+            val decodeFormat = MediaFormat(sourceFormat)
+            decodeFormat.setInteger(
+                MediaFormat.KEY_COLOR_FORMAT,
+                MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible
+            )
+            decoder.configure(decodeFormat, null, null, 0)
+            decoder.start()
+        }
+
+        fun frameAt(targetPtsUs: Long): Bitmap? {
+            val info = MediaCodec.BufferInfo()
+            while (!outputEos) {
+                if (!inputEos) {
+                    val inputIndex = decoder.dequeueInputBuffer(10_000)
+                    if (inputIndex >= 0) {
+                        val input = decoder.getInputBuffer(inputIndex)
+                            ?: error("Video decoder input buffer is unavailable.")
+                        input.clear()
+                        val size = extractor.readSampleData(input, 0)
+                        if (size < 0) {
+                            decoder.queueInputBuffer(
+                                inputIndex, 0, 0,
+                                extractor.sampleTime.coerceAtLeast(0L),
+                                MediaCodec.BUFFER_FLAG_END_OF_STREAM
+                            )
+                            inputEos = true
+                        } else {
+                            decoder.queueInputBuffer(
+                                inputIndex, 0, size, extractor.sampleTime, extractor.sampleFlags
+                            )
+                            extractor.advance()
+                        }
+                    }
+                }
+
+                val outputIndex = decoder.dequeueOutputBuffer(info, 10_000)
+                if (outputIndex >= 0) {
+                    val isEos = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
+                    var current: Bitmap? = null
+                    val currentPts = info.presentationTimeUs
+                    if (info.size > 0) {
+                        val image = decoder.getOutputImage(outputIndex)
+                        if (image != null) {
+                            current = try {
+                                imageToBitmap(image)
+                            } finally {
+                                image.close()
+                            }
+                        }
+                    }
+                    decoder.releaseOutputBuffer(outputIndex, false)
+
+                    if (current != null) {
+                        if (currentPts >= targetPtsUs) {
+                            val prior = previousBitmap
+                            val selected = if (
+                                prior != null &&
+                                kotlin.math.abs(previousPtsUs - targetPtsUs) <=
+                                kotlin.math.abs(currentPts - targetPtsUs)
+                            ) prior else current
+                            if (selected === prior) current.recycle() else prior?.recycle()
+                            previousBitmap = null
+                            return selected
+                        }
+                        previousBitmap?.recycle()
+                        previousBitmap = current
+                        previousPtsUs = currentPts
+                    }
+                    if (isEos) {
+                        outputEos = true
+                        val last = previousBitmap
+                        previousBitmap = null
+                        return last
+                    }
+                } else if (outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    // Output images are retrieved from the codec for each decoded frame.
+                }
+            }
+            val last = previousBitmap
+            previousBitmap = null
+            return last
+        }
+
+        fun close() {
+            previousBitmap?.recycle()
+            previousBitmap = null
+            try { decoder.stop() } catch (_: Exception) {}
+            decoder.release()
+            extractor.release()
+        }
+
+        private fun imageToBitmap(image: android.media.Image): Bitmap {
+            val crop = image.cropRect
+            val width = crop.width()
+            val height = crop.height()
+            require(image.planes.size >= 3) { "Decoder did not provide a YUV image." }
+            val yPlane = image.planes[0]
+            val uPlane = image.planes[1]
+            val vPlane = image.planes[2]
+            val yBuffer = yPlane.buffer
+            val uBuffer = uPlane.buffer
+            val vBuffer = vPlane.buffer
+            val yBase = yBuffer.position()
+            val uBase = uBuffer.position()
+            val vBase = vBuffer.position()
+            val pixels = IntArray(width * height)
+            for (row in 0 until height) {
+                val sourceY = row + crop.top
+                for (col in 0 until width) {
+                    val sourceX = col + crop.left
+                    val y = yBuffer.get(
+                        yBase + sourceY * yPlane.rowStride + sourceX * yPlane.pixelStride
+                    ).toInt() and 0xff
+                    val uvX = sourceX / 2
+                    val uvY = sourceY / 2
+                    val u = (uBuffer.get(
+                        uBase + uvY * uPlane.rowStride + uvX * uPlane.pixelStride
+                    ).toInt() and 0xff) - 128
+                    val v = (vBuffer.get(
+                        vBase + uvY * vPlane.rowStride + uvX * vPlane.pixelStride
+                    ).toInt() and 0xff) - 128
+                    val c = (y - 16).coerceAtLeast(0)
+                    val r = ((298 * c + 409 * v + 128) shr 8).coerceIn(0, 255)
+                    val g = ((298 * c - 100 * u - 208 * v + 128) shr 8).coerceIn(0, 255)
+                    val b = ((298 * c + 516 * u + 128) shr 8).coerceIn(0, 255)
+                    pixels[row * width + col] =
+                        (0xff shl 24) or (r shl 16) or (g shl 8) or b
+                }
+            }
+            return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
         }
     }
 
