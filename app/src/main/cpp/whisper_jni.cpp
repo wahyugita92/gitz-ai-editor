@@ -1,6 +1,5 @@
 #include <jni.h>
 #include <android/log.h>
-#include <android/bitmap.h>
 #include <algorithm>
 #include <string>
 #include <vector>
@@ -192,56 +191,3 @@ Java_com_gitz_aieditor_BackgroundYuvConverter_nativeConvert(
 }
 
 
-// Apply a segmentation alpha mask directly to a mutable RGBA_8888 bitmap.
-// The bitmap is premultiplied in place so Canvas can composite it correctly.
-extern "C" JNIEXPORT jboolean JNICALL
-Java_com_gitz_aieditor_BackgroundYuvConverter_nativeApplyMask(
-        JNIEnv *env, jobject, jobject source_bitmap, jfloatArray confidence_array,
-        jint mask_width, jint mask_height) {
-    if (source_bitmap == nullptr || confidence_array == nullptr ||
-        mask_width <= 0 || mask_height <= 0) return JNI_FALSE;
-
-    AndroidBitmapInfo info{};
-    if (AndroidBitmap_getInfo(env, source_bitmap, &info) != ANDROID_BITMAP_RESULT_SUCCESS ||
-        info.format != ANDROID_BITMAP_FORMAT_RGBA_8888 || info.width == 0 || info.height == 0) {
-        return JNI_FALSE;
-    }
-    const jlong required = static_cast<jlong>(mask_width) * mask_height;
-    if (required <= 0 || required > env->GetArrayLength(confidence_array)) return JNI_FALSE;
-
-    jfloat *confidence = env->GetFloatArrayElements(confidence_array, nullptr);
-    if (confidence == nullptr) return JNI_FALSE;
-    void *pixels_void = nullptr;
-    if (AndroidBitmap_lockPixels(env, source_bitmap, &pixels_void) != ANDROID_BITMAP_RESULT_SUCCESS ||
-        pixels_void == nullptr) {
-        env->ReleaseFloatArrayElements(confidence_array, confidence, JNI_ABORT);
-        return JNI_FALSE;
-    }
-
-    auto *pixels = static_cast<uint8_t *>(pixels_void);
-    const bool premultiplied = (info.flags & ANDROID_BITMAP_FLAGS_ALPHA_PREMUL) != 0;
-    for (uint32_t y = 0; y < info.height; ++y) {
-        const int my = std::clamp(
-                static_cast<int>(((static_cast<float>(y) + 0.5f) * mask_height) / info.height),
-                0, mask_height - 1);
-        uint8_t *row = pixels + static_cast<size_t>(y) * info.stride;
-        for (uint32_t x = 0; x < info.width; ++x) {
-            const int mx = std::clamp(
-                    static_cast<int>(((static_cast<float>(x) + 0.5f) * mask_width) / info.width),
-                    0, mask_width - 1);
-            const size_t pixel_index = static_cast<size_t>(x) * 4;
-            const float value = std::clamp(confidence[static_cast<size_t>(my) * mask_width + mx], 0.0f, 1.0f);
-            const uint8_t alpha = static_cast<uint8_t>(value * 255.0f);
-            row[pixel_index + 3] = alpha;
-            if (premultiplied) {
-                row[pixel_index + 0] = static_cast<uint8_t>((row[pixel_index + 0] * alpha + 127) / 255);
-                row[pixel_index + 1] = static_cast<uint8_t>((row[pixel_index + 1] * alpha + 127) / 255);
-                row[pixel_index + 2] = static_cast<uint8_t>((row[pixel_index + 2] * alpha + 127) / 255);
-            }
-        }
-    }
-
-    AndroidBitmap_unlockPixels(env, source_bitmap);
-    env->ReleaseFloatArrayElements(confidence_array, confidence, JNI_ABORT);
-    return JNI_TRUE;
-}
