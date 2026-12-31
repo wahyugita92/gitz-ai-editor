@@ -90,10 +90,8 @@ internal object BackgroundVideoMp4Renderer {
             // bitmap on some devices, while MediaCodec output is commonly raw.
             val firstRawDecoded = frameDecoder!!.frameAt(0L)
                 ?: error("Could not decode the first video frame.")
-            val firstOriented = rotateVideoFrame(firstRawDecoded, rotationDegrees)
-            if (firstOriented !== firstRawDecoded) firstRawDecoded.recycle()
-            var pendingFirstFrame: Bitmap? = scaleEven(firstOriented)
-            if (pendingFirstFrame !== firstOriented) firstOriented.recycle()
+            var pendingFirstFrame: Bitmap? = orientAndScaleEven(firstRawDecoded, rotationDegrees)
+            if (pendingFirstFrame !== firstRawDecoded) firstRawDecoded.recycle()
             val width = pendingFirstFrame!!.width
             val height = pendingFirstFrame!!.height
             onOutputDimensions(width, height)
@@ -195,15 +193,11 @@ internal object BackgroundVideoMp4Renderer {
                     val decoded = frameDecoder!!.frameAt(ptsUs)
                         ?: error("Could not decode video frame at ${ptsUs / 1_000} ms.")
                     recordStage("decoder_wait", decoderWaitStartedNs)
-                    val rotateStartedNs = System.nanoTime()
-                    val oriented = rotateVideoFrame(decoded, rotationDegrees)
-                    if (oriented !== decoded) decoded.recycle()
-                    recordStage("rotate", rotateStartedNs)
-                    val scaleStartedNs = System.nanoTime()
-                    val scaled = scaleEven(oriented)
-                    if (scaled !== oriented) oriented.recycle()
-                    recordStage("scale", scaleStartedNs)
-                    scaled
+                    val transformStartedNs = System.nanoTime()
+                    val transformed = orientAndScaleEven(decoded, rotationDegrees)
+                    if (transformed !== decoded) decoded.recycle()
+                    recordStage("rotate", transformStartedNs)
+                    transformed
                 }
                 recordStage("decode_rotate_scale", decodeStartedNs)
 
@@ -516,20 +510,24 @@ internal object BackgroundVideoMp4Renderer {
         }
     }
 
-    private fun rotateVideoFrame(source: Bitmap, rotationDegrees: Int): Bitmap {
-        if (rotationDegrees == 0) return source
-        val matrix = Matrix().apply { postRotate(rotationDegrees.toFloat()) }
-        return Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
-    }
-
-    private fun scaleEven(source: Bitmap): Bitmap {
-        // Normalize the longest output edge to 1280px: upscale smaller sources
-        // to standard 720p portrait/landscape dimensions and downscale larger ones.
+    /**
+     * Applies source rotation and output sizing in one bitmap transform, avoiding
+     * an intermediate full-resolution bitmap when rotation metadata is present.
+     */
+    private fun orientAndScaleEven(source: Bitmap, rotationDegrees: Int): Bitmap {
+        // Rotation by 90/270 swaps the dimensions, but not the longest edge.
         val scale = OUTPUT_MAX_DIMENSION.toFloat() / maxOf(source.width, source.height)
-        val width = ((source.width * scale).toInt().coerceAtLeast(2) / 2) * 2
-        val height = ((source.height * scale).toInt().coerceAtLeast(2) / 2) * 2
-        return if (source.width == width && source.height == height) source
-        else Bitmap.createScaledBitmap(source, width, height, true)
+        val targetWidth = ((source.width * scale).toInt().coerceAtLeast(2) / 2) * 2
+        val targetHeight = ((source.height * scale).toInt().coerceAtLeast(2) / 2) * 2
+        if (rotationDegrees == 0) {
+            return if (source.width == targetWidth && source.height == targetHeight) source
+            else Bitmap.createScaledBitmap(source, targetWidth, targetHeight, true)
+        }
+        val matrix = Matrix().apply {
+            postRotate(rotationDegrees.toFloat())
+            postScale(scale, scale)
+        }
+        return Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
     }
 
     private fun compositeWithMask(
