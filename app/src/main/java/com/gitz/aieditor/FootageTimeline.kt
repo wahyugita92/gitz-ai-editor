@@ -22,7 +22,9 @@ data class FootageClip(
     val canvasScaleLandscape: Float = 1f,
     val canvasOffsetXLandscape: Float = 0f,
     val canvasOffsetYLandscape: Float = 0f,
-    val mediaType: FootageMediaType = FootageMediaType.VIDEO
+    val mediaType: FootageMediaType = FootageMediaType.VIDEO,
+    /** Optional still image used as the replacement background for this footage. */
+    val backgroundReplacementUri: String? = null
 ) {
     init {
         require(id.isNotBlank()) { "Clip id cannot be blank." }
