@@ -322,7 +322,8 @@ internal fun BackgroundVideoTestDialog(onDismiss: () -> Unit) {
         onDismissRequest = { if (!busy) onDismiss() },
         title = { androidx.compose.material3.Text("Remove Background — Video Test") },
         text = {
-            Column(
+            Box {
+                Column(
                 modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -470,6 +471,59 @@ internal fun BackgroundVideoTestDialog(onDismiss: () -> Unit) {
                     fontSize = 10.sp
                 )
             }
+                }
+
+                if (rendering) {
+                    Popup(
+                        alignment = Alignment.TopStart,
+                        offset = renderPopupOffset,
+                        properties = PopupProperties(focusable = false)
+                    ) {
+                        Surface(
+                            modifier = Modifier.width(238.dp).pointerInput(Unit) {
+                                detectDragGestures { change, dragAmount ->
+                                    change.consume()
+                                    renderPopupOffset = IntOffset(
+                                        (renderPopupOffset.x + dragAmount.x.roundToInt()).coerceAtLeast(0),
+                                        (renderPopupOffset.y + dragAmount.y.roundToInt()).coerceAtLeast(0)
+                                    )
+                                }
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            color = Color(0xFF202638),
+                            shadowElevation = 12.dp,
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF6652A8))
+                        ) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    androidx.compose.material3.Text("REMOVE BG TEST", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                    Spacer(Modifier.weight(1f))
+                                    androidx.compose.material3.Text("GESER", fontSize = 9.sp, color = Color(0xFFB7A7E8))
+                                }
+                                androidx.compose.material3.Text(
+                                    if (renderProgressPercent > 0) "$renderProgressPercent% selesai" else "Menyiapkan render…",
+                                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White
+                                )
+                                LinearProgressIndicator(
+                                    progress = { renderProgressPercent / 100f },
+                                    modifier = Modifier.fillMaxWidth().height(5.dp),
+                                    color = Color(0xFF9B7BFF),
+                                    trackColor = Color(0xFF41495B)
+                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        androidx.compose.material3.Text("Berjalan", fontSize = 9.sp, color = Color(0xFF9AA3B2))
+                                        androidx.compose.material3.Text(formatTestRenderClock(renderElapsedMs), fontSize = 12.sp, color = Color.White)
+                                    }
+                                    Column(Modifier.weight(1f)) {
+                                        androidx.compose.material3.Text("Estimasi sisa", fontSize = 9.sp, color = Color(0xFF9AA3B2))
+                                        androidx.compose.material3.Text(renderRemainingMs?.let { formatTestRenderClock(it) } ?: "Menghitung…", fontSize = 12.sp, color = Color.White)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
         },
         confirmButton = {
             TextButton(onClick = onDismiss, enabled = !busy) {
@@ -479,57 +533,6 @@ internal fun BackgroundVideoTestDialog(onDismiss: () -> Unit) {
         containerColor = Color(0xFF151923)
     )
 
-    if (rendering) {
-        Popup(
-            alignment = Alignment.TopStart,
-            offset = renderPopupOffset,
-            properties = PopupProperties(focusable = false)
-        ) {
-            Surface(
-                modifier = Modifier.width(238.dp).pointerInput(Unit) {
-                    detectDragGestures { change, dragAmount ->
-                        change.consume()
-                        renderPopupOffset = IntOffset(
-                            (renderPopupOffset.x + dragAmount.x.roundToInt()).coerceAtLeast(0),
-                            (renderPopupOffset.y + dragAmount.y.roundToInt()).coerceAtLeast(0)
-                        )
-                    }
-                },
-                shape = RoundedCornerShape(14.dp),
-                color = Color(0xFF202638),
-                shadowElevation = 12.dp,
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF6652A8))
-            ) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        androidx.compose.material3.Text("REMOVE BG TEST", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                        Spacer(Modifier.weight(1f))
-                        androidx.compose.material3.Text("GESER", fontSize = 9.sp, color = Color(0xFFB7A7E8))
-                    }
-                    androidx.compose.material3.Text(
-                        if (renderProgressPercent > 0) "$renderProgressPercent% selesai" else "Menyiapkan render…",
-                        fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White
-                    )
-                    LinearProgressIndicator(
-                        progress = { renderProgressPercent / 100f },
-                        modifier = Modifier.fillMaxWidth().height(5.dp),
-                        color = Color(0xFF9B7BFF),
-                        trackColor = Color(0xFF41495B)
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            androidx.compose.material3.Text("Berjalan", fontSize = 9.sp, color = Color(0xFF9AA3B2))
-                            androidx.compose.material3.Text(formatTestRenderClock(renderElapsedMs), fontSize = 12.sp, color = Color.White)
-                        }
-                        Column(Modifier.weight(1f)) {
-                            androidx.compose.material3.Text("Estimasi sisa", fontSize = 9.sp, color = Color(0xFF9AA3B2))
-                            androidx.compose.material3.Text(renderRemainingMs?.let { formatTestRenderClock(it) } ?: "Menghitung…", fontSize = 12.sp, color = Color.White)
-                        }
-                    }
-                }
-            }
-        }
-    }
 }
 
 private fun formatTestRenderClock(milliseconds: Long): String {
