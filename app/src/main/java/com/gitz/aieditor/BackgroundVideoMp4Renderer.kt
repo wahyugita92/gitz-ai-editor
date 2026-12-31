@@ -125,6 +125,7 @@ internal object BackgroundVideoMp4Renderer {
             var muxerStarted = false
             var videoDone = false
             var frameIndex = 0
+            var maskCoordinateMap: MaskCoordinateMap? = null
             var queuedInputFrames = 0
             var outputVideoSamples = 0
             var lastOutputPtsUs = -1L
@@ -207,9 +208,12 @@ internal object BackgroundVideoMp4Renderer {
                 } finally {
                     recordStage("segmentation", segmentationStartedNs)
                 }
+                val coordinateMap = maskCoordinateMap
+                    ?: createMaskCoordinateMap(raw.width, raw.height, mask.width, mask.height)
+                        .also { maskCoordinateMap = it }
                 val compositionStartedNs = System.nanoTime()
                 val composed = try {
-                    compositeWithMask(raw, background, mask)
+                    compositeWithMask(raw, background, mask, coordinateMap)
                 } finally {
                     raw.recycle()
                     recordStage("composition", compositionStartedNs)
@@ -530,10 +534,36 @@ internal object BackgroundVideoMp4Renderer {
         return Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
     }
 
+    private data class MaskCoordinateMap(
+        val x: IntArray,
+        val y: IntArray
+    )
+
+    /**
+     * Mask and output dimensions remain constant during one export. Precompute
+     * the exact center-sampling coordinates instead of recalculating them for
+     * every output pixel in every frame.
+     */
+    private fun createMaskCoordinateMap(
+        sourceWidth: Int,
+        sourceHeight: Int,
+        maskWidth: Int,
+        maskHeight: Int
+    ): MaskCoordinateMap {
+        val xMap = IntArray(sourceWidth) { x ->
+            (((x + 0.5f) * maskWidth) / sourceWidth).toInt().coerceIn(0, maskWidth - 1)
+        }
+        val yMap = IntArray(sourceHeight) { y ->
+            (((y + 0.5f) * maskHeight) / sourceHeight).toInt().coerceIn(0, maskHeight - 1)
+        }
+        return MaskCoordinateMap(xMap, yMap)
+    }
+
     private fun compositeWithMask(
         source: Bitmap,
         background: Bitmap,
-        mask: PersonMask
+        mask: PersonMask,
+        coordinateMap: MaskCoordinateMap
     ): Bitmap {
         // Keep Android's canonical Bitmap pixel conversion path. getPixels() returns
         // unpremultiplied ARGB and setPixels() applies Android's premultiplication,
@@ -541,11 +571,12 @@ internal object BackgroundVideoMp4Renderer {
         val foreground = IntArray(source.width * source.height)
         source.getPixels(foreground, 0, source.width, 0, 0, source.width, source.height)
         for (y in 0 until source.height) {
-            val my = (((y + 0.5f) * mask.height) / source.height).toInt().coerceIn(0, mask.height - 1)
+            val maskRowOffset = coordinateMap.y[y] * mask.width
+            val sourceRowOffset = y * source.width
             for (x in 0 until source.width) {
-                val mx = (((x + 0.5f) * mask.width) / source.width).toInt().coerceIn(0, mask.width - 1)
-                val index = y * source.width + x
-                val alpha = (mask.confidence[my * mask.width + mx].coerceIn(0f, 1f) * 255f).toInt()
+                val index = sourceRowOffset + x
+                val alpha = (mask.confidence[maskRowOffset + coordinateMap.x[x]]
+                    .coerceIn(0f, 1f) * 255f).toInt()
                 foreground[index] = (foreground[index] and 0x00FFFFFF) or (alpha shl 24)
             }
         }
