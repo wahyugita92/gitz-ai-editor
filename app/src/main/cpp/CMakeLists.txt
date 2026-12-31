@@ -26,5 +26,5 @@ FetchContent_MakeAvailable(whisper_cpp)
 
 add_library(gitz_whisper SHARED whisper_jni.cpp)
 target_include_directories(gitz_whisper PRIVATE ${whisper_cpp_SOURCE_DIR}/include)
-target_link_libraries(gitz_whisper PRIVATE whisper log android)
+target_link_libraries(gitz_whisper PRIVATE whisper log android jnigraphics)
 target_compile_options(gitz_whisper PRIVATE -O2 -fvisibility=hidden)
