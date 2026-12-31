@@ -28,7 +28,7 @@ internal object BackgroundVideoMp4Renderer {
     private const val MAX_DURATION_US = 5_000_000L
     private const val OUTPUT_FRAME_RATE = 25
     private const val FRAME_INTERVAL_US = 1_000_000L / OUTPUT_FRAME_RATE // 40 ms, 25 fps
-    private const val OUTPUT_MAX_DIMENSION = 1280
+    private const val OUTPUT_MAX_DIMENSION = 1920
     private const val SEGMENTATION_MAX_DIMENSION = 480
     private const val OUTPUT_BIT_RATE = 4_000_000
     private const val MIME = "video/avc"
