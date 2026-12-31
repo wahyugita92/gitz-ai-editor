@@ -570,14 +570,25 @@ internal object BackgroundVideoMp4Renderer {
         // avoiding direct byte-order/alpha-premultiplication artifacts.
         val foreground = IntArray(source.width * source.height)
         source.getPixels(foreground, 0, source.width, 0, 0, source.width, source.height)
-        for (y in 0 until source.height) {
-            val maskRowOffset = coordinateMap.y[y] * mask.width
-            val sourceRowOffset = y * source.width
-            for (x in 0 until source.width) {
-                val index = sourceRowOffset + x
-                val alpha = (mask.confidence[maskRowOffset + coordinateMap.x[x]]
-                    .coerceIn(0f, 1f) * 255f).toInt()
-                foreground[index] = (foreground[index] and 0x00FFFFFF) or (alpha shl 24)
+        val nativeApplied = BackgroundYuvConverter.applyMask(
+            foreground,
+            mask.confidence,
+            coordinateMap.x,
+            coordinateMap.y,
+            source.width,
+            source.height,
+            mask.width
+        )
+        if (!nativeApplied) {
+            for (y in 0 until source.height) {
+                val maskRowOffset = coordinateMap.y[y] * mask.width
+                val sourceRowOffset = y * source.width
+                for (x in 0 until source.width) {
+                    val index = sourceRowOffset + x
+                    val alpha = (mask.confidence[maskRowOffset + coordinateMap.x[x]]
+                        .coerceIn(0f, 1f) * 255f).toInt()
+                    foreground[index] = (foreground[index] and 0x00FFFFFF) or (alpha shl 24)
+                }
             }
         }
         source.setPixels(foreground, 0, source.width, 0, 0, source.width, source.height)
