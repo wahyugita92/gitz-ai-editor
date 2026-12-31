@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <string>
 #include <vector>
+#include <cstdint>
 #include "whisper.h"
 
 #define LOG_TAG "GitzWhisper"
@@ -138,4 +139,53 @@ Java_com_gitz_aieditor_WhisperNativeEngine_nativeTokenEnd(
     if (ctx == nullptr) return -1;
     const whisper_token_data data = whisper_full_get_token_data(ctx, segment, token);
     return data.t1;
+}
+
+
+// Fast YUV_420_888 to ARGB conversion for the Remove Background video decoder.
+// The plane buffers are direct buffers supplied by MediaCodec Image.
+extern "C" JNIEXPORT jintArray JNICALL
+Java_com_gitz_aieditor_BackgroundYuvConverter_nativeConvert(
+        JNIEnv *env, jobject,
+        jobject y_buffer, jobject u_buffer, jobject v_buffer,
+        jint width, jint height, jint crop_left, jint crop_top,
+        jint y_row_stride, jint y_pixel_stride,
+        jint u_row_stride, jint u_pixel_stride,
+        jint v_row_stride, jint v_pixel_stride,
+        jint y_position, jint u_position, jint v_position) {
+    auto *y_data = static_cast<const uint8_t *>(env->GetDirectBufferAddress(y_buffer));
+    auto *u_data = static_cast<const uint8_t *>(env->GetDirectBufferAddress(u_buffer));
+    auto *v_data = static_cast<const uint8_t *>(env->GetDirectBufferAddress(v_buffer));
+    if (y_data == nullptr || u_data == nullptr || v_data == nullptr ||
+        width <= 0 || height <= 0) return nullptr;
+
+    std::vector<jint> pixels(static_cast<size_t>(width) * height);
+    for (jint row = 0; row < height; ++row) {
+        const jint source_y = row + crop_top;
+        for (jint col = 0; col < width; ++col) {
+            const jint source_x = col + crop_left;
+            const jint yy = y_data[y_position + source_y * y_row_stride +
+                                   source_x * y_pixel_stride] & 0xff;
+            const jint uv_x = source_x / 2;
+            const jint uv_y = source_y / 2;
+            const jint u = (u_data[u_position + uv_y * u_row_stride +
+                                   uv_x * u_pixel_stride] & 0xff) - 128;
+            const jint v = (v_data[v_position + uv_y * v_row_stride +
+                                   uv_x * v_pixel_stride] & 0xff) - 128;
+            const jint c = std::max(0, yy - 16);
+            const jint r = std::clamp((298 * c + 409 * v + 128) >> 8, 0, 255);
+            const jint g = std::clamp((298 * c - 100 * u - 208 * v + 128) >> 8, 0, 255);
+            const jint b = std::clamp((298 * c + 516 * u + 128) >> 8, 0, 255);
+            pixels[static_cast<size_t>(row) * width + col] =
+                    static_cast<jint>(0xff000000u |
+                    (static_cast<uint32_t>(r) << 16) |
+                    (static_cast<uint32_t>(g) << 8) |
+                    static_cast<uint32_t>(b));
+        }
+    }
+    jintArray result = env->NewIntArray(width * height);
+    if (result != nullptr) {
+        env->SetIntArrayRegion(result, 0, width * height, pixels.data());
+    }
+    return result;
 }
