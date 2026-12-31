@@ -50,7 +50,7 @@ internal object BackgroundVideoMp4Renderer {
         var encoder: MediaCodec? = null
         var surfaceInput: BackgroundVideoSurfaceInput? = null
         var muxer: MediaMuxer? = null
-        val diagnosticReport = StringBuilder()
+        val diagnosticReport = StringBuilder()\n        val maskApplyStats = MaskApplyStats()
         fun recordDiagnostic(message: String) {
             diagnosticReport.append(message).append('\n')
             Log.i(TAG, message)
@@ -215,7 +215,7 @@ internal object BackgroundVideoMp4Renderer {
                 }
                 val compositionStartedNs = System.nanoTime()
                 val composed = try {
-                    compositeWithMask(raw, background, mask)
+                    compositeWithMask(raw, background, mask, maskApplyStats)
                 } finally {
                     raw.recycle()
                     recordStage("composition", compositionStartedNs)
@@ -270,7 +270,7 @@ internal object BackgroundVideoMp4Renderer {
                 "${name}AvgMs=${"%.2f".format(java.util.Locale.US, averageMs)} ${name}MaxMs=${"%.2f".format(java.util.Locale.US, maxMs)}"
             }
             val decoderStats = frameDecoder!!.diagnostics()
-            recordDiagnostic("YUV_DIAG nativeFrames=${decoderStats.nativeFrames} fallbackFrames=${decoderStats.fallbackFrames} nativeMs=${decoderStats.nativeNs / 1_000_000.0} fallbackMs=${decoderStats.fallbackNs / 1_000_000.0} bitmapCopyMs=${decoderStats.bitmapCopyNs / 1_000_000.0}")
+            recordDiagnostic("MASK_DIAG nativeFrames=${maskApplyStats.nativeFrames} nativeMs=${maskApplyStats.nativeNs / 1_000_000.0} fallbackFrames=${maskApplyStats.fallbackFrames} fallbackMs=${maskApplyStats.fallbackNs / 1_000_000.0}")\n            recordDiagnostic("YUV_DIAG nativeFrames=${decoderStats.nativeFrames} fallbackFrames=${decoderStats.fallbackFrames} nativeMs=${decoderStats.nativeNs / 1_000_000.0} fallbackMs=${decoderStats.fallbackNs / 1_000_000.0} bitmapCopyMs=${decoderStats.bitmapCopyNs / 1_000_000.0}")
             recordDiagnostic("TIMING frameCount=${frameCount} ${timingSummary}")
             recordDiagnostic("SUMMARY queuedInputFrames=${queuedInputFrames} outputVideoSamples=${outputVideoSamples} expectedFrames=${frameCount} lastOutputPtsUs=${lastOutputPtsUs}")
             onProgress(100)
@@ -532,22 +532,44 @@ internal object BackgroundVideoMp4Renderer {
         else Bitmap.createScaledBitmap(source, width, height, true)
     }
 
-    private fun compositeWithMask(source: Bitmap, background: Bitmap, mask: PersonMask): Bitmap {
-        val foreground = IntArray(source.width * source.height)
-        source.getPixels(foreground, 0, source.width, 0, 0, source.width, source.height)
-        for (y in 0 until source.height) {
-            val my = (((y + 0.5f) * mask.height) / source.height).toInt().coerceIn(0, mask.height - 1)
-            for (x in 0 until source.width) {
-                val mx = (((x + 0.5f) * mask.width) / source.width).toInt().coerceIn(0, mask.width - 1)
-                val index = y * source.width + x
-                val alpha = (mask.confidence[my * mask.width + mx].coerceIn(0f, 1f) * 255f).toInt()
-                foreground[index] = (foreground[index] and 0x00FFFFFF) or (alpha shl 24)
+    private data class MaskApplyStats(
+        var nativeFrames: Int = 0,
+        var nativeNs: Long = 0L,
+        var fallbackFrames: Int = 0,
+        var fallbackNs: Long = 0L
+    )
+
+    private fun compositeWithMask(
+        source: Bitmap,
+        background: Bitmap,
+        mask: PersonMask,
+        stats: MaskApplyStats
+    ): Bitmap {
+        val nativeStartedNs = System.nanoTime()
+        val nativeApplied = BackgroundYuvConverter.applyMask(
+            source, mask.confidence, mask.width, mask.height
+        )
+        val nativeElapsedNs = System.nanoTime() - nativeStartedNs
+        if (nativeApplied) {
+            stats.nativeFrames++
+            stats.nativeNs += nativeElapsedNs
+        } else {
+            val fallbackStartedNs = System.nanoTime()
+            val foreground = IntArray(source.width * source.height)
+            source.getPixels(foreground, 0, source.width, 0, 0, source.width, source.height)
+            for (y in 0 until source.height) {
+                val my = (((y + 0.5f) * mask.height) / source.height).toInt().coerceIn(0, mask.height - 1)
+                for (x in 0 until source.width) {
+                    val mx = (((x + 0.5f) * mask.width) / source.width).toInt().coerceIn(0, mask.width - 1)
+                    val index = y * source.width + x
+                    val alpha = (mask.confidence[my * mask.width + mx].coerceIn(0f, 1f) * 255f).toInt()
+                    foreground[index] = (foreground[index] and 0x00FFFFFF) or (alpha shl 24)
+                }
             }
+            source.setPixels(foreground, 0, source.width, 0, 0, source.width, source.height)
+            stats.fallbackFrames++
+            stats.fallbackNs += System.nanoTime() - fallbackStartedNs
         }
-        // The decoded frame is an owned, mutable ARGB bitmap. Apply the mask
-        // directly to it and draw it over the background, avoiding a second
-        // full-resolution cutout bitmap allocation and copy.
-        source.setPixels(foreground, 0, source.width, 0, 0, source.width, source.height)
         val result = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(result)
         val scale = maxOf(source.width.toFloat() / background.width, source.height.toFloat() / background.height)
