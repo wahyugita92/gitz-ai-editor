@@ -73,6 +73,7 @@ internal fun BackgroundVideoTestDialog(onDismiss: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var totalElapsedMs by remember { mutableStateOf<Long?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var outputResolution by remember { mutableStateOf<String?>(null) }
 
     val backgroundPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -243,6 +244,7 @@ internal fun BackgroundVideoTestDialog(onDismiss: () -> Unit) {
             busy = true
             rendering = true
             errorMessage = null
+            outputResolution = null
             diagnosticFile.delete()
             scope.launch {
                 val temporaryFile = File(context.cacheDir, "gitz_remove_background_export.mp4")
@@ -253,7 +255,10 @@ internal fun BackgroundVideoTestDialog(onDismiss: () -> Unit) {
                             sourceUri = sourceUri,
                             background = replacementBackground,
                             output = temporaryFile,
-                            diagnosticOutput = diagnosticFile
+                            diagnosticOutput = diagnosticFile,
+                            onOutputDimensions = { width, height ->
+                                outputResolution = "${width} × ${height}"
+                            }
                         )
                     }
                     withContext(Dispatchers.IO) {
@@ -393,7 +398,18 @@ internal fun BackgroundVideoTestDialog(onDismiss: () -> Unit) {
                     )
                 }
                 errorMessage?.let {
-                    androidx.compose.material3.Text(it, color = Color(0xFFFF8A80), fontSize = 11.sp)
+                    androidx.compose.material3.Text(
+                        it,
+                        color = if (it == "MP4 berhasil disimpan.") Color(0xFF9BE7B0) else Color(0xFFFF8A80),
+                        fontSize = 11.sp
+                    )
+                }
+                outputResolution?.let {
+                    androidx.compose.material3.Text(
+                        "Resolusi output: $it",
+                        color = Color(0xFF9BE7B0),
+                        fontSize = 12.sp
+                    )
                 }
                 Button(
                     onClick = { exportPicker.launch("gitz_remove_background.mp4") },
