@@ -191,3 +191,50 @@ Java_com_gitz_aieditor_BackgroundYuvConverter_nativeConvert(
 }
 
 
+
+
+// Applies the same confidence-to-alpha operation to canonical ARGB jint pixels.
+// This deliberately avoids AndroidBitmap raw byte access, preserving Android's
+// unpremultiplied getPixels()/setPixels() semantics used by the Kotlin path.
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_gitz_aieditor_BackgroundYuvConverter_nativeApplyMask(
+        JNIEnv *env, jobject, jintArray pixels_array, jfloatArray confidence_array,
+        jintArray x_map_array, jintArray y_map_array,
+        jint width, jint height, jint mask_width) {
+    if (pixels_array == nullptr || confidence_array == nullptr ||
+        x_map_array == nullptr || y_map_array == nullptr ||
+        width <= 0 || height <= 0 || mask_width <= 0) return JNI_FALSE;
+    const jsize pixel_count = env->GetArrayLength(pixels_array);
+    const jsize confidence_count = env->GetArrayLength(confidence_array);
+    if (pixel_count < width * height || env->GetArrayLength(x_map_array) < width ||
+        env->GetArrayLength(y_map_array) < height || confidence_count < mask_width) return JNI_FALSE;
+
+    jint *pixels = env->GetIntArrayElements(pixels_array, nullptr);
+    jfloat *confidence = env->GetFloatArrayElements(confidence_array, nullptr);
+    jint *x_map = env->GetIntArrayElements(x_map_array, nullptr);
+    jint *y_map = env->GetIntArrayElements(y_map_array, nullptr);
+    if (pixels == nullptr || confidence == nullptr || x_map == nullptr || y_map == nullptr) {
+        if (pixels != nullptr) env->ReleaseIntArrayElements(pixels_array, pixels, JNI_ABORT);
+        if (confidence != nullptr) env->ReleaseFloatArrayElements(confidence_array, confidence, JNI_ABORT);
+        if (x_map != nullptr) env->ReleaseIntArrayElements(x_map_array, x_map, JNI_ABORT);
+        if (y_map != nullptr) env->ReleaseIntArrayElements(y_map_array, y_map, JNI_ABORT);
+        return JNI_FALSE;
+    }
+
+    for (jint y = 0; y < height; ++y) {
+        const jint mask_row = y_map[y] * mask_width;
+        const jint source_row = y * width;
+        for (jint x = 0; x < width; ++x) {
+            const jint index = source_row + x;
+            const jfloat value = std::clamp(confidence[mask_row + x_map[x]], 0.0f, 1.0f);
+            const jint alpha = static_cast<jint>(value * 255.0f);
+            pixels[index] = (pixels[index] & 0x00ffffff) | (alpha << 24);
+        }
+    }
+
+    env->ReleaseIntArrayElements(pixels_array, pixels, 0);
+    env->ReleaseFloatArrayElements(confidence_array, confidence, JNI_ABORT);
+    env->ReleaseIntArrayElements(x_map_array, x_map, JNI_ABORT);
+    env->ReleaseIntArrayElements(y_map_array, y_map, JNI_ABORT);
+    return JNI_TRUE;
+}
