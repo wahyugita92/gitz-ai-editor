@@ -39,7 +39,8 @@ internal object BackgroundVideoMp4Renderer {
         background: Bitmap,
         output: File,
         onProgress: (Int) -> Unit = {},
-        diagnosticOutput: File? = null
+        diagnosticOutput: File? = null,
+        onOutputDimensions: (Int, Int) -> Unit = { _, _ -> }
     ) {
         require(output.parentFile?.exists() == true) { "Output folder is unavailable." }
         val retriever = MediaMetadataRetriever()
@@ -95,6 +96,7 @@ internal object BackgroundVideoMp4Renderer {
             if (pendingFirstFrame !== firstOriented) firstOriented.recycle()
             val width = pendingFirstFrame!!.width
             val height = pendingFirstFrame!!.height
+            onOutputDimensions(width, height)
 
             val format = MediaFormat.createVideoFormat(MIME, width, height).apply {
                 setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
