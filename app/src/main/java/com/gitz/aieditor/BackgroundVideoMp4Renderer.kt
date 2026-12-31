@@ -53,8 +53,7 @@ internal object BackgroundVideoMp4Renderer {
         val diagnosticReport = StringBuilder()
         val maskApplyStats = MaskApplyStats()
         fun recordDiagnostic(message: String) {
-            diagnosticReport.append(message).append('
-')
+            diagnosticReport.append(message).append('\n')
             Log.i(TAG, message)
         }
         try {
