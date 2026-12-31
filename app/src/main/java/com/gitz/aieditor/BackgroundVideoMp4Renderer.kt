@@ -544,8 +544,10 @@ internal object BackgroundVideoMp4Renderer {
                 foreground[index] = (foreground[index] and 0x00FFFFFF) or (alpha shl 24)
             }
         }
-        val cutout = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
-        cutout.setPixels(foreground, 0, source.width, 0, 0, source.width, source.height)
+        // The decoded frame is an owned, mutable ARGB bitmap. Apply the mask
+        // directly to it and draw it over the background, avoiding a second
+        // full-resolution cutout bitmap allocation and copy.
+        source.setPixels(foreground, 0, source.width, 0, 0, source.width, source.height)
         val result = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(result)
         val scale = maxOf(source.width.toFloat() / background.width, source.height.toFloat() / background.height)
@@ -554,8 +556,7 @@ internal object BackgroundVideoMp4Renderer {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         canvas.drawBitmap(background, null, RectF((source.width - dw) / 2f, (source.height - dh) / 2f,
             (source.width + dw) / 2f, (source.height + dh) / 2f), paint)
-        canvas.drawBitmap(cutout, 0f, 0f, paint)
-        cutout.recycle()
+        canvas.drawBitmap(source, 0f, 0f, paint)
         return result
     }
 
