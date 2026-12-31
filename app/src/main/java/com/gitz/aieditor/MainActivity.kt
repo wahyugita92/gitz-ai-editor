@@ -12,6 +12,9 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.media.MediaMetadataRetriever
+import android.media.AudioManager
+import android.media.ToneGenerator
+import android.os.SystemClock
 import java.io.File
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -125,6 +128,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import androidx.media3.transformer.ProgressHolder
+import kotlin.math.roundToInt
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -404,6 +412,10 @@ private fun GitzHome() {
     var format by remember { mutableStateOf(launchProject?.outputFormat ?: "9:16") }
     var exportMessage by remember { mutableStateOf<String?>(null) }
     var isExporting by remember { mutableStateOf(false) }
+    var renderProgressPercent by remember { mutableStateOf(0) }
+    var renderElapsedMs by remember { mutableStateOf(0L) }
+    var renderRemainingMs by remember { mutableStateOf<Long?>(null) }
+    var renderPopupOffset by remember { mutableStateOf(IntOffset(18, 92)) }
     var lastExportFile by remember { mutableStateOf<File?>(null) }
     var captionBusy by remember { mutableStateOf(false) }
     var captionStatus by remember { mutableStateOf<String?>(null) }
@@ -924,6 +936,9 @@ private fun GitzHome() {
                 if (source != null && !isExporting) {
                     val enhanceVoice = true
                     isExporting = true
+                    renderProgressPercent = 0
+                    renderElapsedMs = 0L
+                    renderRemainingMs = null
                     exportMessage = null
                     Thread {
                         try {
@@ -1046,20 +1061,33 @@ private fun GitzHome() {
                                         )
                                     }
                                     val composition = compositionBuilder.build()
+                                    var progressPoller: Runnable? = null
+                                    val renderStartedAtMs = SystemClock.elapsedRealtime()
                                     val transformer = Transformer.Builder(context)
                                         .addListener(object : Transformer.Listener {
                                             override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                                                progressPoller?.let(transformerHandler::removeCallbacks)
+                                                val elapsed = SystemClock.elapsedRealtime() - renderStartedAtMs
                                                 val removedSeconds = removedDurationMs / 1000.0
                                                 val message = "MP4 RENDER COMPLETE!\n\nTimeline duration: ${totalDurationMs / 1000.0} seconds\nRemoved duration: ${"%.1f".format(java.util.Locale.US, removedSeconds)} seconds\nClip count: ${outputClipCount}\n\nMP4 file saved at:\n${output.absolutePath}\n\n${if (enhanceVoice) "Podcast Voice Enhance: aktif (noise reduction ringan, EQ, compression, limiter)." else "Voice enhancement selalu aktif."}"
                                                 mainHandler.post {
+                                                    renderProgressPercent = 100
+                                                    renderElapsedMs = elapsed
+                                                    renderRemainingMs = 0L
                                                     isExporting = false
                                                     lastExportFile = output
                                                     exportMessage = message
+                                                    runCatching {
+                                                        val tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80)
+                                                        tone.startTone(ToneGenerator.TONE_PROP_ACK, 450)
+                                                        mainHandler.postDelayed({ tone.release() }, 700L)
+                                                    }
                                                 }
                                                 transformerThread.quitSafely()
                                             }
 
                                             override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
+                                                progressPoller?.let(transformerHandler::removeCallbacks)
                                                 val message = "Failed to render MP4: " + (exportException.message ?: "unsupported video format")
                                                 mainHandler.post {
                                                     isExporting = false
@@ -1068,6 +1096,26 @@ private fun GitzHome() {
                                                 transformerThread.quitSafely()
                                             }
                                         }).build()
+                                    val progressHolder = ProgressHolder()
+                                    progressPoller = object : Runnable {
+                                        override fun run() {
+                                            val elapsed = SystemClock.elapsedRealtime() - renderStartedAtMs
+                                            val progressState = runCatching { transformer.getProgress(progressHolder) }.getOrDefault(Transformer.PROGRESS_STATE_UNAVAILABLE)
+                                            if (progressState == Transformer.PROGRESS_STATE_AVAILABLE) {
+                                                val percent = progressHolder.progress.coerceIn(0, 99)
+                                                val remaining = if (percent > 0) (elapsed * (100 - percent) / percent).coerceAtLeast(0L) else null
+                                                mainHandler.post {
+                                                    renderProgressPercent = percent
+                                                    renderElapsedMs = elapsed
+                                                    renderRemainingMs = remaining
+                                                }
+                                            } else {
+                                                mainHandler.post { renderElapsedMs = elapsed }
+                                            }
+                                            transformerHandler.postDelayed(this, 500L)
+                                        }
+                                    }
+                                    transformerHandler.post(progressPoller!!)
                                     transformer.start(composition, output.absolutePath)
                                 } catch (e: Exception) {
                                     val message = "Failed to start Transformer: " + (e.message ?: e.javaClass.simpleName)
@@ -2637,6 +2685,57 @@ private fun GitzHome() {
         )
     }
 
+    if (isExporting) {
+        Popup(
+            alignment = Alignment.TopStart,
+            offset = renderPopupOffset,
+            properties = PopupProperties(focusable = false)
+        ) {
+            Surface(
+                modifier = Modifier.width(238.dp).pointerInput(Unit) {
+                    detectDragGestures { change, dragAmount ->
+                        change.consume()
+                        renderPopupOffset = IntOffset(
+                            (renderPopupOffset.x + dragAmount.x.roundToInt()).coerceAtLeast(0),
+                            (renderPopupOffset.y + dragAmount.y.roundToInt()).coerceAtLeast(0)
+                        )
+                    }
+                },
+                shape = RoundedCornerShape(14.dp),
+                color = Color(0xFF202638),
+                shadowElevation = 12.dp,
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF6652A8))
+            ) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AppText("GITZ RENDER", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        Spacer(Modifier.weight(1f))
+                        AppText("GESER", fontSize = 9.sp, color = Color(0xFFB7A7E8))
+                    }
+                    AppText(
+                        if (renderProgressPercent > 0) "$renderProgressPercent% selesai" else "Menyiapkan render…",
+                        fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White
+                    )
+                    androidx.compose.material3.LinearProgressIndicator(
+                        progress = { renderProgressPercent / 100f },
+                        modifier = Modifier.fillMaxWidth().height(5.dp),
+                        color = Color(0xFF9B7BFF),
+                        trackColor = Color(0xFF41495B)
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            AppText("Berjalan", fontSize = 9.sp, color = Muted)
+                            AppText(formatRenderClock(renderElapsedMs), fontSize = 12.sp, color = Color.White)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            AppText("Estimasi sisa", fontSize = 9.sp, color = Muted)
+                            AppText(renderRemainingMs?.let { formatRenderClock(it) } ?: "Menghitung…", fontSize = 12.sp, color = Color.White)
+                        }
+                    }
+                }
+            }
+        }
+    }
     if (exportMessage != null) {
         AlertDialog(
             onDismissRequest = { if (!isExporting) exportMessage = null },
@@ -2676,6 +2775,13 @@ private fun GitzHome() {
     }
 }
 
+
+private fun formatRenderClock(milliseconds: Long): String {
+    val totalSeconds = milliseconds.coerceAtLeast(0L) / 1000L
+    val minutes = totalSeconds / 60L
+    val seconds = totalSeconds % 60L
+    return "%d:%02d".format(java.util.Locale.US, minutes, seconds)
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
