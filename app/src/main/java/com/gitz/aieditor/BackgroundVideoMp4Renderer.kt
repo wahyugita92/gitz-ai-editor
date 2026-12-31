@@ -17,7 +17,6 @@ import android.util.Log
 import java.io.File
 import java.nio.ByteBuffer
 import java.util.concurrent.TimeUnit
-import java.util.zip.CRC32
 import com.google.android.gms.tasks.Tasks
 
 /**
@@ -133,7 +132,6 @@ internal object BackgroundVideoMp4Renderer {
                 "decode_rotate_scale" to 0L,
                 "segmentation" to 0L,
                 "composition" to 0L,
-                "crc" to 0L,
                 "egl_submit" to 0L,
                 "encoder_drain" to 0L
             )
@@ -198,10 +196,6 @@ internal object BackgroundVideoMp4Renderer {
                 }
                 recordStage("decode_rotate_scale", decodeStartedNs)
 
-                val crcStartedNs = System.nanoTime()
-                val sourceCrc = bitmapCrc32(raw)
-                recordStage("crc", crcStartedNs)
-
                 val segmentationStartedNs = System.nanoTime()
                 val mask = try {
                     Tasks.await(processor.process(raw))
@@ -216,14 +210,11 @@ internal object BackgroundVideoMp4Renderer {
                     recordStage("composition", compositionStartedNs)
                 }
                 try {
-                    val composedCrcStartedNs = System.nanoTime()
-                    val composedCrc = bitmapCrc32(composed)
-                    recordStage("crc", composedCrcStartedNs)
                     val eglStartedNs = System.nanoTime()
                     surfaceInput!!.drawFrame(composed, ptsUs * 1_000L)
                     recordStage("egl_submit", eglStartedNs)
                     queuedInputFrames++
-                    recordDiagnostic("INPUT idx=${frameIndex} ptsUs=${ptsUs} sourceCrc=${sourceCrc} composedCrc=${composedCrc} inputMode=surface")
+                    recordDiagnostic("INPUT idx=${frameIndex} ptsUs=${ptsUs} inputMode=surface")
                 } finally {
                     composed.recycle()
                 }
@@ -469,19 +460,6 @@ internal object BackgroundVideoMp4Renderer {
             }
             return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
         }
-    }
-
-    private fun bitmapCrc32(bitmap: Bitmap): Long {
-        val pixels = IntArray(bitmap.width * bitmap.height)
-        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-        val crc = CRC32()
-        for (pixel in pixels) {
-            crc.update((pixel ushr 24) and 0xff)
-            crc.update((pixel ushr 16) and 0xff)
-            crc.update((pixel ushr 8) and 0xff)
-            crc.update(pixel and 0xff)
-        }
-        return crc.value
     }
 
     private fun rotateVideoFrame(source: Bitmap, rotationDegrees: Int): Bitmap {
