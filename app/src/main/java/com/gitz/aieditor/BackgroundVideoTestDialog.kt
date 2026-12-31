@@ -406,7 +406,7 @@ internal fun BackgroundVideoTestDialog(onDismiss: () -> Unit) {
                 }
                 outputResolution?.let {
                     androidx.compose.material3.Text(
-                        "Resolusi output: $it",
+                        "Resolusi video: $it",
                         color = Color(0xFF9BE7B0),
                         fontSize = 12.sp
                     )
