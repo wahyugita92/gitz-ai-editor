@@ -132,6 +132,9 @@ internal object BackgroundVideoMp4Renderer {
             var lastOutputPtsUs = -1L
             val stageTotalsNs = linkedMapOf(
                 "decode_rotate_scale" to 0L,
+                "decoder_wait" to 0L,
+                "rotate" to 0L,
+                "scale" to 0L,
                 "segmentation" to 0L,
                 "composition" to 0L,
                 "egl_submit" to 0L,
@@ -188,12 +191,18 @@ internal object BackgroundVideoMp4Renderer {
                     pendingFirstFrame.also { pendingFirstFrame = null }
                         ?: error("The first decoded frame was unavailable.")
                 } else {
+                    val decoderWaitStartedNs = System.nanoTime()
                     val decoded = frameDecoder!!.frameAt(ptsUs)
                         ?: error("Could not decode video frame at ${ptsUs / 1_000} ms.")
+                    recordStage("decoder_wait", decoderWaitStartedNs)
+                    val rotateStartedNs = System.nanoTime()
                     val oriented = rotateVideoFrame(decoded, rotationDegrees)
                     if (oriented !== decoded) decoded.recycle()
+                    recordStage("rotate", rotateStartedNs)
+                    val scaleStartedNs = System.nanoTime()
                     val scaled = scaleEven(oriented)
                     if (scaled !== oriented) oriented.recycle()
+                    recordStage("scale", scaleStartedNs)
                     scaled
                 }
                 recordStage("decode_rotate_scale", decodeStartedNs)
@@ -260,6 +269,8 @@ internal object BackgroundVideoMp4Renderer {
                 val maxMs = (stageMaxNs[name] ?: 0L) / 1_000_000.0
                 "${name}AvgMs=${"%.2f".format(java.util.Locale.US, averageMs)} ${name}MaxMs=${"%.2f".format(java.util.Locale.US, maxMs)}"
             }
+            val decoderStats = frameDecoder!!.diagnostics()
+            recordDiagnostic("YUV_DIAG nativeFrames=${decoderStats.nativeFrames} fallbackFrames=${decoderStats.fallbackFrames} nativeMs=${decoderStats.nativeNs / 1_000_000.0} fallbackMs=${decoderStats.fallbackNs / 1_000_000.0} bitmapCopyMs=${decoderStats.bitmapCopyNs / 1_000_000.0}")
             recordDiagnostic("TIMING frameCount=${frameCount} ${timingSummary}")
             recordDiagnostic("SUMMARY queuedInputFrames=${queuedInputFrames} outputVideoSamples=${outputVideoSamples} expectedFrames=${frameCount} lastOutputPtsUs=${lastOutputPtsUs}")
             onProgress(100)
@@ -305,6 +316,23 @@ internal object BackgroundVideoMp4Renderer {
         // Keep an independent copy of the most recently delivered frame so a
         // short/early EOS can still satisfy the final requested timestamp.
         private var lastDeliveredBitmap: Bitmap? = null
+        private var nativeFrames = 0
+        private var fallbackFrames = 0
+        private var nativeConversionNs = 0L
+        private var fallbackConversionNs = 0L
+        private var bitmapCopyNs = 0L
+
+        data class DecoderDiagnostics(
+            val nativeFrames: Int,
+            val fallbackFrames: Int,
+            val nativeNs: Long,
+            val fallbackNs: Long,
+            val bitmapCopyNs: Long
+        )
+
+        fun diagnostics() = DecoderDiagnostics(
+            nativeFrames, fallbackFrames, nativeConversionNs, fallbackConversionNs, bitmapCopyNs
+        )
 
         init {
             extractor.setDataSource(context, sourceUri, null)
@@ -374,8 +402,10 @@ internal object BackgroundVideoMp4Renderer {
                             if (selected === prior) current.recycle() else prior?.recycle()
                             previousBitmap = null
                             lastDeliveredBitmap?.recycle()
+                            val copyStartedNs = System.nanoTime()
                             lastDeliveredBitmap = selected.copy(Bitmap.Config.ARGB_8888, false)
                                 ?: error("Could not cache the last decoded video frame.")
+                            bitmapCopyNs += System.nanoTime() - copyStartedNs
                             return selected
                         }
                         previousBitmap?.recycle()
@@ -388,14 +418,19 @@ internal object BackgroundVideoMp4Renderer {
                         previousBitmap = null
                         if (last != null) {
                             lastDeliveredBitmap?.recycle()
+                            val copyStartedNs = System.nanoTime()
                             lastDeliveredBitmap = last.copy(Bitmap.Config.ARGB_8888, false)
                                 ?: error("Could not cache the final decoded video frame.")
+                            bitmapCopyNs += System.nanoTime() - copyStartedNs
                             return last
                         }
                         // Some device decoders signal EOS without delivering a
                         // bitmap for the final requested timestamp. Reuse the last
                         // valid frame rather than failing the entire export.
-                        return lastDeliveredBitmap?.copy(Bitmap.Config.ARGB_8888, false)
+                        val copyStartedNs = System.nanoTime()
+                        val result = lastDeliveredBitmap?.copy(Bitmap.Config.ARGB_8888, false)
+                        bitmapCopyNs += System.nanoTime() - copyStartedNs
+                        return result
                     }
                 } else if (outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                     // Output images are retrieved from the codec for each decoded frame.
@@ -405,11 +440,16 @@ internal object BackgroundVideoMp4Renderer {
             previousBitmap = null
             if (last != null) {
                 lastDeliveredBitmap?.recycle()
+                val copyStartedNs = System.nanoTime()
                 lastDeliveredBitmap = last.copy(Bitmap.Config.ARGB_8888, false)
                     ?: error("Could not cache the last decoded video frame.")
+                bitmapCopyNs += System.nanoTime() - copyStartedNs
                 return last
             }
-            return lastDeliveredBitmap?.copy(Bitmap.Config.ARGB_8888, false)
+            val copyStartedNs = System.nanoTime()
+            val result = lastDeliveredBitmap?.copy(Bitmap.Config.ARGB_8888, false)
+            bitmapCopyNs += System.nanoTime() - copyStartedNs
+            return result
         }
 
         fun close() {
@@ -423,7 +463,15 @@ internal object BackgroundVideoMp4Renderer {
         }
 
         private fun imageToBitmap(image: android.media.Image): Bitmap {
-            BackgroundYuvConverter.convert(image)?.let { return it }
+            val nativeStartedNs = System.nanoTime()
+            val nativeBitmap = BackgroundYuvConverter.convert(image)
+            val nativeElapsedNs = System.nanoTime() - nativeStartedNs
+            if (nativeBitmap != null) {
+                nativeFrames++
+                nativeConversionNs += nativeElapsedNs
+                return nativeBitmap
+            }
+            val fallbackStartedNs = System.nanoTime()
             val crop = image.cropRect
             val width = crop.width()
             val height = crop.height()
@@ -461,7 +509,10 @@ internal object BackgroundVideoMp4Renderer {
                         (0xff shl 24) or (r shl 16) or (g shl 8) or b
                 }
             }
-            return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
+            val bitmap = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
+            fallbackFrames++
+            fallbackConversionNs += System.nanoTime() - fallbackStartedNs
+            return bitmap
         }
     }
 
