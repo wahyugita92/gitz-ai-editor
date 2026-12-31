@@ -34,6 +34,33 @@ internal object BackgroundYuvConverter {
         vPosition: Int
     ): IntArray?
 
+    private external fun nativeApplyMask(
+        pixels: IntArray,
+        confidence: FloatArray,
+        xMap: IntArray,
+        yMap: IntArray,
+        width: Int,
+        height: Int,
+        maskWidth: Int
+    ): Boolean
+
+    fun applyMask(
+        pixels: IntArray,
+        confidence: FloatArray,
+        xMap: IntArray,
+        yMap: IntArray,
+        width: Int,
+        height: Int,
+        maskWidth: Int
+    ): Boolean {
+        if (!available) return false
+        return try {
+            nativeApplyMask(pixels, confidence, xMap, yMap, width, height, maskWidth)
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     fun convert(image: Image): Bitmap? {
         if (!available || image.planes.size < 3) return null
         val crop = image.cropRect
