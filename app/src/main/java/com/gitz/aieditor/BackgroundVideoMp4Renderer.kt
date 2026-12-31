@@ -50,9 +50,11 @@ internal object BackgroundVideoMp4Renderer {
         var encoder: MediaCodec? = null
         var surfaceInput: BackgroundVideoSurfaceInput? = null
         var muxer: MediaMuxer? = null
-        val diagnosticReport = StringBuilder()\n        val maskApplyStats = MaskApplyStats()
+        val diagnosticReport = StringBuilder()
+        val maskApplyStats = MaskApplyStats()
         fun recordDiagnostic(message: String) {
-            diagnosticReport.append(message).append('\n')
+            diagnosticReport.append(message).append('
+')
             Log.i(TAG, message)
         }
         try {
@@ -270,7 +272,8 @@ internal object BackgroundVideoMp4Renderer {
                 "${name}AvgMs=${"%.2f".format(java.util.Locale.US, averageMs)} ${name}MaxMs=${"%.2f".format(java.util.Locale.US, maxMs)}"
             }
             val decoderStats = frameDecoder!!.diagnostics()
-            recordDiagnostic("MASK_DIAG nativeFrames=${maskApplyStats.nativeFrames} nativeMs=${maskApplyStats.nativeNs / 1_000_000.0} fallbackFrames=${maskApplyStats.fallbackFrames} fallbackMs=${maskApplyStats.fallbackNs / 1_000_000.0}")\n            recordDiagnostic("YUV_DIAG nativeFrames=${decoderStats.nativeFrames} fallbackFrames=${decoderStats.fallbackFrames} nativeMs=${decoderStats.nativeNs / 1_000_000.0} fallbackMs=${decoderStats.fallbackNs / 1_000_000.0} bitmapCopyMs=${decoderStats.bitmapCopyNs / 1_000_000.0}")
+            recordDiagnostic("MASK_DIAG nativeFrames=${maskApplyStats.nativeFrames} nativeMs=${maskApplyStats.nativeNs / 1_000_000.0} fallbackFrames=${maskApplyStats.fallbackFrames} fallbackMs=${maskApplyStats.fallbackNs / 1_000_000.0}")
+            recordDiagnostic("YUV_DIAG nativeFrames=${decoderStats.nativeFrames} fallbackFrames=${decoderStats.fallbackFrames} nativeMs=${decoderStats.nativeNs / 1_000_000.0} fallbackMs=${decoderStats.fallbackNs / 1_000_000.0} bitmapCopyMs=${decoderStats.bitmapCopyNs / 1_000_000.0}")
             recordDiagnostic("TIMING frameCount=${frameCount} ${timingSummary}")
             recordDiagnostic("SUMMARY queuedInputFrames=${queuedInputFrames} outputVideoSamples=${outputVideoSamples} expectedFrames=${frameCount} lastOutputPtsUs=${lastOutputPtsUs}")
             onProgress(100)
