@@ -24,7 +24,6 @@ internal class BackgroundVideoSurfaceInput(
     private val eglSurface: android.opengl.EGLSurface
     private val program: Int
     private val texture = IntArray(1)
-    private var textureStorageInitialized = false
     private val positionHandle: Int
     private val texCoordHandle: Int
     private val samplerHandle: Int
@@ -100,13 +99,7 @@ internal class BackgroundVideoSurfaceInput(
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
         GLES20.glUseProgram(program)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture[0])
-        if (textureStorageInitialized) {
-            // Reuse the existing fixed-size texture allocation for every later frame.
-            GLUtils.texSubImage2D(GLES20.GL_TEXTURE_2D, 0, 0, 0, bitmap, 0)
-        } else {
-            GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
-            textureStorageInitialized = true
-        }
+        GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
         vertices.position(0)
         GLES20.glEnableVertexAttribArray(positionHandle)
         GLES20.glVertexAttribPointer(positionHandle, 2, GLES20.GL_FLOAT, false, 0, vertices)
