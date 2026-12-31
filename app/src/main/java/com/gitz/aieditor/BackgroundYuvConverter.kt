@@ -15,7 +15,7 @@ internal object BackgroundYuvConverter {
         false
     }
 
-    private external fun nativeConvert(
+    private external fun nativeApplyMask(\n        source: Bitmap,\n        confidence: FloatArray,\n        maskWidth: Int,\n        maskHeight: Int\n    ): Boolean\n\n    private external fun nativeConvert(
         y: java.nio.ByteBuffer,
         u: java.nio.ByteBuffer,
         v: java.nio.ByteBuffer,
@@ -34,7 +34,7 @@ internal object BackgroundYuvConverter {
         vPosition: Int
     ): IntArray?
 
-    fun convert(image: Image): Bitmap? {
+    fun applyMask(source: Bitmap, confidence: FloatArray, maskWidth: Int, maskHeight: Int): Boolean {\n        if (!available || !source.isMutable) return false\n        return try { nativeApplyMask(source, confidence, maskWidth, maskHeight) } catch (_: Throwable) { false }\n    }\n\n    fun convert(image: Image): Bitmap? {
         if (!available || image.planes.size < 3) return null
         val crop = image.cropRect
         val width = crop.width()
