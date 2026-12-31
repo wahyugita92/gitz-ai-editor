@@ -9,6 +9,8 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import java.io.File
 import android.os.SystemClock
+import android.media.AudioManager
+import android.media.ToneGenerator
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -25,6 +27,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import androidx.compose.material3.Surface
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -32,6 +42,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,8 +60,10 @@ import androidx.compose.ui.unit.sp
 import com.google.android.gms.tasks.Tasks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 private data class BackgroundVideoSample(
     val timestampMs: Long,
@@ -74,6 +87,21 @@ internal fun BackgroundVideoTestDialog(onDismiss: () -> Unit) {
     var totalElapsedMs by remember { mutableStateOf<Long?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var outputResolution by remember { mutableStateOf<String?>(null) }
+    var renderProgressPercent by remember { mutableStateOf(0) }
+    var renderElapsedMs by remember { mutableStateOf(0L) }
+    var renderRemainingMs by remember { mutableStateOf<Long?>(null) }
+    var renderPopupOffset by remember { mutableStateOf(IntOffset(18, 92)) }
+    var renderStartedAtMs by remember { mutableStateOf(0L) }
+
+    LaunchedEffect(rendering) {
+        while (rendering) {
+            renderElapsedMs = (SystemClock.elapsedRealtime() - renderStartedAtMs).coerceAtLeast(0L)
+            renderRemainingMs = if (renderProgressPercent > 0) {
+                (renderElapsedMs * (100 - renderProgressPercent) / renderProgressPercent).coerceAtLeast(0L)
+            } else null
+            delay(500)
+        }
+    }
 
     val backgroundPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -243,6 +271,10 @@ internal fun BackgroundVideoTestDialog(onDismiss: () -> Unit) {
         if (destinationUri != null && sourceUri != null && replacementBackground != null && !busy) {
             busy = true
             rendering = true
+            renderProgressPercent = 0
+            renderElapsedMs = 0L
+            renderRemainingMs = null
+            renderStartedAtMs = SystemClock.elapsedRealtime()
             errorMessage = null
             outputResolution = null
             diagnosticFile.delete()
@@ -255,6 +287,7 @@ internal fun BackgroundVideoTestDialog(onDismiss: () -> Unit) {
                             sourceUri = sourceUri,
                             background = replacementBackground,
                             output = temporaryFile,
+                            onProgress = { progress -> renderProgressPercent = progress.coerceIn(0, 100) },
                             diagnosticOutput = diagnosticFile,
                             onOutputDimensions = { width, height ->
                                 outputResolution = "${width} × ${height}"
@@ -268,7 +301,12 @@ internal fun BackgroundVideoTestDialog(onDismiss: () -> Unit) {
                             temporaryFile.inputStream().use { input -> input.copyTo(stream) }
                         }
                     }
+                    renderProgressPercent = 100
                     errorMessage = "MP4 berhasil disimpan."
+                    val completionTone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80)
+                    completionTone.startTone(ToneGenerator.TONE_PROP_ACK, 220)
+                    delay(300)
+                    completionTone.release()
                 } catch (failure: Exception) {
                     errorMessage = failure.cause?.message ?: failure.message ?: "MP4 export failed."
                 } finally {
@@ -440,6 +478,63 @@ internal fun BackgroundVideoTestDialog(onDismiss: () -> Unit) {
         },
         containerColor = Color(0xFF151923)
     )
+
+    if (rendering) {
+        Popup(
+            alignment = Alignment.TopStart,
+            offset = renderPopupOffset,
+            properties = PopupProperties(focusable = false)
+        ) {
+            Surface(
+                modifier = Modifier.width(238.dp).pointerInput(Unit) {
+                    detectDragGestures { change, dragAmount ->
+                        change.consume()
+                        renderPopupOffset = IntOffset(
+                            (renderPopupOffset.x + dragAmount.x.roundToInt()).coerceAtLeast(0),
+                            (renderPopupOffset.y + dragAmount.y.roundToInt()).coerceAtLeast(0)
+                        )
+                    }
+                },
+                shape = RoundedCornerShape(14.dp),
+                color = Color(0xFF202638),
+                shadowElevation = 12.dp,
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF6652A8))
+            ) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.Text("REMOVE BG TEST", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        Spacer(Modifier.weight(1f))
+                        androidx.compose.material3.Text("GESER", fontSize = 9.sp, color = Color(0xFFB7A7E8))
+                    }
+                    androidx.compose.material3.Text(
+                        if (renderProgressPercent > 0) "$renderProgressPercent% selesai" else "Menyiapkan render…",
+                        fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White
+                    )
+                    LinearProgressIndicator(
+                        progress = { renderProgressPercent / 100f },
+                        modifier = Modifier.fillMaxWidth().height(5.dp),
+                        color = Color(0xFF9B7BFF),
+                        trackColor = Color(0xFF41495B)
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            androidx.compose.material3.Text("Berjalan", fontSize = 9.sp, color = Color(0xFF9AA3B2))
+                            androidx.compose.material3.Text(formatTestRenderClock(renderElapsedMs), fontSize = 12.sp, color = Color.White)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            androidx.compose.material3.Text("Estimasi sisa", fontSize = 9.sp, color = Color(0xFF9AA3B2))
+                            androidx.compose.material3.Text(renderRemainingMs?.let { formatTestRenderClock(it) } ?: "Menghitung…", fontSize = 12.sp, color = Color.White)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun formatTestRenderClock(milliseconds: Long): String {
+    val totalSeconds = (milliseconds / 1000L).coerceAtLeast(0L)
+    return "%02d:%02d".format(totalSeconds / 60L, totalSeconds % 60L)
 }
 
 private fun scaleForPreview(source: Bitmap, maxDimension: Int): Bitmap {
