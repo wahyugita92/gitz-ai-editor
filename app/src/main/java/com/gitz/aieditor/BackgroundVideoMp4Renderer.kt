@@ -50,6 +50,7 @@ internal object BackgroundVideoMp4Renderer {
         var encoder: MediaCodec? = null
         var surfaceInput: BackgroundVideoSurfaceInput? = null
         var muxer: MediaMuxer? = null
+        var preparedBackgroundFrame: Bitmap? = null
         val diagnosticReport = StringBuilder()
         fun recordDiagnostic(message: String) {
             diagnosticReport.append(message).append('\n')
@@ -95,6 +96,9 @@ internal object BackgroundVideoMp4Renderer {
             val width = pendingFirstFrame!!.width
             val height = pendingFirstFrame!!.height
             onOutputDimensions(width, height)
+            // The chosen background and output dimensions stay constant for this export.
+            // Rasterize its scale/crop once rather than repeating filtered scaling per frame.
+            preparedBackgroundFrame = prepareBackgroundFrame(background, width, height)
 
             val format = MediaFormat.createVideoFormat(MIME, width, height).apply {
                 setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
@@ -213,7 +217,7 @@ internal object BackgroundVideoMp4Renderer {
                         .also { maskCoordinateMap = it }
                 val compositionStartedNs = System.nanoTime()
                 val composed = try {
-                    compositeWithMask(raw, background, mask, coordinateMap)
+                    compositeWithMask(raw, preparedBackgroundFrame!!, mask, coordinateMap)
                 } finally {
                     raw.recycle()
                     recordStage("composition", compositionStartedNs)
@@ -291,6 +295,7 @@ internal object BackgroundVideoMp4Renderer {
             extractor.release()
             retriever.release()
             processor.close()
+            try { preparedBackgroundFrame?.recycle() } catch (_: Exception) {}
         }
     }
 
@@ -559,9 +564,25 @@ internal object BackgroundVideoMp4Renderer {
         return MaskCoordinateMap(xMap, yMap)
     }
 
+    private fun prepareBackgroundFrame(background: Bitmap, width: Int, height: Int): Bitmap {
+        val prepared = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(prepared)
+        val scale = maxOf(width.toFloat() / background.width, height.toFloat() / background.height)
+        val dw = background.width * scale
+        val dh = background.height * scale
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        canvas.drawBitmap(
+            background,
+            null,
+            RectF((width - dw) / 2f, (height - dh) / 2f, (width + dw) / 2f, (height + dh) / 2f),
+            paint
+        )
+        return prepared
+    }
+
     private fun compositeWithMask(
         source: Bitmap,
-        background: Bitmap,
+        backgroundFrame: Bitmap,
         mask: PersonMask,
         coordinateMap: MaskCoordinateMap
     ): Bitmap {
@@ -595,12 +616,8 @@ internal object BackgroundVideoMp4Renderer {
 
         val result = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(result)
-        val scale = maxOf(source.width.toFloat() / background.width, source.height.toFloat() / background.height)
-        val dw = background.width * scale
-        val dh = background.height * scale
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        canvas.drawBitmap(background, null, RectF((source.width - dw) / 2f, (source.height - dh) / 2f,
-            (source.width + dw) / 2f, (source.height + dh) / 2f), paint)
+        canvas.drawBitmap(backgroundFrame, 0f, 0f, paint)
         canvas.drawBitmap(source, 0f, 0f, paint)
         return result
     }
