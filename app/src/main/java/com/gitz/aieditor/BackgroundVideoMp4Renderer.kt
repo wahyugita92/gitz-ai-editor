@@ -423,6 +423,7 @@ internal object BackgroundVideoMp4Renderer {
         }
 
         private fun imageToBitmap(image: android.media.Image): Bitmap {
+            BackgroundYuvConverter.convert(image)?.let { return it }
             val crop = image.cropRect
             val width = crop.width()
             val height = crop.height()
