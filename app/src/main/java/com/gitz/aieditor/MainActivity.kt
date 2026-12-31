@@ -326,7 +326,8 @@ private fun GitzHome() {
                         canvasScaleLandscape = parts.getOrNull(10)?.toFloatOrNull()?.coerceIn(0.5f, 4f) ?: 1f,
                         canvasOffsetXLandscape = parts.getOrNull(11)?.toFloatOrNull()?.coerceIn(-100f, 100f) ?: 0f,
                         canvasOffsetYLandscape = parts.getOrNull(12)?.toFloatOrNull()?.coerceIn(-100f, 100f) ?: 0f,
-                        mediaType = parts.getOrNull(13)?.let { runCatching { FootageMediaType.valueOf(it) }.getOrNull() } ?: FootageMediaType.VIDEO
+                        mediaType = parts.getOrNull(13)?.let { runCatching { FootageMediaType.valueOf(it) }.getOrNull() } ?: FootageMediaType.VIDEO,
+                        backgroundReplacementUri = parts.getOrNull(14)?.takeIf { it.isNotBlank() }
                     )
                 } else FootageClip(parts[0], parts[1], sourceDuration, label = parts.getOrNull(3) ?: "Footage", colorIndex = rowIndex)
             }.getOrNull()
@@ -339,7 +340,7 @@ private fun GitzHome() {
             it.label.replace("\t", " "), it.colorIndex.toString(),
             it.canvasScale.toString(), it.canvasOffsetX.toString(), it.canvasOffsetY.toString(),
             it.canvasScaleLandscape.toString(), it.canvasOffsetXLandscape.toString(), it.canvasOffsetYLandscape.toString(),
-            it.mediaType.name
+            it.mediaType.name, it.backgroundReplacementUri.orEmpty()
         ).joinToString("\t")
     }
     val storedTimeline = savedPreferences.getString("footage_timeline_v1", "").orEmpty()
