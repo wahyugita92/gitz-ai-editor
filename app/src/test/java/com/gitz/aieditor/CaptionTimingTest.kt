@@ -402,4 +402,32 @@ class CaptionBlockIdentityTest {
         assertEquals("b", updated.single().ownerClipId)
     }
 
+    @Test
+    fun captionsFollowSourceTimeWhenClipTrimStartChanges() {
+        val oldClip = FootageClip("clip", "uri", 10_000L, trimStartMs = 0L, trimEndMs = 8_000L)
+        val trimmedClip = oldClip.copy(trimStartMs = 2_000L, trimEndMs = 8_000L)
+        val words = listOf(
+            CaptionWord("before", 1_000L, 1_500L, ownerClipId = "clip"),
+            CaptionWord("kept", 3_000L, 3_500L, ownerClipId = "clip")
+        )
+
+        val updated = rebaseCaptionWordsForTimeline(words, listOf(oldClip), listOf(trimmedClip))
+
+        assertEquals(listOf("kept"), updated.map { it.text })
+        assertEquals(1_000L, updated.single().startMs)
+        assertEquals("clip", updated.single().ownerClipId)
+    }
+
+    @Test
+    fun manualCaptionTextEditPreservesSourceClipOwnership() {
+        val source = listOf(
+            CaptionWord("hello", 100L, 180L, "block-a", "clip-a"),
+            CaptionWord("world", 190L, 280L, "block-a", "clip-a")
+        )
+
+        val updated = replaceCaptionLineText(source, 0, "Halo dunia!")
+
+        assertEquals(listOf("clip-a", "clip-a"), updated.map { it.ownerClipId })
+    }
+
 }
