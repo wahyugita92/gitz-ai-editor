@@ -497,7 +497,6 @@ internal object BackgroundVideoMp4Renderer {
                 return nativeBitmap
             }
             val fallbackStartedNs = System.nanoTime()
-            val crop = image.cropRect
             val width = crop.width()
             val height = crop.height()
             require(image.planes.size >= 3) { "Decoder did not provide a YUV image." }
