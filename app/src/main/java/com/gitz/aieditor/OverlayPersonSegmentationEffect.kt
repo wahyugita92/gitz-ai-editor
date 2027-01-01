@@ -1,0 +1,304 @@
+package com.gitz.aieditor
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.opengl.GLES20
+import androidx.media3.common.GlTextureInfo
+import androidx.media3.common.VideoFrameProcessingException
+import androidx.media3.common.util.GlRect
+import androidx.media3.common.util.Size
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.ByteBufferGlEffect
+import androidx.media3.effect.GlEffect
+import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.SettableFuture
+import java.io.Closeable
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.FloatBuffer
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.roundToInt
+
+/**
+ * Produces a per-pixel alpha matte for an overlay video. RGB is deliberately left
+ * untouched; Media3's compositor combines this alpha with the main video.
+ *
+ * This effect is SDR-only because Media3 1.9.4's ByteBufferGlEffect is SDR-only.
+ */
+@UnstableApi
+internal class OverlayPersonSegmentationEffect(
+    context: Context,
+    private val config: BackgroundRemovalConfig = BackgroundRemovalConfig()
+) : GlEffect, Closeable {
+    private val appContext = context.applicationContext
+
+    override fun toGlShaderProgram(
+        context: Context,
+        useHdr: Boolean
+    ): androidx.media3.effect.GlShaderProgram {
+        check(!useHdr) { "Remove Background currently supports SDR video only." }
+        return ByteBufferGlEffect(MaskProcessor(appContext, config))
+            .toGlShaderProgram(context, useHdr)
+    }
+
+    override fun close() = Unit
+
+    private class MaskProcessor(
+        context: Context,
+        private val config: BackgroundRemovalConfig
+    ) : ByteBufferGlEffect.Processor<PersonMask> {
+        private val worker = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "GitzPersonMask").apply { isDaemon = true }
+        }
+        private val segmentation = SelfieSegmentationProcessor(maxInputDimension = MAX_MASK_DIMENSION)
+        private val released = AtomicBoolean(false)
+        private var inputWidth = 0
+        private var inputHeight = 0
+        private var program = 0
+        private var maskTexture = 0
+        private var positionHandle = -1
+        private var texCoordHandle = -1
+        private var samplerHandle = -1
+        private var maskBuffer: ByteBuffer? = null
+
+        override fun configure(inputWidth: Int, inputHeight: Int): Size {
+            this.inputWidth = inputWidth
+            this.inputHeight = inputHeight
+            val scale = minOf(
+                1f,
+                MAX_MASK_DIMENSION.toFloat() / maxOf(inputWidth, inputHeight).coerceAtLeast(1)
+            )
+            return Size(
+                (inputWidth * scale).roundToInt().coerceAtLeast(1),
+                (inputHeight * scale).roundToInt().coerceAtLeast(1)
+            )
+        }
+
+        override fun getScaledRegion(presentationTimeUs: Long): GlRect =
+            GlRect(inputWidth, inputHeight)
+
+        override fun processImage(
+            image: ByteBufferGlEffect.Image,
+            presentationTimeUs: Long
+        ): ListenableFuture<PersonMask> {
+            val result = SettableFuture.create<PersonMask>()
+            if (released.get()) {
+                result.setException(IllegalStateException("Remove Background effect was released."))
+                return result
+            }
+
+            // Copy while the Media3 buffer is valid. ML Kit runs on a bounded single worker.
+            val bitmap = try {
+                image.copyToBitmap()
+            } catch (error: Throwable) {
+                result.setException(error)
+                return result
+            }
+
+            try {
+                worker.execute {
+                    if (released.get()) {
+                        bitmap.recycle()
+                        result.setException(IllegalStateException("Remove Background effect was released."))
+                        return@execute
+                    }
+                    try {
+                        segmentation.process(bitmap).addOnCompleteListener(worker) { task ->
+                            try {
+                                if (task.isSuccessful) {
+                                    result.set(task.result)
+                                } else {
+                                    result.setException(
+                                        task.exception ?: IllegalStateException("Person segmentation failed.")
+                                    )
+                                }
+                            } finally {
+                                if (!bitmap.isRecycled) bitmap.recycle()
+                            }
+                        }
+                    } catch (error: Throwable) {
+                        if (!bitmap.isRecycled) bitmap.recycle()
+                        result.setException(error)
+                    }
+                }
+            } catch (error: Throwable) {
+                if (!bitmap.isRecycled) bitmap.recycle()
+                result.setException(error)
+            }
+            return result
+        }
+
+        override fun finishProcessingAndBlend(
+            outputFrame: GlTextureInfo,
+            presentationTimeUs: Long,
+            result: PersonMask
+        ) {
+            ensureGlResources()
+            val alpha = result.toSoftAlpha(config.threshold, MASK_TRANSITION_WIDTH)
+            val buffer = ensureMaskBuffer(alpha.size)
+            buffer.clear()
+            buffer.put(alpha)
+            buffer.flip()
+
+            val oldFramebuffer = IntArray(1)
+            val oldViewport = IntArray(4)
+            val oldProgram = IntArray(1)
+            val oldActiveTexture = IntArray(1)
+            val oldTextureBinding = IntArray(1)
+            val oldColorMask = BooleanArray(4)
+            val wasBlendEnabled = GLES20.glIsEnabled(GLES20.GL_BLEND)
+
+            GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, oldFramebuffer, 0)
+            GLES20.glGetIntegerv(GLES20.GL_VIEWPORT, oldViewport, 0)
+            GLES20.glGetIntegerv(GLES20.GL_CURRENT_PROGRAM, oldProgram, 0)
+            GLES20.glGetIntegerv(GLES20.GL_ACTIVE_TEXTURE, oldActiveTexture, 0)
+            GLES20.glGetBooleanv(GLES20.GL_COLOR_WRITEMASK, oldColorMask, 0)
+
+            try {
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                GLES20.glGetIntegerv(GLES20.GL_TEXTURE_BINDING_2D, oldTextureBinding, 0)
+                GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, outputFrame.fboId)
+                GLES20.glViewport(0, 0, outputFrame.width, outputFrame.height)
+
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, maskTexture)
+                GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
+                GLES20.glTexImage2D(
+                    GLES20.GL_TEXTURE_2D,
+                    0,
+                    GLES20.GL_ALPHA,
+                    result.width,
+                    result.height,
+                    0,
+                    GLES20.GL_ALPHA,
+                    GLES20.GL_UNSIGNED_BYTE,
+                    buffer
+                )
+
+                GLES20.glDisable(GLES20.GL_BLEND)
+                // Preserve the original RGB exactly; only replace the output alpha channel.
+                GLES20.glColorMask(false, false, false, true)
+                GLES20.glUseProgram(program)
+                GLES20.glUniform1i(samplerHandle, 0)
+
+                val vertices = FLOAT_BUFFER_FACTORY.create(
+                    floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f)
+                )
+                val texCoords = FLOAT_BUFFER_FACTORY.create(
+                    // ByteBufferGlEffect's Bitmap copy is top-left oriented; GL output is bottom-left.
+                    floatArrayOf(0f, 1f, 1f, 1f, 0f, 0f, 1f, 0f)
+                )
+                GLES20.glEnableVertexAttribArray(positionHandle)
+                GLES20.glVertexAttribPointer(positionHandle, 2, GLES20.GL_FLOAT, false, 0, vertices)
+                GLES20.glEnableVertexAttribArray(texCoordHandle)
+                GLES20.glVertexAttribPointer(texCoordHandle, 2, GLES20.GL_FLOAT, false, 0, texCoords)
+                GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+                GLES20.glDisableVertexAttribArray(positionHandle)
+                GLES20.glDisableVertexAttribArray(texCoordHandle)
+            } finally {
+                GLES20.glColorMask(
+                    oldColorMask[0], oldColorMask[1], oldColorMask[2], oldColorMask[3]
+                )
+                if (wasBlendEnabled) GLES20.glEnable(GLES20.GL_BLEND) else GLES20.glDisable(GLES20.GL_BLEND)
+                GLES20.glUseProgram(oldProgram[0])
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, oldTextureBinding[0])
+                GLES20.glActiveTexture(oldActiveTexture[0])
+                GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, oldFramebuffer[0])
+                GLES20.glViewport(
+                    oldViewport[0], oldViewport[1], oldViewport[2], oldViewport[3]
+                )
+            }
+        }
+
+        private fun ensureMaskBuffer(size: Int): ByteBuffer {
+            if (maskBuffer == null || maskBuffer!!.capacity() != size) {
+                maskBuffer = ByteBuffer.allocateDirect(size).order(ByteOrder.nativeOrder())
+            }
+            return maskBuffer!!
+        }
+
+        private fun ensureGlResources() {
+            if (program != 0) return
+            val vertexShader = compileShader(
+                GLES20.GL_VERTEX_SHADER,
+                "attribute vec2 aPosition; attribute vec2 aTexCoord; varying vec2 vTexCoord; " +
+                    "void main(){ gl_Position=vec4(aPosition,0.0,1.0); vTexCoord=aTexCoord; }"
+            )
+            val fragmentShader = compileShader(
+                GLES20.GL_FRAGMENT_SHADER,
+                "precision mediump float; uniform sampler2D uMask; varying vec2 vTexCoord; " +
+                    "void main(){ float a=texture2D(uMask,vTexCoord).a; gl_FragColor=vec4(0.0,0.0,0.0,a); }"
+            )
+            program = GLES20.glCreateProgram()
+            GLES20.glAttachShader(program, vertexShader)
+            GLES20.glAttachShader(program, fragmentShader)
+            GLES20.glLinkProgram(program)
+            val linkStatus = IntArray(1)
+            GLES20.glGetProgramiv(program, GLES20.GL_LINK_STATUS, linkStatus, 0)
+            GLES20.glDeleteShader(vertexShader)
+            GLES20.glDeleteShader(fragmentShader)
+            check(linkStatus[0] == GLES20.GL_TRUE) {
+                "Could not link Remove Background alpha shader."
+            }
+            positionHandle = GLES20.glGetAttribLocation(program, "aPosition")
+            texCoordHandle = GLES20.glGetAttribLocation(program, "aTexCoord")
+            samplerHandle = GLES20.glGetUniformLocation(program, "uMask")
+            val textures = IntArray(1)
+            GLES20.glGenTextures(1, textures, 0)
+            maskTexture = textures[0]
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, maskTexture)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        }
+
+        private fun compileShader(type: Int, source: String): Int {
+            val shader = GLES20.glCreateShader(type)
+            GLES20.glShaderSource(shader, source)
+            GLES20.glCompileShader(shader)
+            val status = IntArray(1)
+            GLES20.glGetShaderiv(shader, GLES20.GL_COMPILE_STATUS, status, 0)
+            check(status[0] == GLES20.GL_TRUE) { "Could not compile Remove Background shader." }
+            return shader
+        }
+
+        override fun release() {
+            if (!released.compareAndSet(false, true)) return
+            worker.shutdownNow()
+            segmentation.close()
+            if (maskTexture != 0) GLES20.glDeleteTextures(1, intArrayOf(maskTexture), 0)
+            if (program != 0) GLES20.glDeleteProgram(program)
+            maskTexture = 0
+            program = 0
+            maskBuffer = null
+        }
+
+        private companion object {
+            const val MAX_MASK_DIMENSION = 480
+            const val MASK_TRANSITION_WIDTH = 0.18f
+        }
+    }
+
+    private object FLOAT_BUFFER_FACTORY {
+        fun create(values: FloatArray): FloatBuffer =
+            ByteBuffer.allocateDirect(values.size * 4)
+                .order(ByteOrder.nativeOrder())
+                .asFloatBuffer()
+                .apply { put(values); position(0) }
+    }
+}
+
+/** Converts ML Kit confidence into a soft alpha edge instead of a jagged binary cutout. */
+internal fun PersonMask.toSoftAlpha(threshold: Float, transitionWidth: Float): ByteArray {
+    val halfWidth = (transitionWidth.coerceIn(0.01f, 1f) / 2f)
+    val low = (threshold - halfWidth).coerceIn(0f, 1f)
+    val high = (threshold + halfWidth).coerceIn(low + 0.0001f, 1f)
+    return ByteArray(confidence.size) { index ->
+        val value = confidence[index].coerceIn(0f, 1f)
+        val t = ((value - low) / (high - low)).coerceIn(0f, 1f)
+        val smooth = t * t * (3f - 2f * t)
+        (smooth * 255f).roundToInt().coerceIn(0, 255).toByte()
+    }
+}
