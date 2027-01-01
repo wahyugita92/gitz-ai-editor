@@ -16,6 +16,7 @@ import java.nio.FloatBuffer
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.roundToInt
 
 /**
@@ -46,6 +47,8 @@ internal class OverlayPersonSegmentationEffect(
         }
         private val segmentation = SelfieSegmentationProcessor(maxInputDimension = MAX_MASK_DIMENSION)
         private val released = AtomicBoolean(false)
+        private val segmenterClosed = AtomicBoolean(false)
+        private val pendingFrames = AtomicInteger(0)
         private var inputWidth = 0
         private var inputHeight = 0
         private var program = 0
@@ -91,15 +94,11 @@ internal class OverlayPersonSegmentationEffect(
                 return result
             }
 
+            pendingFrames.incrementAndGet()
             try {
                 worker.execute {
-                    if (released.get()) {
-                        bitmap.recycle()
-                        result.setException(IllegalStateException("Remove Background effect was released."))
-                        return@execute
-                    }
                     try {
-                        segmentation.process(bitmap).addOnCompleteListener(worker) { task ->
+                        segmentation.process(bitmap).addOnCompleteListener(DIRECT_EXECUTOR) { task ->
                             try {
                                 if (task.isSuccessful) {
                                     result.set(task.result)
@@ -110,16 +109,19 @@ internal class OverlayPersonSegmentationEffect(
                                 }
                             } finally {
                                 if (!bitmap.isRecycled) bitmap.recycle()
+                                finishPendingFrame()
                             }
                         }
                     } catch (error: Throwable) {
                         if (!bitmap.isRecycled) bitmap.recycle()
                         result.setException(error)
+                        finishPendingFrame()
                     }
                 }
             } catch (error: Throwable) {
                 if (!bitmap.isRecycled) bitmap.recycle()
                 result.setException(error)
+                finishPendingFrame()
             }
             return result
         }
@@ -143,6 +145,9 @@ internal class OverlayPersonSegmentationEffect(
             val oldTextureBinding = IntArray(1)
             val oldColorMask = BooleanArray(4)
             val oldUnpackAlignment = IntArray(1)
+            val oldArrayBuffer = IntArray(1)
+            val oldPositionArrayEnabled = IntArray(1)
+            val oldTexCoordArrayEnabled = IntArray(1)
             val wasBlendEnabled = GLES20.glIsEnabled(GLES20.GL_BLEND)
 
             GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, oldFramebuffer, 0)
@@ -151,6 +156,9 @@ internal class OverlayPersonSegmentationEffect(
             GLES20.glGetIntegerv(GLES20.GL_ACTIVE_TEXTURE, oldActiveTexture, 0)
             GLES20.glGetBooleanv(GLES20.GL_COLOR_WRITEMASK, oldColorMask, 0)
             GLES20.glGetIntegerv(GLES20.GL_UNPACK_ALIGNMENT, oldUnpackAlignment, 0)
+            GLES20.glGetIntegerv(GLES20.GL_ARRAY_BUFFER_BINDING, oldArrayBuffer, 0)
+            GLES20.glGetVertexAttribiv(positionHandle, GLES20.GL_VERTEX_ATTRIB_ARRAY_ENABLED, oldPositionArrayEnabled, 0)
+            GLES20.glGetVertexAttribiv(texCoordHandle, GLES20.GL_VERTEX_ATTRIB_ARRAY_ENABLED, oldTexCoordArrayEnabled, 0)
 
             try {
                 GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
@@ -189,13 +197,14 @@ internal class OverlayPersonSegmentationEffect(
                     // ByteBufferGlEffect's Bitmap copy is top-left oriented; GL output is bottom-left.
                     floatArrayOf(0f, 1f, 1f, 1f, 0f, 0f, 1f, 0f)
                 )
+                GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
                 GLES20.glEnableVertexAttribArray(positionHandle)
                 GLES20.glVertexAttribPointer(positionHandle, 2, GLES20.GL_FLOAT, false, 0, vertices)
                 GLES20.glEnableVertexAttribArray(texCoordHandle)
                 GLES20.glVertexAttribPointer(texCoordHandle, 2, GLES20.GL_FLOAT, false, 0, texCoords)
                 GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
-                GLES20.glDisableVertexAttribArray(positionHandle)
-                GLES20.glDisableVertexAttribArray(texCoordHandle)
+                if (oldPositionArrayEnabled[0] == GLES20.GL_TRUE) GLES20.glEnableVertexAttribArray(positionHandle) else GLES20.glDisableVertexAttribArray(positionHandle)
+                if (oldTexCoordArrayEnabled[0] == GLES20.GL_TRUE) GLES20.glEnableVertexAttribArray(texCoordHandle) else GLES20.glDisableVertexAttribArray(texCoordHandle)
             } finally {
                 GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, oldUnpackAlignment[0])
                 GLES20.glColorMask(
@@ -203,6 +212,7 @@ internal class OverlayPersonSegmentationEffect(
                 )
                 if (wasBlendEnabled) GLES20.glEnable(GLES20.GL_BLEND) else GLES20.glDisable(GLES20.GL_BLEND)
                 GLES20.glUseProgram(oldProgram[0])
+                GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, oldArrayBuffer[0])
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, oldTextureBinding[0])
                 GLES20.glActiveTexture(oldActiveTexture[0])
                 GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, oldFramebuffer[0])
@@ -289,10 +299,18 @@ internal class OverlayPersonSegmentationEffect(
             return shader
         }
 
+        private fun finishPendingFrame() {
+            if (pendingFrames.decrementAndGet() == 0 && released.get()) closeSegmenterOnce()
+        }
+
+        private fun closeSegmenterOnce() {
+            if (segmenterClosed.compareAndSet(false, true)) segmentation.close()
+        }
+
         override fun release() {
             if (!released.compareAndSet(false, true)) return
-            worker.shutdownNow()
-            segmentation.close()
+            worker.shutdown()
+            if (pendingFrames.get() == 0) closeSegmenterOnce()
             if (maskTexture != 0) GLES20.glDeleteTextures(1, intArrayOf(maskTexture), 0)
             if (program != 0) GLES20.glDeleteProgram(program)
             maskTexture = 0
@@ -305,6 +323,7 @@ internal class OverlayPersonSegmentationEffect(
         private companion object {
             const val MAX_MASK_DIMENSION = 480
             const val MASK_TRANSITION_WIDTH = 0.18f
+            val DIRECT_EXECUTOR = Executor { command -> command.run() }
         }
     }
 
