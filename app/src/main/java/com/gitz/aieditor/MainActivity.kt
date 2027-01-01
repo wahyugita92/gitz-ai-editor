@@ -497,8 +497,7 @@ private fun GitzHome() {
         buildCaptionLines(captionWords, captionStyle.wordsPerLine)
     }
     fun saveCaptionDraft(): Boolean {
-        val blockId = editingCaptionBlockId ?: return false
-        val currentBlock = buildCaptionBlocksById(captionWords).firstOrNull { it.id == blockId }
+        val blockId = editingCaptionBlockId ?: return false        val currentBlock = buildCaptionBlocksById(captionWords).firstOrNull { it.id == blockId }
             ?: return false
         if (editingCaptionLineText == editingCaptionLineOriginalText) return true
         return runCatching {
@@ -997,8 +996,7 @@ private fun GitzHome() {
                                 val singleRenderSegments = finalClips.mapIndexed { index, range ->
                                     val segment = OverlayRenderSegment(
                                         footageId = "single-$index",
-                                        timelineStartMs = singleTimelineOffsetMs,
-                                        durationMs = range.second - range.first
+                                        timelineStartMs = singleTimelineOffsetMs,                                        durationMs = range.second - range.first
                                     )
                                     singleTimelineOffsetMs += segment.durationMs
                                     segment
@@ -1497,8 +1495,7 @@ private fun GitzHome() {
 
     val selectedOverlayClip = overlayTimeline.clips.firstOrNull { it.id == selectedOverlayClipId }
     if (overlaySettingsOpen && selectedOverlayClip != null) {
-        val clip = selectedOverlayClip
-        val mainDurationMs = footageTimeline.clips.sumOf { it.durationMs }.coerceAtLeast(1L)
+        val clip = selectedOverlayClip        val mainDurationMs = footageTimeline.clips.sumOf { it.durationMs }.coerceAtLeast(1L)
         AlertDialog(
             onDismissRequest = { overlaySettingsOpen = false },
             title = { AppText(if (clip.isVideo) "Video Overlay Settings" else "Image Overlay Settings") },
@@ -1551,7 +1548,8 @@ private fun GitzHome() {
             dismissButton = {
                 Row {
                     TextButton(onClick = {
-                        onRemoveOverlayClip(clip.id)
+                        persistOverlayTimeline(overlayTimeline.remove(clip.id))
+                        if (selectedOverlayClipId == clip.id) selectedOverlayClipId = null
                         overlaySettingsOpen = false
                     }) { AppText("Delete clip", color = Color(0xFFF87171)) }
                     TextButton(onClick = { overlaySettingsOpen = false }) { AppText("Close") }
@@ -1997,8 +1995,7 @@ private fun GitzHome() {
                                                         add(ZoomKeyframe(item.optLong("timeMs"), item.optDouble("scale", 1.15).toFloat(),
                                                             item.optDouble("offsetX", 0.0).toFloat(), item.optDouble("offsetY", 0.0).toFloat()))
                                                     }
-                                                }
-                                            }
+                                                }                                            }
                                         }.orEmpty()
                                         videoUri = uri
                                         activeProjectId = project.id
@@ -2497,8 +2494,7 @@ private fun GitzHome() {
                                         val effectIndex = rowIndex * 3 + columnIndex
                                         val thumbnailBrush = when (selectedTransitionFolder) {
                                             "Film Burn" -> when (effectIndex % 4) {
-                                                0 -> Brush.linearGradient(listOf(Color(0xFFFFD36A), Color(0xFFFF6B21), Color(0xFF24131C)))
-                                                1 -> Brush.linearGradient(listOf(Color(0xFFFF553D), Color(0xFF9D1C25), Color(0xFF17131D)))
+                                                0 -> Brush.linearGradient(listOf(Color(0xFFFFD36A), Color(0xFFFF6B21), Color(0xFF24131C)))                                                1 -> Brush.linearGradient(listOf(Color(0xFFFF553D), Color(0xFF9D1C25), Color(0xFF17131D)))
                                                 2 -> Brush.linearGradient(listOf(Color(0xFFFFF0C2), Color(0xFFFF8A35), Color(0xFF351A20)))
                                                 else -> Brush.linearGradient(listOf(Color(0xFFFFA34A), Color(0xFF3B171B), Color(0xFF111827)))
                                             }
@@ -2997,8 +2993,7 @@ private fun CompactTool(
 
 @Composable
 private fun FormatOption(
-    ratio: String,
-    label: String,
+    ratio: String,    label: String,
     selected: Boolean,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
@@ -3497,8 +3492,7 @@ DisposableEffect(player) {
                           // Use the actual FIT-rendered source bounds for each axis.
                           // A generic (scale - 1) offset is wrong whenever FIT letterboxes
                           // the source horizontally or vertically.
-                          val fitWidth = minOf(1f, sourceAspectRatio / previewRatio)
-                          val fitHeight = minOf(1f, previewRatio / sourceAspectRatio)
+                          val fitWidth = minOf(1f, sourceAspectRatio / previewRatio)                          val fitHeight = minOf(1f, previewRatio / sourceAspectRatio)
                           val effectiveScale = currentKeyframeScale * nextScale
                           fun snapAxis(
                                raw: Float,
@@ -3997,8 +3991,7 @@ private fun TimelineEditor(
                     (fraction * clip.sourceDurationMs - trimModeRulerStartMs!!).toLong().coerceIn(0L, duration)
                 } else {
                     (fraction * duration).toLong().coerceIn(0L, duration)
-                }
-                return (elapsedMs + localMs).coerceAtMost(displayedTimelineDuration)
+                }                return (elapsedMs + localMs).coerceAtMost(displayedTimelineDuration)
             }
             remainingPx -= width
             elapsedMs += duration
@@ -4497,8 +4490,7 @@ private fun TimelineEditor(
                                         }
                                     }
                                     val remainingFootagePrefixPx = FloatArray(remainingFootageWidthsPx.size + 1)
-                                    for (i in remainingFootageWidthsPx.indices) {
-                                        remainingFootagePrefixPx[i + 1] = remainingFootagePrefixPx[i] + remainingFootageWidthsPx[i]
+                                    for (i in remainingFootageWidthsPx.indices) {                                        remainingFootagePrefixPx[i + 1] = remainingFootagePrefixPx[i] + remainingFootageWidthsPx[i]
                                     }
                                     var lastPlaceholderSlot = -1
                                     val footageDragStartTimeoutMs = minOf(viewConfiguration.longPressTimeoutMillis, 400L)
@@ -4998,47 +4990,3 @@ private fun renderBackgroundReplacementClip(
     }
     val replacementUri = Uri.parse(clip.backgroundReplacementUri
         ?: error("Replacement background URI is missing."))
-    var backgroundBitmap: Bitmap? = null
-    val backgroundVideoUri = if (clip.backgroundReplacementMediaType == BackgroundReplacementMediaType.VIDEO) {
-        replacementUri
-    } else {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        context.contentResolver.openInputStream(replacementUri)?.use {
-            BitmapFactory.decodeStream(it, null, bounds)
-        }
-        require(bounds.outWidth > 0 && bounds.outHeight > 0) {
-            "Could not read the replacement background image."
-        }
-        var sampleSize = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / sampleSize > 1920) sampleSize *= 2
-        backgroundBitmap = context.contentResolver.openInputStream(replacementUri)?.use {
-            BitmapFactory.decodeStream(
-                it, null,
-                BitmapFactory.Options().apply {
-                    inSampleSize = sampleSize
-                    inPreferredConfig = Bitmap.Config.ARGB_8888
-                }
-            )
-        } ?: error("Could not decode the replacement background image.")
-        null
-    }
-    try {
-        BackgroundVideoMp4Renderer.render(
-            context = context,
-            sourceUri = Uri.parse(clip.sourceUri),
-            background = backgroundBitmap,
-            output = output,
-            sourceStartMs = 0L,
-            sourceEndMs = clip.sourceDurationMs,
-            maxDurationMs = null,
-            backgroundVideoUri = backgroundVideoUri
-        )
-    } finally {
-        backgroundBitmap?.takeIf { !it.isRecycled }?.recycle()
-    }
-    return clip.copy(
-        sourceUri = Uri.fromFile(output).toString(),
-        backgroundReplacementUri = null,
-        backgroundReplacementMediaType = BackgroundReplacementMediaType.IMAGE
-    )
-}
