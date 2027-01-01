@@ -361,13 +361,15 @@ internal class OverlayPersonSegmentationEffect(
 
 /** Converts ML Kit confidence into a soft alpha edge instead of a jagged binary cutout. */
 internal fun PersonMask.toSoftAlpha(threshold: Float, transitionWidth: Float): ByteArray {
-    val halfWidth = (transitionWidth.coerceIn(0.01f, 1f) / 2f)
-    val low = (threshold - halfWidth).coerceIn(0f, 1f)
-    val high = (threshold + halfWidth).coerceIn(low + 0.0001f, 1f)
+    // Use Double for the interpolation so the exact threshold midpoint remains 50% alpha;
+    // Float rounding can otherwise turn 127.5 into 127 on some runtimes.
+    val halfWidth = transitionWidth.toDouble().coerceIn(0.01, 1.0) / 2.0
+    val low = (threshold.toDouble() - halfWidth).coerceIn(0.0, 1.0)
+    val high = (threshold.toDouble() + halfWidth).coerceIn(low + 0.0001, 1.0)
     return ByteArray(confidence.size) { index ->
-        val value = confidence[index].coerceIn(0f, 1f)
-        val t = ((value - low) / (high - low)).coerceIn(0f, 1f)
-        val smooth = t * t * (3f - 2f * t)
-        (smooth * 255f).roundToInt().coerceIn(0, 255).toByte()
+        val value = confidence[index].toDouble().coerceIn(0.0, 1.0)
+        val t = ((value - low) / (high - low)).coerceIn(0.0, 1.0)
+        val smooth = t * t * (3.0 - 2.0 * t)
+        (smooth * 255.0).roundToInt().coerceIn(0, 255).toByte()
     }
 }
