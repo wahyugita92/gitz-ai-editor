@@ -2567,7 +2567,8 @@ private fun GitzHome() {
                         )
                         persistFootageTimeline(updated)
                     }
-                    toolDialog = null
+                    // Keep the picker open so its status text immediately confirms
+                    // that the selected replacement background was assigned.
                 },
                 onRemove = {
                     val targetId = selectedFootageClipId
