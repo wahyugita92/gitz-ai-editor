@@ -2529,7 +2529,46 @@ private fun GitzHome() {
                 dismissButton = { TextButton(onClick = { toolDialog = null }) { AppText("Close") } },
                 containerColor = Panel
             )
-            "remove_background" -> BackgroundVideoTestDialog(onDismiss = { toolDialog = null })
+            "remove_background" -> BackgroundReplacementPickerDialog(
+                clip = footageTimeline.clips.firstOrNull { it.id == selectedFootageClipId },
+                onSelect = { uri, mediaType ->
+                    runCatching {
+                        context.contentResolver.takePersistableUriPermission(
+                            uri,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        )
+                    }
+                    val targetId = selectedFootageClipId
+                    if (targetId != null) {
+                        val updated = footageTimeline.copy(
+                            clips = footageTimeline.clips.map { clip ->
+                                if (clip.id == targetId) clip.copy(
+                                    backgroundReplacementUri = uri.toString(),
+                                    backgroundReplacementMediaType = mediaType
+                                ) else clip
+                            }
+                        )
+                        persistFootageTimeline(updated)
+                    }
+                    toolDialog = null
+                },
+                onRemove = {
+                    val targetId = selectedFootageClipId
+                    if (targetId != null) {
+                        val updated = footageTimeline.copy(
+                            clips = footageTimeline.clips.map { clip ->
+                                if (clip.id == targetId) clip.copy(
+                                    backgroundReplacementUri = null,
+                                    backgroundReplacementMediaType = BackgroundReplacementMediaType.IMAGE
+                                ) else clip
+                            }
+                        )
+                        persistFootageTimeline(updated)
+                    }
+                    toolDialog = null
+                },
+                onDismiss = { toolDialog = null }
+            )
             "cut" -> AlertDialog(
                 onDismissRequest = { toolDialog = null },
                 title = { AppText("Auto Cut") },
