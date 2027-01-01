@@ -1,5 +1,6 @@
 package com.gitz.aieditor
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.opengl.GLES20
 import androidx.media3.common.GlTextureInfo
