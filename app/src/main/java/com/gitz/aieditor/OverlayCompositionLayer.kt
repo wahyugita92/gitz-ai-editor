@@ -1,6 +1,5 @@
 package com.gitz.aieditor
 
-import android.content.Context
 import android.net.Uri
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -89,8 +88,7 @@ object OverlayCompositionLayerPlanner {
 object OverlayCompositionLayerFactory {
     fun build(
         plans: List<OverlayCompositionLayerPlan>,
-        totalDurationMs: Long,
-        context: Context
+        totalDurationMs: Long
     ): List<BuiltOverlayCompositionLayer> {
         if (totalDurationMs <= 0L) return emptyList()
         return plans.mapNotNull { plan ->
@@ -117,7 +115,7 @@ object OverlayCompositionLayerFactory {
                         .setRemoveAudio(true)
                     if (plan.removeBackground) {
                         editedItemBuilder.setEffects(
-                            Effects(emptyList(), listOf(OverlayPersonSegmentationEffect(context)))
+                            Effects(emptyList(), listOf(OverlayPersonSegmentationEffect()))
                         )
                     }
                 }
