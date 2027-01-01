@@ -328,6 +328,9 @@ internal object BackgroundVideoMp4Renderer {
         private var nativeConversionNs = 0L
         private var fallbackConversionNs = 0L
         private var bitmapCopyNs = 0L
+        // Reuse the fallback conversion buffer across frames to avoid allocating
+        // a full-frame IntArray on every decoder output.
+        private var fallbackPixels: IntArray? = null
 
         data class DecoderDiagnostics(
             val nativeFrames: Int,
@@ -469,6 +472,7 @@ internal object BackgroundVideoMp4Renderer {
             previousBitmap = null
             lastDeliveredBitmap?.recycle()
             lastDeliveredBitmap = null
+            fallbackPixels = null
             try { decoder.stop() } catch (_: Exception) {}
             decoder.release()
             extractor.release()
@@ -497,7 +501,9 @@ internal object BackgroundVideoMp4Renderer {
             val yBase = yBuffer.position()
             val uBase = uBuffer.position()
             val vBase = vBuffer.position()
-            val pixels = IntArray(width * height)
+            val pixelCount = width * height
+            val pixels = fallbackPixels?.takeIf { it.size == pixelCount }
+                ?: IntArray(pixelCount).also { fallbackPixels = it }
             for (row in 0 until height) {
                 val sourceY = row + crop.top
                 for (col in 0 until width) {
