@@ -59,6 +59,8 @@ internal class OverlayPersonSegmentationEffect(
         private var texCoordHandle = -1
         private var samplerHandle = -1
         private var maskBuffer: ByteBuffer? = null
+        private var pixelCopyBuffer: ByteBuffer? = null
+        private var pixelCopyRow = ByteArray(0)
 
         override fun configure(inputWidth: Int, inputHeight: Int): Size {
             this.inputWidth = inputWidth
@@ -237,13 +239,16 @@ internal class OverlayPersonSegmentationEffect(
         private fun copyImageToBitmap(image: ByteBufferGlEffect.Image): Bitmap {
             val rowBytes = image.width * 4
             val source = image.pixelBuffer.duplicate()
-            val topDownPixels = ByteBuffer.allocateDirect(rowBytes * image.height)
-                .order(ByteOrder.nativeOrder())
-            val row = ByteArray(rowBytes)
+            if (pixelCopyBuffer == null || pixelCopyBuffer!!.capacity() != rowBytes * image.height) {
+                pixelCopyBuffer = ByteBuffer.allocateDirect(rowBytes * image.height)
+                    .order(ByteOrder.nativeOrder())
+            }
+            if (pixelCopyRow.size != rowBytes) pixelCopyRow = ByteArray(rowBytes)
+            val topDownPixels = pixelCopyBuffer!!.apply { clear() }
             for (y in image.height - 1 downTo 0) {
                 source.position(y * rowBytes)
-                source.get(row)
-                topDownPixels.put(row)
+                source.get(pixelCopyRow)
+                topDownPixels.put(pixelCopyRow)
             }
             topDownPixels.flip()
             return Bitmap.createBitmap(image.width, image.height, Bitmap.Config.ARGB_8888).apply {
@@ -333,6 +338,8 @@ internal class OverlayPersonSegmentationEffect(
             maskHeight = 0
             program = 0
             maskBuffer = null
+            pixelCopyBuffer = null
+            pixelCopyRow = ByteArray(0)
         }
 
         private companion object {
