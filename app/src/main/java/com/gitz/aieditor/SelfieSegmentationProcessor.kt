@@ -7,7 +7,6 @@ import com.google.mlkit.vision.segmentation.Segmentation
 import com.google.mlkit.vision.segmentation.Segmenter
 import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions
 import java.io.Closeable
-import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /**
@@ -28,19 +27,37 @@ class SelfieSegmentationProcessor(
 
     fun process(bitmap: Bitmap): Task<PersonMask> {
         val inputBitmap = downscale(bitmap, maxInputDimension)
-        val image = InputImage.fromBitmap(inputBitmap, 0)
-        return segmenter.process(image).continueWith { task ->
-            if (!task.isSuccessful) {
-                throw task.exception ?: IllegalStateException("Subject segmentation failed.")
+        val ownsInputBitmap = inputBitmap !== bitmap
+
+        val segmentationTask = try {
+            segmenter.process(InputImage.fromBitmap(inputBitmap, 0))
+        } catch (error: Throwable) {
+            if (ownsInputBitmap && !inputBitmap.isRecycled) {
+                inputBitmap.recycle()
             }
-            val mask = task.result
-            val buffer = mask.buffer
-                .duplicate()
-                .order(ByteOrder.nativeOrder())
-            buffer.rewind()
-            val confidence = FloatArray(mask.width * mask.height)
-            buffer.asFloatBuffer().get(confidence)
-            PersonMask(mask.width, mask.height, confidence)
+            throw error
+        }
+
+        return segmentationTask.continueWith { task ->
+            try {
+                if (!task.isSuccessful) {
+                    throw task.exception ?: IllegalStateException("Subject segmentation failed.")
+                }
+                val mask = task.result
+                val buffer = mask.buffer
+                    .duplicate()
+                    .order(ByteOrder.nativeOrder())
+                buffer.rewind()
+                val confidence = FloatArray(mask.width * mask.height)
+                buffer.asFloatBuffer().get(confidence)
+                PersonMask(mask.width, mask.height, confidence)
+            } finally {
+                // ML Kit has completed processing before this continuation runs.
+                // Never recycle the caller-owned source bitmap.
+                if (ownsInputBitmap && !inputBitmap.isRecycled) {
+                    inputBitmap.recycle()
+                }
+            }
         }
     }
 
