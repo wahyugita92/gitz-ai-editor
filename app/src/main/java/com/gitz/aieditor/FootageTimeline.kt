@@ -2,6 +2,8 @@ package com.gitz.aieditor
 
 enum class FootageMediaType { VIDEO, IMAGE }
 
+enum class BackgroundReplacementMediaType { IMAGE, VIDEO }
+
 /**
  * Immutable edit-timeline model. Each clip keeps its own source URI and trim range,
  * so reordering clips never changes the identity of its source audio/caption timing.
@@ -24,7 +26,9 @@ data class FootageClip(
     val canvasOffsetYLandscape: Float = 0f,
     val mediaType: FootageMediaType = FootageMediaType.VIDEO,
     /** Optional still image used as the replacement background for this footage. */
-    val backgroundReplacementUri: String? = null
+    val backgroundReplacementUri: String? = null,
+    /** Media kind of the selected replacement background; legacy saved URIs default to IMAGE. */
+    val backgroundReplacementMediaType: BackgroundReplacementMediaType = BackgroundReplacementMediaType.IMAGE
 ) {
     init {
         require(id.isNotBlank()) { "Clip id cannot be blank." }
