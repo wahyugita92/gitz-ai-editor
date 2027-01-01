@@ -45,9 +45,15 @@ internal fun TimedVideoOverlayPreview(
             repeatMode = Player.REPEAT_MODE_OFF
             volume = if (clip.muted) 0f else clip.volume.coerceIn(0f, 1f)
             setMediaItem(MediaItem.fromUri(uri))
-            prepare()
-            seekTo(clip.trimStartMs)
         }
+    }
+
+    LaunchedEffect(clip.id, clip.sourceUri, clip.removeBackground) {
+        player.setVideoEffects(
+            if (clip.removeBackground) listOf(OverlayPersonSegmentationEffect(context)) else emptyList()
+        )
+        player.prepare()
+        player.seekTo(clip.trimStartMs)
     }
 
     // Keep the secondary decoder aligned with the main editor playhead without
