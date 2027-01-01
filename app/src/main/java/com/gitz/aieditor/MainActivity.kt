@@ -487,6 +487,10 @@ private fun GitzHome() {
     var previewGeneration by remember { mutableStateOf(0L) }
     var previewBusy by remember { mutableStateOf(false) }
     var previewStatus by remember { mutableStateOf<String?>(null) }
+    var backgroundPreviewBusy by remember { mutableStateOf(false) }
+    var backgroundPreviewGeneration by remember { mutableStateOf(0L) }
+    var backgroundPreviewUris by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    val backgroundPreviewScope = rememberCoroutineScope()
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val transcriptLines = remember(captionWords, captionStyle.wordsPerLine) {
         buildCaptionLines(captionWords, captionStyle.wordsPerLine)
@@ -1203,7 +1207,7 @@ private fun GitzHome() {
                 }
             } else {
                 Box(Modifier.fillMaxWidth()) {
-                VideoPreview(playlist = footageTimeline.clips.ifEmpty { listOf(FootageClip("single", videoUri!!.toString(), 1L, label = "Footage")) }, selectedClipId = selectedFootageClipId, words = captionWords, captionStyle = captionStyle, clips = if (footageTimeline.clips.size <= 1) previewClips else null,
+                VideoPreview(playlist = footageTimeline.clips.ifEmpty { listOf(FootageClip("single", videoUri!!.toString(), 1L, label = "Footage")) }, previewSourceOverrides = backgroundPreviewUris, selectedClipId = selectedFootageClipId, words = captionWords, captionStyle = captionStyle, clips = if (footageTimeline.clips.size <= 1) previewClips else null,
                     previewGeneration = previewGeneration, outputFormat = format, overlayImageUri = overlayImageUri, overlayClips = overlayTimeline.clips,
                     onCanvasTransformLiveChange = { clipId, scale, offsetX, offsetY ->
                         liveCanvasTransforms = liveCanvasTransforms + ((format + "|" + clipId) to Triple(scale, offsetX, offsetY))
@@ -1406,9 +1410,10 @@ private fun GitzHome() {
         }
 
 
-        if (previewBusy || captionBusy || previewStatus != null || captionStatus != null) {
+        if (previewBusy || backgroundPreviewBusy || captionBusy || previewStatus != null || captionStatus != null) {
             AppText(
                 when {
+                    backgroundPreviewBusy -> "Preparing replacement background preview..."
                     captionBusy -> captionStatus ?: "Creating captions..."
                     previewBusy -> "Analyzing video pauses..."
                     captionStatus?.startsWith("Success") == true -> captionStatus!!
@@ -1417,7 +1422,7 @@ private fun GitzHome() {
                 color = if (captionStatus?.startsWith("Success") == true) Color(0xFF86EFAC) else Muted,
                 fontSize = 10.sp, maxLines = 2
             )
-            if (captionBusy || previewBusy) androidx.compose.material3.LinearProgressIndicator(
+            if (captionBusy || previewBusy || backgroundPreviewBusy) androidx.compose.material3.LinearProgressIndicator(
                 modifier = Modifier.fillMaxWidth().height(3.dp), color = Color(0xFF22D3EE), trackColor = Panel
             )
         }
@@ -2566,6 +2571,45 @@ private fun GitzHome() {
                             }
                         )
                         persistFootageTimeline(updated)
+                        val targetClip = updated.clips.firstOrNull { it.id == targetId }
+                        if (targetClip?.mediaType == FootageMediaType.VIDEO) {
+                            backgroundPreviewGeneration += 1L
+                            val generation = backgroundPreviewGeneration
+                            val previewKey = backgroundPreviewKey(targetClip)
+                            backgroundPreviewUris = backgroundPreviewUris.filterKeys { !it.startsWith("$targetId|") }
+                            backgroundPreviewBusy = true
+                            previewStatus = null
+                            backgroundPreviewScope.launch {
+                                val output = File(
+                                    context.cacheDir,
+                                    "gitz_bg_preview_${previewKey.hashCode()}.mp4"
+                                )
+                                try {
+                                    withContext(Dispatchers.IO) {
+                                        if (output.exists()) output.delete()
+                                        renderBackgroundReplacementClip(context, targetClip, output)
+                                    }
+                                    if (generation == backgroundPreviewGeneration) {
+                                        backgroundPreviewUris = backgroundPreviewUris + (previewKey to Uri.fromFile(output).toString())
+                                        previewGeneration += 1L
+                                        previewStatus = "Replacement background preview ready."
+                                        delay(2500)
+                                        if (generation == backgroundPreviewGeneration) previewStatus = null
+                                    } else {
+                                        output.delete()
+                                    }
+                                } catch (failure: Exception) {
+                                    output.delete()
+                                    if (generation == backgroundPreviewGeneration) {
+                                        previewStatus = "Could not prepare replacement preview: ${failure.message ?: failure.javaClass.simpleName}"
+                                    }
+                                } finally {
+                                    if (generation == backgroundPreviewGeneration) backgroundPreviewBusy = false
+                                }
+                            }
+                        } else {
+                            previewStatus = "Remove Background preview requires video footage."
+                        }
                     }
                     // Keep the picker open so its status text immediately confirms
                     // that the selected replacement background was assigned.
@@ -2573,6 +2617,9 @@ private fun GitzHome() {
                 onRemove = {
                     val targetId = selectedFootageClipId
                     if (targetId != null) {
+                        backgroundPreviewGeneration += 1L
+                        backgroundPreviewBusy = false
+                        backgroundPreviewUris = backgroundPreviewUris.filterKeys { !it.startsWith("$targetId|") }
                         val updated = footageTimeline.copy(
                             clips = footageTimeline.clips.map { clip ->
                                 if (clip.id == targetId) clip.copy(
@@ -3004,6 +3051,7 @@ private fun subtractClipRanges(clips: List<Pair<Long, Long>>, removalRanges: Lis
 @Composable
 private fun VideoPreview(
     playlist: List<FootageClip>,
+    previewSourceOverrides: Map<String, String>,
     selectedClipId: String?,
     words: List<CaptionWord>,
     captionStyle: CaptionStyleConfig,
@@ -3036,13 +3084,20 @@ private fun VideoPreview(
     toolsContent: @Composable () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val playlistMediaKey = remember(playlist) {
-        playlist.map { listOf(it.id, it.sourceUri, it.trimStartMs, it.trimEndMs, it.mediaType.name) }
+    val playlistMediaKey = remember(playlist, previewSourceOverrides) {
+        playlist.map { clip ->
+            listOf(clip.id, clip.sourceUri, clip.trimStartMs, clip.trimEndMs, clip.mediaType.name,
+                clip.backgroundReplacementUri, clip.backgroundReplacementMediaType.name,
+                previewSourceOverrides[backgroundPreviewKey(clip)])
+        }
     }
-    val playlistUris = remember(playlistMediaKey) { playlist.map { Uri.parse(it.sourceUri) } }
+    val playlistUris = remember(playlistMediaKey) {
+        playlist.map { clip -> Uri.parse(previewSourceOverrides[backgroundPreviewKey(clip)] ?: clip.sourceUri) }
+    }
     val playlistItems = remember(playlistMediaKey) {
         playlist.map { clip ->
-            val itemBuilder = MediaItem.Builder().setUri(Uri.parse(clip.sourceUri))
+            val previewUri = previewSourceOverrides[backgroundPreviewKey(clip)] ?: clip.sourceUri
+            val itemBuilder = MediaItem.Builder().setUri(Uri.parse(previewUri))
             if (clip.mediaType == FootageMediaType.IMAGE) {
                 itemBuilder.setImageDurationMs(clip.durationMs)
             } else {
@@ -4884,6 +4939,10 @@ private fun TimelineEditor(
  * The generated MP4 keeps the source's full duration so existing timeline
  * IN/OUT trims and manual cut ranges remain expressed in their original timebase.
  */
+private fun backgroundPreviewKey(clip: FootageClip): String = listOf(
+    clip.id, clip.sourceUri, clip.backgroundReplacementUri.orEmpty(), clip.backgroundReplacementMediaType.name
+).joinToString("|")
+
 private fun renderBackgroundReplacementClip(
     context: android.content.Context,
     clip: FootageClip,
