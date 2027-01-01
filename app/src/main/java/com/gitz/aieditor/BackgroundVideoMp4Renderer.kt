@@ -36,7 +36,7 @@ internal object BackgroundVideoMp4Renderer {
     fun render(
         context: Context,
         sourceUri: Uri,
-        background: Bitmap,
+        background: Bitmap?,
         output: File,
         onProgress: (Int) -> Unit = {},
         diagnosticOutput: File? = null,
@@ -47,6 +47,9 @@ internal object BackgroundVideoMp4Renderer {
         backgroundVideoUri: Uri? = null
     ) {
         require(output.parentFile?.exists() == true) { "Output folder is unavailable." }
+        require(background != null || backgroundVideoUri != null) {
+            "Choose either an image or video replacement background."
+        }
         val retriever = MediaMetadataRetriever()
         val extractor = MediaExtractor()
         var frameDecoder: SequentialVideoFrameDecoder? = null
@@ -112,7 +115,7 @@ internal object BackgroundVideoMp4Renderer {
             // The chosen background and output dimensions stay constant for this export.
             // Rasterize its scale/crop once rather than repeating filtered scaling per frame.
             preparedBackgroundFrame = if (backgroundVideoUri == null) {
-                prepareBackgroundFrame(background, width, height)
+                prepareBackgroundFrame(background!!, width, height)
             } else {
                 backgroundVideoSource = LoopingBackgroundFrameSource(context, backgroundVideoUri, width, height)
                 null
