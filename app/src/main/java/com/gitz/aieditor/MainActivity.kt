@@ -1387,6 +1387,39 @@ private fun GitzHome() {
                         previewGeneration += 1L
                     }
                 },
+                onMoveToOverlay = { clip, originalStartMs ->
+                    if (clip.mediaType == FootageMediaType.VIDEO && footageTimeline.clips.size > 1) {
+                        val previousClips = footageTimeline.clips
+                        val updatedFootage = footageTimeline.remove(clip.id)
+                        val overlay = OverlayClip(
+                            id = "overlay_move_" + System.nanoTime().toString(),
+                            sourceUri = clip.sourceUri,
+                            mediaType = OverlayMediaType.VIDEO,
+                            sourceDurationMs = clip.sourceDurationMs,
+                            positionMs = originalStartMs.coerceAtLeast(0L),
+                            trimStartMs = clip.trimStartMs,
+                            trimEndMs = clip.trimEndMs,
+                            label = clip.label
+                        )
+                        val oldBoundaries = previousClips.zipWithNext().map { (left, right) -> "${left.id}|${right.id}" }.toSet()
+                        val newBoundaries = updatedFootage.clips.zipWithNext().map { (left, right) -> "${left.id}|${right.id}" }.toSet()
+                        transitionConfigs = transitionConfigs.filterKeys { it in (oldBoundaries intersect newBoundaries) }
+                        captionWords = rebaseCaptionWordsForTimeline(captionWords, previousClips, updatedFootage.clips)
+                        persistOverlayTimeline(overlayTimeline.add(overlay))
+                        persistFootageTimeline(updatedFootage)
+                        if (selectedFootageClipId == clip.id) {
+                            val nextClip = updatedFootage.clips.firstOrNull()
+                            selectedFootageClipId = nextClip?.id
+                            videoUri = nextClip?.sourceUri?.let(Uri::parse)
+                            savedPreferences.edit().putString("last_video_uri", videoUri?.toString()).apply()
+                        }
+                        previewClips = null
+                        previewGeneration += 1L
+                        selectedOverlayClipId = overlay.id
+                        overlaySettingsOpen = true
+                        previewStatus = "Video moved to OVERLAY. Its captions were removed."
+                    }
+                },
                 onMove = { clip, index ->
                     val previousClips = footageTimeline.clips
                     val updated = footageTimeline.move(clip.id, index)
