@@ -95,6 +95,8 @@ internal object BackgroundVideoMp4Renderer {
             if (pendingFirstFrame !== firstRawDecoded) firstRawDecoded.recycle()
             val width = pendingFirstFrame!!.width
             val height = pendingFirstFrame!!.height
+            // Reuse the full-resolution ARGB scratch buffer for every frame in this export.
+            val compositePixels = IntArray(width * height)
             onOutputDimensions(width, height)
             // The chosen background and output dimensions stay constant for this export.
             // Rasterize its scale/crop once rather than repeating filtered scaling per frame.
@@ -218,7 +220,7 @@ internal object BackgroundVideoMp4Renderer {
                             .also { maskCoordinateMap = it }
                     val compositionStartedNs = System.nanoTime()
                     val composed = try {
-                        compositeWithMask(raw, preparedBackgroundFrame!!, mask, coordinateMap)
+                        compositeWithMask(raw, preparedBackgroundFrame!!, mask, coordinateMap, compositePixels)
                     } finally {
                         recordStage("composition", compositionStartedNs)
                     }
@@ -599,12 +601,13 @@ internal object BackgroundVideoMp4Renderer {
         source: Bitmap,
         backgroundFrame: Bitmap,
         mask: PersonMask,
-        coordinateMap: MaskCoordinateMap
+        coordinateMap: MaskCoordinateMap,
+        foreground: IntArray
     ): Bitmap {
         // Keep Android's canonical Bitmap pixel conversion path. getPixels() returns
         // unpremultiplied ARGB and setPixels() applies Android's premultiplication,
         // avoiding direct byte-order/alpha-premultiplication artifacts.
-        val foreground = IntArray(source.width * source.height)
+        require(foreground.size == source.width * source.height)
         source.getPixels(foreground, 0, source.width, 0, 0, source.width, source.height)
         val nativeApplied = BackgroundYuvConverter.applyMask(
             foreground,
