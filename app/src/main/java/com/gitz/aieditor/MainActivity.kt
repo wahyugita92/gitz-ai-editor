@@ -1416,11 +1416,20 @@ private fun GitzHome() {
                         persistOverlayTimeline(overlayTimeline.add(overlay))
                         persistFootageTimeline(updatedFootage)
                         if (selectedFootageClipId == clip.id) {
-                            val nextClip = updatedFootage.clips.firstOrNull()
+                            val removedIndex = previousClips.indexOfFirst { it.id == clip.id }
+                            val nextClip = updatedFootage.clips.getOrNull(removedIndex)
+                                ?: updatedFootage.clips.lastOrNull()
                             selectedFootageClipId = nextClip?.id
                             videoUri = nextClip?.sourceUri?.let(Uri::parse)
                             savedPreferences.edit().putString("last_video_uri", videoUri?.toString()).apply()
                         }
+                        // Removing a Main Video item shortens the main clock. Clamp the preview
+                        // playhead and explicitly seek the rebuilt player so it cannot remain at
+                        // a timestamp that no longer exists on the edited timeline.
+                        val newMainDurationMs = updatedFootage.clips.sumOf { it.durationMs }.coerceAtLeast(1L)
+                        previewPlayheadPositionMs = previewPlayheadPositionMs.coerceIn(0L, (newMainDurationMs - 1L).coerceAtLeast(0L))
+                        previewSeekRequestMs = previewPlayheadPositionMs
+                        previewSeekRequestToken += 1L
                         previewClips = null
                         previewGeneration += 1L
                         selectedOverlayClipId = overlay.id
