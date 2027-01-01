@@ -50,7 +50,7 @@ internal fun TimedVideoOverlayPreview(
 
     LaunchedEffect(clip.id, clip.sourceUri, clip.removeBackground) {
         player.setVideoEffects(
-            if (clip.removeBackground) listOf(OverlayPersonSegmentationEffect(context)) else emptyList()
+            if (clip.removeBackground) listOf(OverlayPersonSegmentationEffect()) else emptyList()
         )
         player.prepare()
         player.seekTo(clip.trimStartMs)
