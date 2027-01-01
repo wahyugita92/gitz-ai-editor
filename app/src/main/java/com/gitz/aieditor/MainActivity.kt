@@ -2582,19 +2582,18 @@ private fun GitzHome() {
                             backgroundPreviewScope.launch {
                                 val output = File(
                                     context.cacheDir,
-                                    "gitz_bg_preview_${previewKey.hashCode()}.mp4"
+                                    "gitz_bg_preview_${previewKey.hashCode()}_${generation}.mp4"
                                 )
+                                var previewReady = false
                                 try {
                                     withContext(Dispatchers.IO) {
-                                        if (output.exists()) output.delete()
                                         renderBackgroundReplacementClip(context, targetClip, output)
                                     }
                                     if (generation == backgroundPreviewGeneration) {
                                         backgroundPreviewUris = backgroundPreviewUris + (previewKey to Uri.fromFile(output).toString())
                                         previewGeneration += 1L
                                         previewStatus = "Replacement background preview ready."
-                                        delay(2500)
-                                        if (generation == backgroundPreviewGeneration) previewStatus = null
+                                        previewReady = true
                                     } else {
                                         output.delete()
                                     }
@@ -2605,6 +2604,10 @@ private fun GitzHome() {
                                     }
                                 } finally {
                                     if (generation == backgroundPreviewGeneration) backgroundPreviewBusy = false
+                                }
+                                if (previewReady && generation == backgroundPreviewGeneration) {
+                                    delay(2500)
+                                    if (generation == backgroundPreviewGeneration) previewStatus = null
                                 }
                             }
                         } else {
