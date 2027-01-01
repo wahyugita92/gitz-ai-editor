@@ -2557,92 +2557,19 @@ private fun GitzHome() {
                 dismissButton = { TextButton(onClick = { toolDialog = null }) { AppText("Close") } },
                 containerColor = Panel
             )
-            "remove_background" -> BackgroundReplacementPickerDialog(
-                clip = footageTimeline.clips.firstOrNull { it.id == selectedFootageClipId },
-                onSelect = { uri, mediaType ->
-                    runCatching {
-                        context.contentResolver.takePersistableUriPermission(
-                            uri,
-                            Intent.FLAG_GRANT_READ_URI_PERMISSION
-                        )
-                    }
-                    val targetId = selectedFootageClipId
-                    if (targetId != null) {
-                        val updated = footageTimeline.copy(
-                            clips = footageTimeline.clips.map { clip ->
-                                if (clip.id == targetId) clip.copy(
-                                    backgroundReplacementUri = uri.toString(),
-                                    backgroundReplacementMediaType = mediaType
-                                ) else clip
-                            }
-                        )
-                        persistFootageTimeline(updated)
-                        val targetClip = updated.clips.firstOrNull { it.id == targetId }
-                        if (targetClip?.mediaType == FootageMediaType.VIDEO) {
-                            backgroundPreviewGeneration += 1L
-                            val generation = backgroundPreviewGeneration
-                            val previewKey = backgroundPreviewKey(targetClip)
-                            backgroundPreviewUris = backgroundPreviewUris.filterKeys { !it.startsWith("$targetId|") }
-                            backgroundPreviewBusy = true
-                            previewStatus = null
-                            backgroundPreviewScope.launch {
-                                val output = File(
-                                    context.cacheDir,
-                                    "gitz_bg_preview_${previewKey.hashCode()}_${generation}.mp4"
-                                )
-                                var previewReady = false
-                                try {
-                                    withContext(Dispatchers.IO) {
-                                        renderBackgroundReplacementClip(context, targetClip, output)
-                                    }
-                                    if (generation == backgroundPreviewGeneration) {
-                                        backgroundPreviewUris = backgroundPreviewUris + (previewKey to Uri.fromFile(output).toString())
-                                        previewGeneration += 1L
-                                        previewStatus = "Replacement background preview ready."
-                                        previewReady = true
-                                    } else {
-                                        output.delete()
-                                    }
-                                } catch (failure: Exception) {
-                                    output.delete()
-                                    if (generation == backgroundPreviewGeneration) {
-                                        previewStatus = "Could not prepare replacement preview: ${failure.message ?: failure.javaClass.simpleName}"
-                                    }
-                                } finally {
-                                    if (generation == backgroundPreviewGeneration) backgroundPreviewBusy = false
-                                }
-                                if (previewReady && generation == backgroundPreviewGeneration) {
-                                    delay(2500)
-                                    if (generation == backgroundPreviewGeneration) previewStatus = null
-                                }
-                            }
-                        } else {
-                            previewStatus = "Remove Background preview requires video footage."
-                        }
-                    }
-                    // Close the picker after selection; preview progress/status is shown
-                    // in the editor so the dialog does not appear to reopen.
-                    toolDialog = null
+            "remove_background" -> AlertDialog(
+                onDismissRequest = { toolDialog = null },
+                title = { AppText("Remove Background") },
+                text = {
+                    AppText(
+                        "Tambahkan video orang ke track Overlay, pilih klipnya, lalu aktifkan Remove Background (person) di pengaturan klip.",
+                        color = Muted
+                    )
                 },
-                onRemove = {
-                    val targetId = selectedFootageClipId
-                    if (targetId != null) {
-                        backgroundPreviewGeneration += 1L
-                        backgroundPreviewBusy = false
-                        backgroundPreviewUris = backgroundPreviewUris.filterKeys { !it.startsWith("$targetId|") }
-                        val updated = footageTimeline.copy(
-                            clips = footageTimeline.clips.map { clip ->
-                                if (clip.id == targetId) clip.copy(
-                                    backgroundReplacementUri = null,
-                                    backgroundReplacementMediaType = BackgroundReplacementMediaType.IMAGE
-                                ) else clip
-                            }
-                        )
-                        persistFootageTimeline(updated)
-                    }
-                    toolDialog = null
+                confirmButton = {
+                    TextButton(onClick = { toolDialog = null }) { AppText("OK") }
                 },
-                onDismiss = { toolDialog = null }
+                containerColor = Panel
             )
             "cut" -> AlertDialog(
                 onDismissRequest = { toolDialog = null },
