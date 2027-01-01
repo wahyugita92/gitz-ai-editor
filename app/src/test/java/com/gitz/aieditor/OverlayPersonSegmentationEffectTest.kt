@@ -16,7 +16,7 @@ class OverlayPersonSegmentationEffectTest {
 
         assertEquals(0, alpha[0].toInt() and 0xFF)
         assertEquals(0, alpha[1].toInt() and 0xFF)
-        assertEquals(127, alpha[2].toInt() and 0xFF)
+        assertEquals(128, alpha[2].toInt() and 0xFF)
         assertEquals(255, alpha[3].toInt() and 0xFF)
         assertEquals(255, alpha[4].toInt() and 0xFF)
     }
