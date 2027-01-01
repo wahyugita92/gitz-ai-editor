@@ -71,7 +71,7 @@ internal object BackgroundYuvConverter {
         val u = image.planes[1]
         val v = image.planes[2]
         return try {
-            val pixels = nativeConvert(
+            val converted = nativeConvert(
                 y.buffer, u.buffer, v.buffer,
                 width, height, crop.left, crop.top,
                 y.rowStride, y.pixelStride,
