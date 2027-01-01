@@ -357,4 +357,49 @@ class CaptionBlockIdentityTest {
         org.junit.Assert.assertTrue(migrated.all { it.blockId.isNotBlank() })
         org.junit.Assert.assertEquals(migrated.map { it.blockId }, migratedAgain.map { it.blockId })
     }
+    @Test
+    fun captionsFollowTheirOwnerWhenEarlierClipIsDeleted() {
+        val a = FootageClip("a", "uri-a", 10_000L)
+        val b = FootageClip("b", "uri-b", 8_000L)
+        val c = FootageClip("c", "uri-c", 6_000L)
+        val words = listOf(
+            CaptionWord("A", 1_000L, 1_500L, ownerClipId = "a"),
+            CaptionWord("B", 12_000L, 12_500L, ownerClipId = "b"),
+            CaptionWord("C", 20_000L, 20_500L, ownerClipId = "c")
+        )
+
+        val updated = rebaseCaptionWordsForTimeline(words, listOf(a, b, c), listOf(b, c))
+
+        assertEquals(listOf("B", "C"), updated.map { it.text })
+        assertEquals(listOf(2_000L, 10_000L), updated.map { it.startMs })
+        assertEquals(listOf("b", "c"), updated.map { it.ownerClipId })
+    }
+
+    @Test
+    fun captionsFollowTheirOwnerWhenClipsAreReordered() {
+        val a = FootageClip("a", "uri-a", 10_000L)
+        val b = FootageClip("b", "uri-b", 8_000L)
+        val words = listOf(
+            CaptionWord("A", 1_000L, 1_500L, ownerClipId = "a"),
+            CaptionWord("B", 12_000L, 12_500L, ownerClipId = "b")
+        )
+
+        val updated = rebaseCaptionWordsForTimeline(words, listOf(a, b), listOf(b, a))
+
+        assertEquals(listOf("B", "A"), updated.map { it.text })
+        assertEquals(listOf(2_000L, 9_000L), updated.map { it.startMs })
+    }
+
+    @Test
+    fun legacyCaptionsAreAssignedToClipAndRebasedByTheirOldTimelineInterval() {
+        val a = FootageClip("a", "uri-a", 10_000L)
+        val b = FootageClip("b", "uri-b", 8_000L)
+        val words = listOf(CaptionWord("B", 12_000L, 12_500L))
+
+        val updated = rebaseCaptionWordsForTimeline(words, listOf(a, b), listOf(b, a))
+
+        assertEquals(2_000L, updated.single().startMs)
+        assertEquals("b", updated.single().ownerClipId)
+    }
+
 }
