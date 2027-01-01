@@ -945,12 +945,26 @@ private fun GitzHome() {
                     Thread {
                         try {
                             // Render the saved footage order as one sequential Media3 sequence.
-                            val renderTimeline = footageTimeline.clips.map { clip ->
+                            val baseRenderTimeline = footageTimeline.clips.map { clip ->
                                 val formatClip = if (format == "16:9") clip.copy(canvasScale = clip.canvasScaleLandscape, canvasOffsetX = clip.canvasOffsetXLandscape, canvasOffsetY = clip.canvasOffsetYLandscape) else clip
                                 val live = liveCanvasTransforms[format + "|" + clip.id]
                                 if (live == null) formatClip else formatClip.copy(canvasScale = live.first, canvasOffsetX = live.second, canvasOffsetY = live.third)
                             }
-                            require(renderTimeline.isNotEmpty()) { "Add footage before rendering." }
+                            require(baseRenderTimeline.isNotEmpty()) { "Add footage before rendering." }
+                            val backgroundReplacementFiles = mutableListOf<File>()
+                            val renderTimeline = baseRenderTimeline.map { clip ->
+                                if (clip.mediaType != FootageMediaType.VIDEO || clip.backgroundReplacementUri.isNullOrBlank()) {
+                                    clip
+                                } else {
+                                    val renderedBackgroundFile = File(
+                                        context.cacheDir,
+                                        "gitz_bg_" + clip.id.replace(Regex("[^A-Za-z0-9_-]"), "_") + "_" + System.currentTimeMillis() + ".mp4"
+                                    )
+                                    val renderedClip = renderBackgroundReplacementClip(context, clip, renderedBackgroundFile)
+                                    backgroundReplacementFiles.add(renderedBackgroundFile)
+                                    renderedClip
+                                }
+                            }
                             val totalDurationMs: Long
                             val removedDurationMs: Long
                             val outputClipCount: Int
@@ -1069,6 +1083,7 @@ private fun GitzHome() {
                                         .addListener(object : Transformer.Listener {
                                             override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                                                 progressPoller?.let(transformerHandler::removeCallbacks)
+                                                backgroundReplacementFiles.forEach { it.delete() }
                                                 val elapsed = SystemClock.elapsedRealtime() - renderStartedAtMs
                                                 val removedSeconds = removedDurationMs / 1000.0
                                                 val message = "MP4 RENDER COMPLETE!\n\nTimeline duration: ${totalDurationMs / 1000.0} seconds\nRemoved duration: ${"%.1f".format(java.util.Locale.US, removedSeconds)} seconds\nClip count: ${outputClipCount}\n\nMP4 file saved at:\n${output.absolutePath}\n\n${if (enhanceVoice) "Podcast Voice Enhance: aktif (noise reduction ringan, EQ, compression, limiter)." else "Voice enhancement selalu aktif."}"
@@ -1090,6 +1105,7 @@ private fun GitzHome() {
 
                                             override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
                                                 progressPoller?.let(transformerHandler::removeCallbacks)
+                                                backgroundReplacementFiles.forEach { it.delete() }
                                                 val message = "Failed to render MP4: " + (exportException.message ?: "unsupported video format")
                                                 mainHandler.post {
                                                     isExporting = false
@@ -1120,6 +1136,7 @@ private fun GitzHome() {
                                     transformerHandler.post(progressPoller!!)
                                     transformer.start(composition, output.absolutePath)
                                 } catch (e: Exception) {
+                                    backgroundReplacementFiles.forEach { it.delete() }
                                     val message = "Failed to start Transformer: " + (e.message ?: e.javaClass.simpleName)
                                     mainHandler.post {
                                         isExporting = false
@@ -1129,6 +1146,7 @@ private fun GitzHome() {
                                 }
                             }
                         } catch (e: Exception) {
+                            backgroundReplacementFiles.forEach { it.delete() }
                             Handler(Looper.getMainLooper()).post {
                                 isExporting = false
                                 exportMessage = "MP4 render failed during analysis: " + (e.message ?: e.javaClass.simpleName)
@@ -4859,4 +4877,64 @@ private fun TimelineEditor(
         )
     }
 
+}
+
+/**
+ * Pre-renders one footage clip with its selected replacement background.
+ * The generated MP4 keeps the source's full duration so existing timeline
+ * IN/OUT trims and manual cut ranges remain expressed in their original timebase.
+ */
+private fun renderBackgroundReplacementClip(
+    context: android.content.Context,
+    clip: FootageClip,
+    output: File
+): FootageClip {
+    require(clip.mediaType == FootageMediaType.VIDEO) {
+        "Remove Background replacement currently requires video footage."
+    }
+    val replacementUri = Uri.parse(clip.backgroundReplacementUri
+        ?: error("Replacement background URI is missing."))
+    var backgroundBitmap: Bitmap? = null
+    val backgroundVideoUri = if (clip.backgroundReplacementMediaType == BackgroundReplacementMediaType.VIDEO) {
+        replacementUri
+    } else {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(replacementUri)?.use {
+            BitmapFactory.decodeStream(it, null, bounds)
+        }
+        require(bounds.outWidth > 0 && bounds.outHeight > 0) {
+            "Could not read the replacement background image."
+        }
+        var sampleSize = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sampleSize > 1920) sampleSize *= 2
+        backgroundBitmap = context.contentResolver.openInputStream(replacementUri)?.use {
+            BitmapFactory.decodeStream(
+                it, null,
+                BitmapFactory.Options().apply {
+                    inSampleSize = sampleSize
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                }
+            )
+        } ?: error("Could not decode the replacement background image.")
+        null
+    }
+    try {
+        BackgroundVideoMp4Renderer.render(
+            context = context,
+            sourceUri = Uri.parse(clip.sourceUri),
+            background = backgroundBitmap,
+            output = output,
+            sourceStartMs = 0L,
+            sourceEndMs = clip.sourceDurationMs,
+            maxDurationMs = null,
+            backgroundVideoUri = backgroundVideoUri
+        )
+    } finally {
+        backgroundBitmap?.takeIf { !it.isRecycled }?.recycle()
+    }
+    return clip.copy(
+        sourceUri = Uri.fromFile(output).toString(),
+        backgroundReplacementUri = null,
+        backgroundReplacementMediaType = BackgroundReplacementMediaType.IMAGE
+    )
 }
