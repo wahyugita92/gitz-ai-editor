@@ -1,5 +1,6 @@
 package com.gitz.aieditor
 
+import android.content.Context
 import android.net.Uri
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -10,6 +11,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.StaticOverlaySettings
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
+import androidx.media3.transformer.Effects
 
 /**
  * One independently composited OVERLAY slice. List order follows OverlayTimeline.clips:
@@ -26,7 +28,8 @@ data class OverlayCompositionLayerPlan(
     val scale: Float,
     val offsetX: Float,
     val offsetY: Float,
-    val opacity: Float
+    val opacity: Float,
+    val removeBackground: Boolean
 )
 
 @UnstableApi
@@ -75,7 +78,8 @@ object OverlayCompositionLayerPlanner {
                 scale = clip.scale,
                 offsetX = clip.offsetX,
                 offsetY = clip.offsetY,
-                opacity = clip.opacity
+                opacity = clip.opacity,
+                removeBackground = clip.removeBackground
             )
         }
     }
@@ -85,7 +89,8 @@ object OverlayCompositionLayerPlanner {
 object OverlayCompositionLayerFactory {
     fun build(
         plans: List<OverlayCompositionLayerPlan>,
-        totalDurationMs: Long
+        totalDurationMs: Long,
+        context: Context
     ): List<BuiltOverlayCompositionLayer> {
         if (totalDurationMs <= 0L) return emptyList()
         return plans.mapNotNull { plan ->
@@ -110,6 +115,11 @@ object OverlayCompositionLayerFactory {
                     )
                     editedItemBuilder = EditedMediaItem.Builder(mediaItemBuilder.build())
                         .setRemoveAudio(true)
+                    if (plan.removeBackground) {
+                        editedItemBuilder.setEffects(
+                            Effects(emptyList(), listOf(OverlayPersonSegmentationEffect(context)))
+                        )
+                    }
                 }
             }
 
