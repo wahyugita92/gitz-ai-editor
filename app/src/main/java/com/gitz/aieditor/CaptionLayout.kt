@@ -62,7 +62,7 @@ fun replaceCaptionBlockText(
     require(tokens.isNotEmpty()) { "Caption text cannot be empty; keep the block identity intact" }
     val replacement = if (tokens.size == block.words.size) {
         tokens.mapIndexed { index, token ->
-            CaptionWord(token, block.words[index].startMs, block.words[index].endMs, blockId)
+            CaptionWord(token, block.words[index].startMs, block.words[index].endMs, blockId, block.words[index].ownerClipId)
         }
     } else {
         val duration = block.endMs - block.startMs
@@ -70,7 +70,7 @@ fun replaceCaptionBlockText(
         tokens.mapIndexed { index, token ->
             val start = block.startMs + duration * index / tokens.size
             val end = block.startMs + duration * (index + 1) / tokens.size
-            CaptionWord(token, start, end, blockId)
+            CaptionWord(token, start, end, blockId, block.words.first().ownerClipId)
         }
     }
 
