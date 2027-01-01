@@ -408,11 +408,7 @@ internal object BackgroundVideoMp4Renderer {
                             ) prior else current
                             if (selected === prior) current.recycle() else prior?.recycle()
                             previousBitmap = null
-                            lastDeliveredBitmap?.recycle()
-                            val copyStartedNs = System.nanoTime()
-                            lastDeliveredBitmap = selected.copy(Bitmap.Config.ARGB_8888, false)
-                                ?: error("Could not cache the last decoded video frame.")
-                            bitmapCopyNs += System.nanoTime() - copyStartedNs
+                            cacheLastDeliveredFrame(selected)
                             return selected
                         }
                         previousBitmap?.recycle()
@@ -424,11 +420,7 @@ internal object BackgroundVideoMp4Renderer {
                         val last = previousBitmap
                         previousBitmap = null
                         if (last != null) {
-                            lastDeliveredBitmap?.recycle()
-                            val copyStartedNs = System.nanoTime()
-                            lastDeliveredBitmap = last.copy(Bitmap.Config.ARGB_8888, false)
-                                ?: error("Could not cache the final decoded video frame.")
-                            bitmapCopyNs += System.nanoTime() - copyStartedNs
+                            cacheLastDeliveredFrame(last)
                             return last
                         }
                         // Some device decoders signal EOS without delivering a
@@ -446,17 +438,30 @@ internal object BackgroundVideoMp4Renderer {
             val last = previousBitmap
             previousBitmap = null
             if (last != null) {
-                lastDeliveredBitmap?.recycle()
-                val copyStartedNs = System.nanoTime()
-                lastDeliveredBitmap = last.copy(Bitmap.Config.ARGB_8888, false)
-                    ?: error("Could not cache the last decoded video frame.")
-                bitmapCopyNs += System.nanoTime() - copyStartedNs
+                cacheLastDeliveredFrame(last)
                 return last
             }
             val copyStartedNs = System.nanoTime()
             val result = lastDeliveredBitmap?.copy(Bitmap.Config.ARGB_8888, false)
             bitmapCopyNs += System.nanoTime() - copyStartedNs
             return result
+        }
+
+        private fun cacheLastDeliveredFrame(frame: Bitmap) {
+            val copyStartedNs = System.nanoTime()
+            val cached = try {
+                frame.copy(Bitmap.Config.ARGB_8888, false)
+                    ?: error("Could not cache the last decoded video frame.")
+            } catch (failure: Exception) {
+                // The frame has been detached from decoder ownership; release it
+                // here if making the retained fallback copy fails.
+                if (!frame.isRecycled) frame.recycle()
+                throw failure
+            } finally {
+                bitmapCopyNs += System.nanoTime() - copyStartedNs
+            }
+            lastDeliveredBitmap?.recycle()
+            lastDeliveredBitmap = cached
         }
 
         fun close() {
