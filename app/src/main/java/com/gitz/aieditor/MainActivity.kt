@@ -4334,6 +4334,7 @@ private fun TimelineEditor(
                     val latestTransitionChange by rememberUpdatedState(onTransitionChange)
                     val latestTimelineClips by rememberUpdatedState(clips)
                     val latestTrimRangeChange by rememberUpdatedState(onTrimRange)
+                    val latestMoveToOverlay by rememberUpdatedState(onMoveToOverlay)
                     // Gesture coordinates live on this fixed, full-row overlay, never on the
                     // transition block whose left edge and width change while it is resized.
                     Box(
@@ -4444,7 +4445,9 @@ private fun TimelineEditor(
                                     }
                                     val tapUptimeMs = down.uptimeMillis
                                     var footageDragStarted = false
+                                    var footageMoveToOverlayStarted = false
                                     var footageDragDropX = startX
+                                    var footageDragDropY = startY
                                     // Cache the remaining clip widths and their prefix positions once per
                                     // gesture. This avoids rebuilding lists and summing widths on every
                                     // pointer event while the transparent insertion placeholder moves.
@@ -4469,9 +4472,24 @@ private fun TimelineEditor(
                                         val dx = change.position.x - startX
                                         val dy = change.position.y - startY
                                         footageDragDropX = change.position.x
+                                        footageDragDropY = change.position.y
+                                        // Footage can be moved vertically from Main Video into the
+                                        // immediately-above Overlay lane after a long press.
+                                        if (!footageDragStarted && !footageMoveToOverlayStarted &&
+                                            trimModeClipId == null && clipIndexAtDown >= 0 &&
+                                            gestureClips.size > 1 &&
+                                            gestureClips[clipIndexAtDown].mediaType == FootageMediaType.VIDEO &&
+                                            chosenIndex < 0 && trimHandleClipIndex < 0 && change.pressed &&
+                                            change.uptimeMillis - tapUptimeMs >= footageDragStartTimeoutMs &&
+                                            dy < -touchSlop && kotlin.math.abs(dy) > kotlin.math.abs(dx)) {
+                                            footageMoveToOverlayStarted = true
+                                            dragging = true
+                                            change.consume()
+                                        }
+                                        if (footageMoveToOverlayStarted) change.consume()
                                         // Footage reorder is a separate long-press-and-drag gesture.
                                         // It is disabled in Trim Mode so all existing trim gestures stay intact.
-                                        if (!footageDragStarted && trimModeClipId == null &&
+                                        if (!footageDragStarted && !footageMoveToOverlayStarted && trimModeClipId == null &&
                                             clipIndexAtDown >= 0 && chosenIndex < 0 && trimHandleClipIndex < 0 &&
                                             change.pressed &&
                                             change.uptimeMillis - tapUptimeMs >= footageDragStartTimeoutMs &&
@@ -4571,6 +4589,13 @@ private fun TimelineEditor(
                                         if (!change.pressed) {
                                             break
                                         }
+                                    }
+                                    if (footageMoveToOverlayStarted && clipIndexAtDown in gestureClips.indices &&
+                                        footageDragDropY >= -TIMELINE_OVERLAY_LANE_HEIGHT_DP.dp.toPx() &&
+                                        footageDragDropY <= 0f) {
+                                        val movedClip = gestureClips[clipIndexAtDown]
+                                        onSelect(movedClip)
+                                        latestMoveToOverlay(movedClip, clipStartAtDownMs)
                                     }
                                     if (footageDragStarted && clipIndexAtDown in gestureClips.indices) {
                                         footageDropIndicatorX = null
