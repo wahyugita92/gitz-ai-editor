@@ -1379,7 +1379,10 @@ private fun GitzHome() {
                 },
                 onTrimRange = { clip, startMs, endMs ->
                     runCatching {
-                        persistFootageTimeline(footageTimeline.trim(clip.id, startMs, endMs))
+                        val previousClips = footageTimeline.clips
+                        val updated = footageTimeline.trim(clip.id, startMs, endMs)
+                        captionWords = rebaseCaptionWordsForTimeline(captionWords, previousClips, updated.clips)
+                        persistFootageTimeline(updated)
                         // Refresh the main preview on every drag update so it follows the trim handles.
                         previewGeneration += 1L
                     }
