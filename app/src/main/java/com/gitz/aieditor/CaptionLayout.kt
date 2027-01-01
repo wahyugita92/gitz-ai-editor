@@ -306,10 +306,16 @@ fun rebaseCaptionWordsForTimeline(
         if (ownerId.isBlank()) return@mapNotNull word
         val oldStart = oldStarts[ownerId] ?: return@mapNotNull word
         val newStart = newStarts[ownerId] ?: return@mapNotNull null
-        val owner = oldById[ownerId] ?: return@mapNotNull word
-        val localStart = (word.startMs - oldStart).coerceIn(0L, owner.durationMs)
-        val localEnd = (word.endMs - oldStart).coerceIn(localStart, owner.durationMs)
-        if (localEnd <= localStart) null
+        val oldOwner = oldById[ownerId] ?: return@mapNotNull word
+        val newOwner = newClips.firstOrNull { it.id == ownerId } ?: return@mapNotNull null
+        // Convert the old timeline timestamp back to source time, then map it through
+        // the new trim range. This also keeps captions correct when a clip is trimmed.
+        val sourceStart = oldOwner.trimStartMs + (word.startMs - oldStart)
+        val sourceEnd = oldOwner.trimStartMs + (word.endMs - oldStart)
+        val localStart = (sourceStart - newOwner.trimStartMs).coerceAtLeast(0L)
+        val localEnd = (sourceEnd - newOwner.trimStartMs).coerceAtMost(newOwner.durationMs)
+        if (localEnd <= localStart || sourceEnd <= newOwner.trimStartMs ||
+            sourceStart >= newOwner.trimEndMs) null
         else word.copy(
             startMs = newStart + localStart,
             endMs = newStart + localEnd,
