@@ -1063,7 +1063,8 @@ private fun GitzHome() {
                                     )
                                     val builtOverlayLayers = OverlayCompositionLayerFactory.build(
                                         overlayLayerPlans,
-                                        renderSegments.maxOfOrNull { it.timelineEndMs } ?: 0L
+                                        renderSegments.maxOfOrNull { it.timelineEndMs } ?: 0L,
+                                        context
                                     )
                                     // Media3's compositor draws the first registered sequence on top.
                                     // Reverse the OVERLAY track order, then place main VIDEO at the bottom.
@@ -1475,6 +1476,12 @@ private fun GitzHome() {
                                 persistOverlayTimeline(overlayTimeline.replace(clip.copy(muted = muted)))
                             })
                             AppText("Mute overlay video audio", fontSize = 12.sp)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = clip.removeBackground, onCheckedChange = { enabled ->
+                                persistOverlayTimeline(overlayTimeline.replace(clip.copy(removeBackground = enabled)))
+                            })
+                            AppText("Remove Background (person)", fontSize = 12.sp)
                         }
                     }
                 }
