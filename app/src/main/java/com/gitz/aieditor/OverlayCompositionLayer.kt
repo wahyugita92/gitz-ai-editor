@@ -28,7 +28,7 @@ data class OverlayCompositionLayerPlan(
     val offsetX: Float,
     val offsetY: Float,
     val opacity: Float,
-    val removeBackground: Boolean
+    val removeBackground: Boolean = false
 )
 
 @UnstableApi
