@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
@@ -28,6 +29,7 @@ import kotlinx.coroutines.delay
  * and memory use on API 27 devices.
  */
 @Composable
+@OptIn(UnstableApi::class)
 internal fun TimedVideoOverlayPreview(
     clip: OverlayClip,
     timelinePositionMs: Long,
@@ -40,14 +42,20 @@ internal fun TimedVideoOverlayPreview(
 ) {
     val context = LocalContext.current
     val uri = remember(clip.sourceUri) { Uri.parse(clip.sourceUri) }
-    val player = remember(clip.id, clip.sourceUri) {
+    val player = remember(clip.id, clip.sourceUri, clip.removeBackground) {
         ExoPlayer.Builder(context).build().apply {
             repeatMode = Player.REPEAT_MODE_OFF
             volume = if (clip.muted) 0f else clip.volume.coerceIn(0f, 1f)
             setMediaItem(MediaItem.fromUri(uri))
-            prepare()
-            seekTo(clip.trimStartMs)
         }
+    }
+
+    LaunchedEffect(clip.id, clip.sourceUri, clip.removeBackground) {
+        player.setVideoEffects(
+            if (clip.removeBackground) listOf(OverlayPersonSegmentationEffect()) else emptyList()
+        )
+        player.prepare()
+        player.seekTo(clip.trimStartMs)
     }
 
     // Keep the secondary decoder aligned with the main editor playhead without

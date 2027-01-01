@@ -26,7 +26,8 @@ data class OverlayClip(
     val opacity: Float = 1f,
     val volume: Float = 1f,
     val muted: Boolean = false,
-    val label: String = if (mediaType == OverlayMediaType.IMAGE) "Image" else "Video overlay"
+    val label: String = if (mediaType == OverlayMediaType.IMAGE) "Image" else "Video overlay",
+    val removeBackground: Boolean = false
 ) {
     init {
         require(id.isNotBlank()) { "Overlay id cannot be blank." }
@@ -106,6 +107,7 @@ object OverlayTimelineCodec {
                     .put("opacity", clip.opacity.toDouble())
                     .put("volume", clip.volume.toDouble())
                     .put("muted", clip.muted)
+                    .put("removeBackground", clip.removeBackground)
                     .put("label", clip.label)
             )
         }
@@ -138,6 +140,7 @@ object OverlayTimelineCodec {
                             opacity = item.optDouble("opacity", 1.0).toFloat(),
                             volume = item.optDouble("volume", 1.0).toFloat(),
                             muted = item.optBoolean("muted", false),
+                            removeBackground = item.optBoolean("removeBackground", false),
                             label = item.optString("label").ifBlank {
                                 if (type == OverlayMediaType.IMAGE) "Image" else "Video overlay"
                             }

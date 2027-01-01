@@ -10,6 +10,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.StaticOverlaySettings
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
+import androidx.media3.transformer.Effects
 
 /**
  * One independently composited OVERLAY slice. List order follows OverlayTimeline.clips:
@@ -26,7 +27,8 @@ data class OverlayCompositionLayerPlan(
     val scale: Float,
     val offsetX: Float,
     val offsetY: Float,
-    val opacity: Float
+    val opacity: Float,
+    val removeBackground: Boolean = false
 )
 
 @UnstableApi
@@ -75,7 +77,8 @@ object OverlayCompositionLayerPlanner {
                 scale = clip.scale,
                 offsetX = clip.offsetX,
                 offsetY = clip.offsetY,
-                opacity = clip.opacity
+                opacity = clip.opacity,
+                removeBackground = clip.removeBackground
             )
         }
     }
@@ -110,6 +113,11 @@ object OverlayCompositionLayerFactory {
                     )
                     editedItemBuilder = EditedMediaItem.Builder(mediaItemBuilder.build())
                         .setRemoveAudio(true)
+                    if (plan.removeBackground) {
+                        editedItemBuilder.setEffects(
+                            Effects(emptyList(), listOf(OverlayPersonSegmentationEffect()))
+                        )
+                    }
                 }
             }
 
