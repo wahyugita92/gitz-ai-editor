@@ -3852,6 +3852,7 @@ private fun TimelineEditor(
     onSelect: (FootageClip) -> Unit,
     onReplace: (FootageClip) -> Unit,
     onTrimRange: (FootageClip, Long, Long) -> Unit,
+    onMoveToOverlay: (FootageClip, Long) -> Unit,
     onMove: (FootageClip, Int) -> Unit,
     deleteRequestToken: Int,
     onDeleteRequestHandled: () -> Unit,
