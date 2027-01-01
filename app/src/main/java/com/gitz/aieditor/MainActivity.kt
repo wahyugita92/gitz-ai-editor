@@ -2614,8 +2614,9 @@ private fun GitzHome() {
                             previewStatus = "Remove Background preview requires video footage."
                         }
                     }
-                    // Keep the picker open so its status text immediately confirms
-                    // that the selected replacement background was assigned.
+                    // Close the picker after selection; preview progress/status is shown
+                    // in the editor so the dialog does not appear to reopen.
+                    toolDialog = null
                 },
                 onRemove = {
                     val targetId = selectedFootageClipId
