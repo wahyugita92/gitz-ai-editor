@@ -943,6 +943,7 @@ private fun GitzHome() {
                     renderRemainingMs = null
                     exportMessage = null
                     Thread {
+                        val backgroundReplacementFiles = mutableListOf<File>()
                         try {
                             // Render the saved footage order as one sequential Media3 sequence.
                             val baseRenderTimeline = footageTimeline.clips.map { clip ->
@@ -951,7 +952,6 @@ private fun GitzHome() {
                                 if (live == null) formatClip else formatClip.copy(canvasScale = live.first, canvasOffsetX = live.second, canvasOffsetY = live.third)
                             }
                             require(baseRenderTimeline.isNotEmpty()) { "Add footage before rendering." }
-                            val backgroundReplacementFiles = mutableListOf<File>()
                             val renderTimeline = baseRenderTimeline.map { clip ->
                                 if (clip.mediaType != FootageMediaType.VIDEO || clip.backgroundReplacementUri.isNullOrBlank()) {
                                     clip
@@ -960,9 +960,8 @@ private fun GitzHome() {
                                         context.cacheDir,
                                         "gitz_bg_" + clip.id.replace(Regex("[^A-Za-z0-9_-]"), "_") + "_" + System.currentTimeMillis() + ".mp4"
                                     )
-                                    val renderedClip = renderBackgroundReplacementClip(context, clip, renderedBackgroundFile)
                                     backgroundReplacementFiles.add(renderedBackgroundFile)
-                                    renderedClip
+                                    renderBackgroundReplacementClip(context, clip, renderedBackgroundFile)
                                 }
                             }
                             val totalDurationMs: Long
