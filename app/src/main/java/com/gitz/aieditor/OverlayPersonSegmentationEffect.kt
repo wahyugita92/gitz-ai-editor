@@ -1,10 +1,8 @@
 package com.gitz.aieditor
 
-import android.content.Context
 import android.graphics.Bitmap
 import android.opengl.GLES20
 import androidx.media3.common.GlTextureInfo
-import androidx.media3.common.VideoFrameProcessingException
 import androidx.media3.common.util.GlRect
 import androidx.media3.common.util.Size
 import androidx.media3.common.util.UnstableApi
@@ -12,7 +10,6 @@ import androidx.media3.effect.ByteBufferGlEffect
 import androidx.media3.effect.GlEffect
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
-import java.io.Closeable
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
@@ -29,24 +26,19 @@ import kotlin.math.roundToInt
  */
 @UnstableApi
 internal class OverlayPersonSegmentationEffect(
-    context: Context,
     private val config: BackgroundRemovalConfig = BackgroundRemovalConfig()
-) : GlEffect, Closeable {
-    private val appContext = context.applicationContext
+) : GlEffect {
 
     override fun toGlShaderProgram(
         context: Context,
         useHdr: Boolean
     ): androidx.media3.effect.GlShaderProgram {
         check(!useHdr) { "Remove Background currently supports SDR video only." }
-        return ByteBufferGlEffect(MaskProcessor(appContext, config))
+        return ByteBufferGlEffect(MaskProcessor(config))
             .toGlShaderProgram(context, useHdr)
     }
 
-    override fun close() = Unit
-
     private class MaskProcessor(
-        context: Context,
         private val config: BackgroundRemovalConfig
     ) : ByteBufferGlEffect.Processor<PersonMask> {
         private val worker = Executors.newSingleThreadExecutor { runnable ->
@@ -58,6 +50,8 @@ internal class OverlayPersonSegmentationEffect(
         private var inputHeight = 0
         private var program = 0
         private var maskTexture = 0
+        private var maskWidth = 0
+        private var maskHeight = 0
         private var positionHandle = -1
         private var texCoordHandle = -1
         private var samplerHandle = -1
@@ -91,7 +85,7 @@ internal class OverlayPersonSegmentationEffect(
 
             // Copy while the Media3 buffer is valid. ML Kit runs on a bounded single worker.
             val bitmap = try {
-                image.copyToBitmap()
+                copyImageToBitmap(image)
             } catch (error: Throwable) {
                 result.setException(error)
                 return result
@@ -148,6 +142,7 @@ internal class OverlayPersonSegmentationEffect(
             val oldActiveTexture = IntArray(1)
             val oldTextureBinding = IntArray(1)
             val oldColorMask = BooleanArray(4)
+            val oldUnpackAlignment = IntArray(1)
             val wasBlendEnabled = GLES20.glIsEnabled(GLES20.GL_BLEND)
 
             GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, oldFramebuffer, 0)
@@ -155,6 +150,7 @@ internal class OverlayPersonSegmentationEffect(
             GLES20.glGetIntegerv(GLES20.GL_CURRENT_PROGRAM, oldProgram, 0)
             GLES20.glGetIntegerv(GLES20.GL_ACTIVE_TEXTURE, oldActiveTexture, 0)
             GLES20.glGetBooleanv(GLES20.GL_COLOR_WRITEMASK, oldColorMask, 0)
+            GLES20.glGetIntegerv(GLES20.GL_UNPACK_ALIGNMENT, oldUnpackAlignment, 0)
 
             try {
                 GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
@@ -164,17 +160,21 @@ internal class OverlayPersonSegmentationEffect(
 
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, maskTexture)
                 GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
-                GLES20.glTexImage2D(
-                    GLES20.GL_TEXTURE_2D,
-                    0,
-                    GLES20.GL_ALPHA,
-                    result.width,
-                    result.height,
-                    0,
-                    GLES20.GL_ALPHA,
-                    GLES20.GL_UNSIGNED_BYTE,
-                    buffer
-                )
+                if (maskWidth != result.width || maskHeight != result.height) {
+                    GLES20.glTexImage2D(
+                        GLES20.GL_TEXTURE_2D, 0, GLES20.GL_ALPHA,
+                        result.width, result.height, 0,
+                        GLES20.GL_ALPHA, GLES20.GL_UNSIGNED_BYTE, buffer
+                    )
+                    maskWidth = result.width
+                    maskHeight = result.height
+                } else {
+                    GLES20.glTexSubImage2D(
+                        GLES20.GL_TEXTURE_2D, 0, 0, 0,
+                        result.width, result.height,
+                        GLES20.GL_ALPHA, GLES20.GL_UNSIGNED_BYTE, buffer
+                    )
+                }
 
                 GLES20.glDisable(GLES20.GL_BLEND)
                 // Preserve the original RGB exactly; only replace the output alpha channel.
@@ -197,6 +197,7 @@ internal class OverlayPersonSegmentationEffect(
                 GLES20.glDisableVertexAttribArray(positionHandle)
                 GLES20.glDisableVertexAttribArray(texCoordHandle)
             } finally {
+                GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, oldUnpackAlignment[0])
                 GLES20.glColorMask(
                     oldColorMask[0], oldColorMask[1], oldColorMask[2], oldColorMask[3]
                 )
@@ -211,6 +212,23 @@ internal class OverlayPersonSegmentationEffect(
             }
         }
 
+        private fun copyImageToBitmap(image: ByteBufferGlEffect.Image): Bitmap {
+            val rowBytes = image.width * 4
+            val source = image.pixelBuffer.duplicate()
+            val topDownPixels = ByteBuffer.allocateDirect(rowBytes * image.height)
+                .order(ByteOrder.nativeOrder())
+            val row = ByteArray(rowBytes)
+            for (y in image.height - 1 downTo 0) {
+                source.position(y * rowBytes)
+                source.get(row)
+                topDownPixels.put(row)
+            }
+            topDownPixels.flip()
+            return Bitmap.createBitmap(image.width, image.height, Bitmap.Config.ARGB_8888).apply {
+                copyPixelsFromBuffer(topDownPixels)
+            }
+        }
+
         private fun ensureMaskBuffer(size: Int): ByteBuffer {
             if (maskBuffer == null || maskBuffer!!.capacity() != size) {
                 maskBuffer = ByteBuffer.allocateDirect(size).order(ByteOrder.nativeOrder())
@@ -220,6 +238,11 @@ internal class OverlayPersonSegmentationEffect(
 
         private fun ensureGlResources() {
             if (program != 0) return
+            val oldActiveTexture = IntArray(1)
+            val oldTextureBinding = IntArray(1)
+            GLES20.glGetIntegerv(GLES20.GL_ACTIVE_TEXTURE, oldActiveTexture, 0)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            GLES20.glGetIntegerv(GLES20.GL_TEXTURE_BINDING_2D, oldTextureBinding, 0)
             val vertexShader = compileShader(
                 GLES20.GL_VERTEX_SHADER,
                 "attribute vec2 aPosition; attribute vec2 aTexCoord; varying vec2 vTexCoord; " +
@@ -252,6 +275,8 @@ internal class OverlayPersonSegmentationEffect(
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, oldTextureBinding[0])
+            GLES20.glActiveTexture(oldActiveTexture[0])
         }
 
         private fun compileShader(type: Int, source: String): Int {
@@ -271,6 +296,8 @@ internal class OverlayPersonSegmentationEffect(
             if (maskTexture != 0) GLES20.glDeleteTextures(1, intArrayOf(maskTexture), 0)
             if (program != 0) GLES20.glDeleteProgram(program)
             maskTexture = 0
+            maskWidth = 0
+            maskHeight = 0
             program = 0
             maskBuffer = null
         }
