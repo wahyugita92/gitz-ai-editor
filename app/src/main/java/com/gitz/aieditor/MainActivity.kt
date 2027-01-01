@@ -1063,8 +1063,7 @@ private fun GitzHome() {
                                     )
                                     val builtOverlayLayers = OverlayCompositionLayerFactory.build(
                                         overlayLayerPlans,
-                                        renderSegments.maxOfOrNull { it.timelineEndMs } ?: 0L,
-                                        context
+                                        renderSegments.maxOfOrNull { it.timelineEndMs } ?: 0L
                                     )
                                     // Media3's compositor draws the first registered sequence on top.
                                     // Reverse the OVERLAY track order, then place main VIDEO at the bottom.
