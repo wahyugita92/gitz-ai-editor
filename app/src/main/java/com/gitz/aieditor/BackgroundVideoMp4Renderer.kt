@@ -40,7 +40,10 @@ internal object BackgroundVideoMp4Renderer {
         output: File,
         onProgress: (Int) -> Unit = {},
         diagnosticOutput: File? = null,
-        onOutputDimensions: (Int, Int) -> Unit = { _, _ -> }
+        onOutputDimensions: (Int, Int) -> Unit = { _, _ -> },
+        sourceStartMs: Long = 0L,
+        sourceEndMs: Long? = null,
+        maxDurationMs: Long? = 5_000L
     ) {
         require(output.parentFile?.exists() == true) { "Output folder is unavailable." }
         val retriever = MediaMetadataRetriever()
@@ -66,7 +69,13 @@ internal object BackgroundVideoMp4Renderer {
                 MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION
             )?.toIntOrNull()?.let { ((it % 360) + 360) % 360 } ?: 0
             require(rotationDegrees % 90 == 0) { "Unsupported video rotation: $rotationDegrees degrees." }
-            val durationUs = minOf(TimeUnit.MILLISECONDS.toMicros(durationMs), MAX_DURATION_US)
+            val sourceStartUs = TimeUnit.MILLISECONDS.toMicros(sourceStartMs.coerceIn(0L, durationMs - 1L))
+            val requestedEndMs = (sourceEndMs ?: durationMs).coerceIn(sourceStartMs.coerceAtMost(durationMs - 1L) + 1L, durationMs)
+            val sourceEndUs = TimeUnit.MILLISECONDS.toMicros(requestedEndMs)
+            val requestedDurationUs = (sourceEndUs - sourceStartUs).coerceAtLeast(1L)
+            val durationUs = maxDurationMs?.let { cap ->
+                minOf(requestedDurationUs, TimeUnit.MILLISECONDS.toMicros(cap.coerceAtLeast(1L)))
+            } ?: requestedDurationUs
             extractor.setDataSource(context, sourceUri, null)
             var audioTrack = -1
             var audioFormat: MediaFormat? = null
@@ -89,7 +98,7 @@ internal object BackgroundVideoMp4Renderer {
             // Use the exact MediaCodec decoder path used by the export loop to
             // determine dimensions. MediaMetadataRetriever may auto-rotate its
             // bitmap on some devices, while MediaCodec output is commonly raw.
-            val firstRawDecoded = frameDecoder!!.frameAt(0L)
+            val firstRawDecoded = frameDecoder!!.frameAt(sourceStartUs)
                 ?: error("Could not decode the first video frame.")
             var pendingFirstFrame: Bitmap? = orientAndScaleEven(firstRawDecoded, rotationDegrees)
             if (pendingFirstFrame !== firstRawDecoded) firstRawDecoded.recycle()
@@ -123,7 +132,7 @@ internal object BackgroundVideoMp4Renderer {
             encoder.start()
             surfaceInput = BackgroundVideoSurfaceInput(inputSurface, width, height)
             recordDiagnostic("ENCODER_INPUT_MODE=surface width=${width} height=${height}")
-            recordDiagnostic("START codec=${encoder.codecInfo.name} size=${width}x${height} durationUs=${durationUs} frameCount=${((durationUs + FRAME_INTERVAL_US - 1) / FRAME_INTERVAL_US).coerceIn(1, 125)}")
+            recordDiagnostic("START codec=${encoder.codecInfo.name} size=${width}x${height} durationUs=${durationUs} frameCount=${((durationUs + FRAME_INTERVAL_US - 1) / FRAME_INTERVAL_US).coerceAtLeast(1)}")
 
             muxer = MediaMuxer(output.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             val muxerAudioTrack = if (audioFormat != null) muxer.addTrack(audioFormat) else -1
@@ -152,7 +161,7 @@ internal object BackgroundVideoMp4Renderer {
                 stageMaxNs[name] = maxOf(stageMaxNs[name] ?: 0L, elapsed)
             }
             val frameCount = ((durationUs + FRAME_INTERVAL_US - 1) / FRAME_INTERVAL_US).toInt()
-                .coerceIn(1, 125)
+                .coerceAtLeast(1)
             val info = MediaCodec.BufferInfo()
 
             fun startMuxerIfReady() {
@@ -197,7 +206,7 @@ internal object BackgroundVideoMp4Renderer {
                         ?: error("The first decoded frame was unavailable.")
                 } else {
                     val decoderWaitStartedNs = System.nanoTime()
-                    val decoded = frameDecoder!!.frameAt(ptsUs)
+                    val decoded = frameDecoder!!.frameAt(sourceStartUs + ptsUs)
                         ?: error("Could not decode video frame at ${ptsUs / 1_000} ms.")
                     recordStage("decoder_wait", decoderWaitStartedNs)
                     val transformStartedNs = System.nanoTime()
@@ -255,7 +264,7 @@ internal object BackgroundVideoMp4Renderer {
 
             if (audioTrack >= 0 && muxerStarted) {
                 extractor.selectTrack(audioTrack)
-                extractor.seekTo(0L, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+                extractor.seekTo(sourceStartUs, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
                 val audioInfo = MediaCodec.BufferInfo()
                 val buffer = ByteBuffer.allocate(256 * 1024)
                 while (true) {
@@ -263,8 +272,13 @@ internal object BackgroundVideoMp4Renderer {
                     val size = extractor.readSampleData(buffer, 0)
                     if (size < 0) break
                     val pts = extractor.sampleTime
-                    if (pts < 0 || pts > durationUs) break
-                    audioInfo.set(0, size, pts, extractor.sampleFlags)
+                    if (pts < 0) break
+                    if (pts < sourceStartUs) {
+                        if (!extractor.advance()) break
+                        continue
+                    }
+                    if (pts >= sourceStartUs + durationUs) break
+                    audioInfo.set(0, size, pts - sourceStartUs, extractor.sampleFlags)
                     buffer.position(0)
                     buffer.limit(size)
                     muxer!!.writeSampleData(muxerAudioTrack, buffer, audioInfo)
