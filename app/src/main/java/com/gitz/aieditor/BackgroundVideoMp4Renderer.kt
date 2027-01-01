@@ -333,6 +333,8 @@ internal object BackgroundVideoMp4Renderer {
         // Reuse the fallback conversion buffer across frames to avoid allocating
         // a full-frame IntArray on every decoder output.
         private var fallbackPixels: IntArray? = null
+        // Reuse the native YUV conversion output buffer across decoded frames.
+        private var nativePixels: IntArray? = null
 
         data class DecoderDiagnostics(
             val nativeFrames: Int,
@@ -475,6 +477,7 @@ internal object BackgroundVideoMp4Renderer {
             lastDeliveredBitmap?.recycle()
             lastDeliveredBitmap = null
             fallbackPixels = null
+            nativePixels = null
             try { decoder.stop() } catch (_: Exception) {}
             decoder.release()
             extractor.release()
@@ -482,7 +485,11 @@ internal object BackgroundVideoMp4Renderer {
 
         private fun imageToBitmap(image: android.media.Image): Bitmap {
             val nativeStartedNs = System.nanoTime()
-            val nativeBitmap = BackgroundYuvConverter.convert(image)
+            val crop = image.cropRect
+            val nativePixelCount = crop.width() * crop.height()
+            val reusableNativePixels = nativePixels?.takeIf { it.size == nativePixelCount }
+                ?: IntArray(nativePixelCount).also { nativePixels = it }
+            val nativeBitmap = BackgroundYuvConverter.convert(image, reusableNativePixels)
             val nativeElapsedNs = System.nanoTime() - nativeStartedNs
             if (nativeBitmap != null) {
                 nativeFrames++
