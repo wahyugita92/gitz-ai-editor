@@ -143,8 +143,9 @@ Java_com_gitz_aieditor_WhisperNativeEngine_nativeTokenEnd(
 
 
 // Fast YUV_420_888 to ARGB conversion for the Remove Background video decoder.
-// The plane buffers are direct buffers supplied by MediaCodec Image.
-extern "C" JNIEXPORT jintArray JNICALL
+// The caller supplies a reusable Java pixel array to avoid allocating a vector and
+// copying it into a newly-created jintArray for every decoded frame.
+extern "C" JNIEXPORT jboolean JNICALL
 Java_com_gitz_aieditor_BackgroundYuvConverter_nativeConvert(
         JNIEnv *env, jobject,
         jobject y_buffer, jobject u_buffer, jobject v_buffer,
@@ -152,14 +153,19 @@ Java_com_gitz_aieditor_BackgroundYuvConverter_nativeConvert(
         jint y_row_stride, jint y_pixel_stride,
         jint u_row_stride, jint u_pixel_stride,
         jint v_row_stride, jint v_pixel_stride,
-        jint y_position, jint u_position, jint v_position) {
+        jint y_position, jint u_position, jint v_position,
+        jintArray output_pixels) {
     auto *y_data = static_cast<const uint8_t *>(env->GetDirectBufferAddress(y_buffer));
     auto *u_data = static_cast<const uint8_t *>(env->GetDirectBufferAddress(u_buffer));
     auto *v_data = static_cast<const uint8_t *>(env->GetDirectBufferAddress(v_buffer));
     if (y_data == nullptr || u_data == nullptr || v_data == nullptr ||
-        width <= 0 || height <= 0) return nullptr;
+        output_pixels == nullptr || width <= 0 || height <= 0) return JNI_FALSE;
 
-    std::vector<jint> pixels(static_cast<size_t>(width) * height);
+    const int64_t pixel_count = static_cast<int64_t>(width) * height;
+    if (pixel_count <= 0 || pixel_count > env->GetArrayLength(output_pixels)) return JNI_FALSE;
+    jint *pixels = env->GetIntArrayElements(output_pixels, nullptr);
+    if (pixels == nullptr) return JNI_FALSE;
+
     for (jint row = 0; row < height; ++row) {
         const jint source_y = row + crop_top;
         for (jint col = 0; col < width; ++col) {
@@ -183,14 +189,9 @@ Java_com_gitz_aieditor_BackgroundYuvConverter_nativeConvert(
                     static_cast<uint32_t>(b));
         }
     }
-    jintArray result = env->NewIntArray(width * height);
-    if (result != nullptr) {
-        env->SetIntArrayRegion(result, 0, width * height, pixels.data());
-    }
-    return result;
+    env->ReleaseIntArrayElements(output_pixels, pixels, 0);
+    return JNI_TRUE;
 }
-
-
 
 
 // Applies the same confidence-to-alpha operation to canonical ARGB jint pixels.
