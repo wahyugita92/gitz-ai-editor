@@ -8,7 +8,9 @@ data class CaptionWord(
     val text: String,
     val startMs: Long,
     val endMs: Long,
-    val blockId: String = ""
+    val blockId: String = "",
+    /** Stable ID of the Main Video clip that owns this caption. Empty only for legacy/unassigned captions. */
+    val ownerClipId: String = ""
 ) {
     init {
         require(text.isNotBlank()) { "Caption word must not be blank" }
