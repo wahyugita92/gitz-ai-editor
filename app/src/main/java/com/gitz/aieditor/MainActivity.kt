@@ -859,8 +859,9 @@ private fun GitzHome() {
                 }
                 previewClips = null
                 previewGeneration += 1L
-                captionWords = emptyList()
-                captionStatus = "Footage replaced. Recreate Auto Captionss to match the new audio."
+                val attachedCaptions = rebaseCaptionWordsForTimeline(captionWords, footageTimeline.clips, footageTimeline.clips)
+                captionWords = attachedCaptions.filterNot { it.ownerClipId == clipId }
+                captionStatus = "Footage replaced. Captions for that clip were removed; captions on other clips were kept."
                 previewStatus = "Footage source updated."
             }.onFailure { error ->
                 captionStatus = "Failed to replace footage: " + (error.message ?: error.javaClass.simpleName)
@@ -1390,12 +1391,19 @@ private fun GitzHome() {
                     val newBoundaries = updated.clips.zipWithNext().map { (left, right) -> "${left.id}|${right.id}" }.toSet()
                     val preservedBoundaries = oldBoundaries intersect newBoundaries
                     transitionConfigs = transitionConfigs.filterKeys { it in preservedBoundaries }
+                    captionWords = rebaseCaptionWordsForTimeline(captionWords, previousClips, updated.clips)
                     persistFootageTimeline(updated)
                 },
                 deleteRequestToken = deleteSelectedRequestToken,
                 onDeleteRequestHandled = { deleteSelectedRequestToken = 0 },
                 onDelete = { clip ->
+                    val previousClips = footageTimeline.clips
                     val updated = footageTimeline.remove(clip.id)
+                    captionWords = rebaseCaptionWordsForTimeline(captionWords, previousClips, updated.clips)
+                    val oldBoundaries = previousClips.zipWithNext().map { (left, right) -> "${left.id}|${right.id}" }.toSet()
+                    val newBoundaries = updated.clips.zipWithNext().map { (left, right) -> "${left.id}|${right.id}" }.toSet()
+                    val preservedBoundaries = oldBoundaries intersect newBoundaries
+                    transitionConfigs = transitionConfigs.filterKeys { it in preservedBoundaries }
                     persistFootageTimeline(updated)
                     if (selectedFootageClipId == clip.id) {
                         val nextClip = updated.clips.firstOrNull()
