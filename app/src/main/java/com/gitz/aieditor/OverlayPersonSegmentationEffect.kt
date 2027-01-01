@@ -149,6 +149,10 @@ internal class OverlayPersonSegmentationEffect(
             val oldPositionArrayEnabled = IntArray(1)
             val oldTexCoordArrayEnabled = IntArray(1)
             val wasBlendEnabled = GLES20.glIsEnabled(GLES20.GL_BLEND)
+            val wasScissorEnabled = GLES20.glIsEnabled(GLES20.GL_SCISSOR_TEST)
+            val wasCullEnabled = GLES20.glIsEnabled(GLES20.GL_CULL_FACE)
+            val wasDepthEnabled = GLES20.glIsEnabled(GLES20.GL_DEPTH_TEST)
+            val wasStencilEnabled = GLES20.glIsEnabled(GLES20.GL_STENCIL_TEST)
 
             GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, oldFramebuffer, 0)
             GLES20.glGetIntegerv(GLES20.GL_VIEWPORT, oldViewport, 0)
@@ -185,6 +189,10 @@ internal class OverlayPersonSegmentationEffect(
                 }
 
                 GLES20.glDisable(GLES20.GL_BLEND)
+                GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
+                GLES20.glDisable(GLES20.GL_CULL_FACE)
+                GLES20.glDisable(GLES20.GL_DEPTH_TEST)
+                GLES20.glDisable(GLES20.GL_STENCIL_TEST)
                 // Preserve the original RGB exactly; only replace the output alpha channel.
                 GLES20.glColorMask(false, false, false, true)
                 GLES20.glUseProgram(program)
@@ -211,6 +219,10 @@ internal class OverlayPersonSegmentationEffect(
                     oldColorMask[0], oldColorMask[1], oldColorMask[2], oldColorMask[3]
                 )
                 if (wasBlendEnabled) GLES20.glEnable(GLES20.GL_BLEND) else GLES20.glDisable(GLES20.GL_BLEND)
+                if (wasScissorEnabled) GLES20.glEnable(GLES20.GL_SCISSOR_TEST) else GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
+                if (wasCullEnabled) GLES20.glEnable(GLES20.GL_CULL_FACE) else GLES20.glDisable(GLES20.GL_CULL_FACE)
+                if (wasDepthEnabled) GLES20.glEnable(GLES20.GL_DEPTH_TEST) else GLES20.glDisable(GLES20.GL_DEPTH_TEST)
+                if (wasStencilEnabled) GLES20.glEnable(GLES20.GL_STENCIL_TEST) else GLES20.glDisable(GLES20.GL_STENCIL_TEST)
                 GLES20.glUseProgram(oldProgram[0])
                 GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, oldArrayBuffer[0])
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, oldTextureBinding[0])
@@ -266,6 +278,9 @@ internal class OverlayPersonSegmentationEffect(
             program = GLES20.glCreateProgram()
             GLES20.glAttachShader(program, vertexShader)
             GLES20.glAttachShader(program, fragmentShader)
+            // Keep our attributes away from the conventional 0/1 slots used by Media3 shaders.
+            GLES20.glBindAttribLocation(program, 6, "aPosition")
+            GLES20.glBindAttribLocation(program, 7, "aTexCoord")
             GLES20.glLinkProgram(program)
             val linkStatus = IntArray(1)
             GLES20.glGetProgramiv(program, GLES20.GL_LINK_STATUS, linkStatus, 0)
