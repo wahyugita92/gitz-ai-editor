@@ -206,30 +206,34 @@ internal object BackgroundVideoMp4Renderer {
                 }
                 recordStage("decode_rotate_scale", decodeStartedNs)
 
-                val segmentationStartedNs = System.nanoTime()
-                val mask = try {
-                    Tasks.await(processor.process(raw))
-                } finally {
-                    recordStage("segmentation", segmentationStartedNs)
-                }
-                val coordinateMap = maskCoordinateMap
-                    ?: createMaskCoordinateMap(raw.width, raw.height, mask.width, mask.height)
-                        .also { maskCoordinateMap = it }
-                val compositionStartedNs = System.nanoTime()
-                val composed = try {
-                    compositeWithMask(raw, preparedBackgroundFrame!!, mask, coordinateMap)
-                } finally {
-                    raw.recycle()
-                    recordStage("composition", compositionStartedNs)
-                }
                 try {
-                    val eglStartedNs = System.nanoTime()
-                    surfaceInput!!.drawFrame(composed, ptsUs * 1_000L)
-                    recordStage("egl_submit", eglStartedNs)
-                    queuedInputFrames++
-                    recordDiagnostic("INPUT idx=${frameIndex} ptsUs=${ptsUs} inputMode=surface")
+                    val segmentationStartedNs = System.nanoTime()
+                    val mask = try {
+                        Tasks.await(processor.process(raw))
+                    } finally {
+                        recordStage("segmentation", segmentationStartedNs)
+                    }
+                    val coordinateMap = maskCoordinateMap
+                        ?: createMaskCoordinateMap(raw.width, raw.height, mask.width, mask.height)
+                            .also { maskCoordinateMap = it }
+                    val compositionStartedNs = System.nanoTime()
+                    val composed = try {
+                        compositeWithMask(raw, preparedBackgroundFrame!!, mask, coordinateMap)
+                    } finally {
+                        recordStage("composition", compositionStartedNs)
+                    }
+                    try {
+                        val eglStartedNs = System.nanoTime()
+                        surfaceInput!!.drawFrame(composed, ptsUs * 1_000L)
+                        recordStage("egl_submit", eglStartedNs)
+                        queuedInputFrames++
+                        recordDiagnostic("INPUT idx=${frameIndex} ptsUs=${ptsUs} inputMode=surface")
+                    } finally {
+                        composed.recycle()
+                    }
                 } finally {
-                    composed.recycle()
+                    // Also release the decoded frame if segmentation or composition fails.
+                    if (!raw.isRecycled) raw.recycle()
                 }
                 frameIndex++
                 onProgress((frameIndex * 85 / frameCount).coerceIn(1, 85))
