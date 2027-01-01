@@ -452,7 +452,7 @@ internal object BackgroundVideoMp4Renderer {
             val cached = try {
                 frame.copy(Bitmap.Config.ARGB_8888, false)
                     ?: error("Could not cache the last decoded video frame.")
-            } catch (failure: Exception) {
+            } catch (failure: Throwable) {
                 // The frame has been detached from decoder ownership; release it
                 // here if making the retained fallback copy fails.
                 if (!frame.isRecycled) frame.recycle()
