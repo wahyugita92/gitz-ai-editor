@@ -76,7 +76,7 @@ object GroqTranscriptionPipeline {
                 if (word.endMs > clip.trimStartMs && word.startMs < clip.trimEndMs) {
                     val start = (word.startMs.coerceAtLeast(clip.trimStartMs) - clip.trimStartMs) + timelineOffsetMs
                     val end = (word.endMs.coerceAtMost(clip.trimEndMs) - clip.trimStartMs) + timelineOffsetMs
-                    if (end > start) combined += CaptionWord(word.text, start, end)
+                    if (end > start) combined += CaptionWord(word.text, start, end, ownerClipId = clip.id)
                 }
             }
             timelineOffsetMs += clip.durationMs
