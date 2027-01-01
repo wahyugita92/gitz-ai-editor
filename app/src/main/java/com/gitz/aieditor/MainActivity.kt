@@ -1340,6 +1340,14 @@ private fun GitzHome() {
                 overlayClips = overlayTimeline.clips,
                 selectedOverlayClipId = selectedOverlayClipId,
                 onOverlayClipSelect = { selectedOverlayClipId = it; overlaySettingsOpen = true },
+                onOverlayClipMove = { id, positionMs ->
+                    overlayTimeline.clips.firstOrNull { it.id == id }?.let { clip ->
+                        val safePosition = positionMs.coerceAtLeast(0L)
+                        if (safePosition != clip.positionMs) {
+                            persistOverlayTimeline(overlayTimeline.replace(clip.copy(positionMs = safePosition)))
+                        }
+                    }
+                },
                 onRemoveOverlayClip = { id ->
                     persistOverlayTimeline(overlayTimeline.remove(id))
                     if (selectedOverlayClipId == id) {
@@ -1416,7 +1424,7 @@ private fun GitzHome() {
                         previewClips = null
                         previewGeneration += 1L
                         selectedOverlayClipId = overlay.id
-                        overlaySettingsOpen = true
+                        overlaySettingsOpen = false
                         previewStatus = "Video moved to OVERLAY. Its captions were removed."
                     }
                 },
@@ -1531,7 +1539,15 @@ private fun GitzHome() {
                 }
             },
             confirmButton = { TextButton(onClick = { overlaySettingsOpen = false }) { AppText("Done") } },
-            dismissButton = { TextButton(onClick = { overlaySettingsOpen = false }) { AppText("Close") } }
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        onRemoveOverlayClip(clip.id)
+                        overlaySettingsOpen = false
+                    }) { AppText("Delete clip", color = Color(0xFFF87171)) }
+                    TextButton(onClick = { overlaySettingsOpen = false }) { AppText("Close") }
+                }
+            }
         )
     }
 
@@ -3839,6 +3855,7 @@ private fun TimelineEditor(
     overlayClips: List<OverlayClip>,
     selectedOverlayClipId: String?,
     onOverlayClipSelect: (String) -> Unit,
+    onOverlayClipMove: (String, Long) -> Unit,
     onRemoveOverlayClip: (String) -> Unit,
     overlayImageUri: Uri?,
     onAddOverlayImage: () -> Unit,
@@ -4194,17 +4211,22 @@ private fun TimelineEditor(
                             }
                         }
                     }
-                    // One multimedia OVERLAY lane. Images and videos share this row;
-                    // clip positions and durations are expressed on the main timeline.
+                    // Overlay uses a stable horizontal time scale independent of Main Video's
+                    // changing clip list. This keeps the moved clip's full trimmed duration visible.
+                    val overlayLaneWidthPx = maxOf(
+                        timelineWidthPx().coerceAtLeast(42f),
+                        (overlayClips.maxOfOrNull { it.endPositionMs }?.toFloat()?.div(1000f)
+                            ?.times(pxPerSecond) ?: 0f) + 38f
+                    )
                     Box(
-                        Modifier.width(timelineWidthPx().coerceAtLeast(42f).dp).height(TIMELINE_OVERLAY_LANE_HEIGHT_DP.dp)
+                        Modifier.width(overlayLaneWidthPx.dp).height(TIMELINE_OVERLAY_LANE_HEIGHT_DP.dp)
                             .clip(RoundedCornerShape(4.dp))
                             .background(Color(0xFF111B25))
                             .border(1.dp, Color(0xFF30485A), RoundedCornerShape(4.dp))
                     ) {
                         overlayClips.forEach { overlay ->
-                            val clipX = timelineTimeToPx(overlay.positionMs).dp
-                            val clipWidth = (timelineTimeToPx(overlay.endPositionMs) - timelineTimeToPx(overlay.positionMs)).coerceAtLeast(18f).dp
+                            val clipX = (overlay.positionMs / 1000f * pxPerSecond).dp
+                            val clipWidth = (overlay.durationMs / 1000f * pxPerSecond).coerceAtLeast(18f).dp
                             val chosen = overlay.id == selectedOverlayClipId
                             Row(
                                 Modifier.offset(x = clipX).width(clipWidth).fillMaxHeight()
@@ -4212,10 +4234,23 @@ private fun TimelineEditor(
                                     .clip(RoundedCornerShape(3.dp))
                                     .background(if (chosen) Color(0xFF236A83) else if (overlay.isVideo) Color(0xFF245B55) else Color(0xFF24506A))
                                     .border(if (chosen) 1.dp else 0.dp, if (chosen) Color.White else Color.Transparent, RoundedCornerShape(3.dp))
+                                    .pointerInput(overlay.id, enabled, pxPerSecond) {
+                                        var accumulatedDragPx = 0f
+                                        detectDragGestures(
+                                            onDragStart = { accumulatedDragPx = 0f },
+                                            onDrag = { change, dragAmount ->
+                                                if (enabled) {
+                                                    change.consume()
+                                                    accumulatedDragPx += dragAmount.x
+                                                    val deltaMs = (accumulatedDragPx / density / pxPerSecond.coerceAtLeast(0.1f) * 1000f).toLong()
+                                                    onOverlayClipMove(overlay.id, (overlay.positionMs + deltaMs).coerceAtLeast(0L))
+                                                }
+                                            }
+                                        )
+                                    }
                                     .clickable(enabled = enabled, onClick = { onOverlayClipSelect(overlay.id) })
                                     .padding(horizontal = 3.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 AppText(
                                     (if (overlay.isVideo) "▶ " else "▧ ") + overlay.label,
@@ -4224,14 +4259,6 @@ private fun TimelineEditor(
                                     maxLines = 1,
                                     modifier = Modifier.weight(1f, fill = false)
                                 )
-                                if (chosen) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Delete,
-                                        contentDescription = "Delete overlay clip",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(12.dp).clickable(enabled = enabled, onClick = { onRemoveOverlayClip(overlay.id) })
-                                    )
-                                }
                             }
                         }
                         if (overlayClips.isEmpty()) {
