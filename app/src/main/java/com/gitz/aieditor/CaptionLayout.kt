@@ -269,3 +269,51 @@ fun replaceCaptionLineText(
         addAll(firstIndex, replacement)
     }
 }
+
+
+/**
+ * Keeps captions attached to their source Main Video clips when the timeline order or
+ * membership changes. Caption timestamps remain timeline-absolute for preview/render,
+ * while ownerClipId provides stable identity. Legacy captions are associated by their
+ * old timeline interval before their new position is calculated.
+ */
+fun rebaseCaptionWordsForTimeline(
+    words: List<CaptionWord>,
+    oldClips: List<FootageClip>,
+    newClips: List<FootageClip>
+): List<CaptionWord> {
+    fun starts(clips: List<FootageClip>): Map<String, Long> {
+        var cursor = 0L
+        val result = LinkedHashMap<String, Long>()
+        clips.forEach { clip ->
+            result[clip.id] = cursor
+            cursor += clip.durationMs
+        }
+        return result
+    }
+
+    val oldStarts = starts(oldClips)
+    val newStarts = starts(newClips)
+    val oldById = oldClips.associateBy { it.id }
+
+    return words.mapNotNull { word ->
+        val ownerId = word.ownerClipId.ifBlank {
+            oldClips.firstOrNull { clip ->
+                val start = oldStarts[clip.id] ?: return@firstOrNull false
+                word.startMs >= start && word.startMs < start + clip.durationMs
+            }?.id.orEmpty()
+        }
+        if (ownerId.isBlank()) return@mapNotNull word
+        val oldStart = oldStarts[ownerId] ?: return@mapNotNull word
+        val newStart = newStarts[ownerId] ?: return@mapNotNull null
+        val owner = oldById[ownerId] ?: return@mapNotNull word
+        val localStart = (word.startMs - oldStart).coerceIn(0L, owner.durationMs)
+        val localEnd = (word.endMs - oldStart).coerceIn(localStart, owner.durationMs)
+        if (localEnd <= localStart) null
+        else word.copy(
+            startMs = newStart + localStart,
+            endMs = newStart + localEnd,
+            ownerClipId = ownerId
+        )
+    }.sortedBy { it.startMs }
+}
