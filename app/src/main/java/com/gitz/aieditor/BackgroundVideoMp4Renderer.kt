@@ -43,12 +43,14 @@ internal object BackgroundVideoMp4Renderer {
         onOutputDimensions: (Int, Int) -> Unit = { _, _ -> },
         sourceStartMs: Long = 0L,
         sourceEndMs: Long? = null,
-        maxDurationMs: Long? = 5_000L
+        maxDurationMs: Long? = 5_000L,
+        backgroundVideoUri: Uri? = null
     ) {
         require(output.parentFile?.exists() == true) { "Output folder is unavailable." }
         val retriever = MediaMetadataRetriever()
         val extractor = MediaExtractor()
         var frameDecoder: SequentialVideoFrameDecoder? = null
+        var backgroundVideoSource: LoopingBackgroundFrameSource? = null
         val processor = SelfieSegmentationProcessor(SEGMENTATION_MAX_DIMENSION)
         var encoder: MediaCodec? = null
         var surfaceInput: BackgroundVideoSurfaceInput? = null
@@ -109,7 +111,12 @@ internal object BackgroundVideoMp4Renderer {
             onOutputDimensions(width, height)
             // The chosen background and output dimensions stay constant for this export.
             // Rasterize its scale/crop once rather than repeating filtered scaling per frame.
-            preparedBackgroundFrame = prepareBackgroundFrame(background, width, height)
+            preparedBackgroundFrame = if (backgroundVideoUri == null) {
+                prepareBackgroundFrame(background, width, height)
+            } else {
+                backgroundVideoSource = LoopingBackgroundFrameSource(context, backgroundVideoUri, width, height)
+                null
+            }
 
             val format = MediaFormat.createVideoFormat(MIME, width, height).apply {
                 setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
@@ -228,9 +235,11 @@ internal object BackgroundVideoMp4Renderer {
                         ?: createMaskCoordinateMap(raw.width, raw.height, mask.width, mask.height)
                             .also { maskCoordinateMap = it }
                     val compositionStartedNs = System.nanoTime()
+                    val frameBackground = backgroundVideoSource?.frameAt(ptsUs) ?: preparedBackgroundFrame!!
                     val composed = try {
-                        compositeWithMask(raw, preparedBackgroundFrame!!, mask, coordinateMap, compositePixels)
+                        compositeWithMask(raw, frameBackground, mask, coordinateMap, compositePixels)
                     } finally {
+                        if (backgroundVideoSource != null && !frameBackground.isRecycled) frameBackground.recycle()
                         recordStage("composition", compositionStartedNs)
                     }
                     try {
@@ -312,6 +321,7 @@ internal object BackgroundVideoMp4Renderer {
             try { muxer?.stop() } catch (_: Exception) {}
             muxer?.release()
             try { frameDecoder?.close() } catch (_: Exception) {}
+            try { backgroundVideoSource?.close() } catch (_: Exception) {}
             extractor.release()
             retriever.release()
             processor.close()
@@ -320,6 +330,85 @@ internal object BackgroundVideoMp4Renderer {
     }
 
 
+    /**
+     * Sequentially decodes a replacement video. A shorter background loops from
+     * its beginning; a longer one naturally stops at the foreground duration.
+     * A fresh decoder is created only when the requested timestamp wraps.
+     */
+    private class LoopingBackgroundFrameSource(
+        private val context: Context,
+        private val uri: Uri,
+        private val outputWidth: Int,
+        private val outputHeight: Int
+    ) {
+        private val retriever = MediaMetadataRetriever()
+        private val durationUs: Long
+        private val rotationDegrees: Int
+        private val videoTrack: Int
+        private val videoFormat: MediaFormat
+        private var decoder: SequentialVideoFrameDecoder
+        private var previousTargetUs = -1L
+
+        init {
+            retriever.setDataSource(context, uri)
+            val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                ?.toLongOrNull()?.coerceAtLeast(1L)
+                ?: error("Could not read replacement background video duration.")
+            durationUs = TimeUnit.MILLISECONDS.toMicros(durationMs).coerceAtLeast(1L)
+            rotationDegrees = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)
+                ?.toIntOrNull()?.let { ((it % 360) + 360) % 360 } ?: 0
+            require(rotationDegrees % 90 == 0) {
+                "Unsupported replacement background rotation: $rotationDegrees degrees."
+            }
+            val extractor = MediaExtractor()
+            try {
+                extractor.setDataSource(context, uri, null)
+                var foundTrack = -1
+                var foundFormat: MediaFormat? = null
+                for (i in 0 until extractor.trackCount) {
+                    val candidate = extractor.getTrackFormat(i)
+                    if (candidate.getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true) {
+                        foundTrack = i
+                        foundFormat = candidate
+                        break
+                    }
+                }
+                require(foundTrack >= 0 && foundFormat != null) {
+                    "Could not find a video track in the replacement background."
+                }
+                videoTrack = foundTrack
+                videoFormat = foundFormat!!
+            } finally {
+                extractor.release()
+            }
+            decoder = createDecoder()
+        }
+
+        private fun createDecoder() = SequentialVideoFrameDecoder(context, uri, videoTrack, videoFormat)
+
+        fun frameAt(foregroundPtsUs: Long): Bitmap {
+            val targetUs = foregroundPtsUs % durationUs
+            if (previousTargetUs >= 0L && targetUs < previousTargetUs) {
+                decoder.close()
+                decoder = createDecoder()
+            }
+            val decoded = decoder.frameAt(targetUs)
+                ?: error("Could not decode replacement background at ${targetUs / 1_000} ms.")
+            previousTargetUs = targetUs
+            val oriented = orientAndScaleEven(decoded, rotationDegrees)
+            if (oriented !== decoded) decoded.recycle()
+            return try {
+                prepareBackgroundFrame(oriented, outputWidth, outputHeight)
+            } finally {
+                oriented.recycle()
+            }
+        }
+
+        fun close() {
+            decoder.close()
+            retriever.release()
+        }
+    }
     /**
      * Decodes the source sequentially with MediaCodec. MediaMetadataRetriever on
      * some Android 8.x vendor builds can return the same bitmap for every timestamp.
