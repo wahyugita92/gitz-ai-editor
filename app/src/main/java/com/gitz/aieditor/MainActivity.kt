@@ -432,7 +432,8 @@ private fun GitzHome() {
                         val start = item.optLong("startMs", 0L)
                         val end = item.optLong("endMs", 0L)
                         val blockId = item.optString("blockId")
-                        if (text.isNotBlank() && end > start) add(CaptionWord(text, start, end, blockId))
+                        val ownerClipId = item.optString("ownerClipId")
+                        if (text.isNotBlank() && end > start) add(CaptionWord(text, start, end, blockId, ownerClipId))
                     }
                 }
             }?.let { words ->
@@ -1518,7 +1519,7 @@ private fun GitzHome() {
             val state = org.json.JSONObject()
                 .put("captionWords", org.json.JSONArray().apply {
                     captionWords.forEach { word ->
-                        put(org.json.JSONObject().put("text", word.text).put("startMs", word.startMs).put("endMs", word.endMs).put("blockId", word.blockId))
+                        put(org.json.JSONObject().put("text", word.text).put("startMs", word.startMs).put("endMs", word.endMs).put("blockId", word.blockId).put("ownerClipId", word.ownerClipId))
                     }
                 })
                 .put("captionFont", captionStyle.font.name)
@@ -1902,7 +1903,8 @@ private fun GitzHome() {
                                                     val start = item.optLong("startMs", 0L)
                                                     val end = item.optLong("endMs", 0L)
                                                     val blockId = item.optString("blockId")
-                                                    if (text.isNotBlank() && end > start) add(CaptionWord(text, start, end, blockId))
+                                                    val ownerClipId = item.optString("ownerClipId")
+                                                    if (text.isNotBlank() && end > start) add(CaptionWord(text, start, end, blockId, ownerClipId))
                                                 }
                                             }
                                         }.orEmpty()
