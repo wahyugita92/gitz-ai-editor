@@ -31,8 +31,9 @@ internal object BackgroundYuvConverter {
         vPixelStride: Int,
         yPosition: Int,
         uPosition: Int,
-        vPosition: Int
-    ): IntArray?
+        vPosition: Int,
+        outputPixels: IntArray
+    ): Boolean
 
     private external fun nativeApplyMask(
         pixels: IntArray,
@@ -61,7 +62,7 @@ internal object BackgroundYuvConverter {
         }
     }
 
-    fun convert(image: Image): Bitmap? {
+    fun convert(image: Image, outputPixels: IntArray): Bitmap? {
         if (!available || image.planes.size < 3) return null
         val crop = image.cropRect
         val width = crop.width()
@@ -76,9 +77,11 @@ internal object BackgroundYuvConverter {
                 y.rowStride, y.pixelStride,
                 u.rowStride, u.pixelStride,
                 v.rowStride, v.pixelStride,
-                y.buffer.position(), u.buffer.position(), v.buffer.position()
-            ) ?: return null
-            Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
+                y.buffer.position(), u.buffer.position(), v.buffer.position(),
+                outputPixels
+            )
+            if (!converted) return null
+            Bitmap.createBitmap(outputPixels, width, height, Bitmap.Config.ARGB_8888)
         } catch (_: Throwable) {
             null
         }
