@@ -156,6 +156,9 @@ private const val TIMELINE_PLACEHOLDER_LANE_HEIGHT_DP = 30
 private const val MAX_EDIT_HISTORY_STEPS = 30
 private const val MAX_EDIT_HISTORY_BYTES = 8L * 1024L * 1024L
 
+private enum class TimelineDeleteType { FOOTAGE, OVERLAY, CAPTION }
+private data class TimelineDeleteTarget(val type: TimelineDeleteType, val id: String, val label: String)
+
 private data class EditHistorySnapshot(
     val footageTimeline: FootageTimeline,
     val transitionConfigs: Map<String, ClipTransitionConfig>,
@@ -405,6 +408,7 @@ private fun GitzHome() {
     var trimStartDraftMs by remember { mutableStateOf(0L) }
     var trimEndDraftMs by remember { mutableStateOf(1L) }
     var selectedFootageClipId by remember { mutableStateOf(footageTimeline.clips.firstOrNull()?.id) }
+    var activeDeleteTarget by remember { mutableStateOf(selectedFootageClipId?.let { TimelineDeleteTarget(TimelineDeleteType.FOOTAGE, it, "Main Video") }) }
     var previewPlayheadPositionMs by remember { mutableStateOf(0L) }
     var previewIsPlaying by remember { mutableStateOf(false) }
     var previewSeekRequestMs by remember { mutableStateOf(0L) }
@@ -518,7 +522,9 @@ private fun GitzHome() {
     var undoHistory by remember { mutableStateOf<List<EditHistorySnapshot>>(emptyList()) }
     var redoHistory by remember { mutableStateOf<List<EditHistorySnapshot>>(emptyList()) }
     var lastHistorySnapshot by remember { mutableStateOf<EditHistorySnapshot?>(null) }
-    var deleteSelectedRequestToken by remember { mutableStateOf(0) }
+    var pendingDeleteTarget by remember { mutableStateOf<TimelineDeleteTarget?>(null) }
+    var rememberDeleteChoice by remember { mutableStateOf(false) }
+    var dontShowDeleteConfirmation by remember { mutableStateOf(context.getSharedPreferences("gitz_editor_preferences", android.content.Context.MODE_PRIVATE).getBoolean("skip_delete_confirmation", false)) }
     val currentEditSnapshot = EditHistorySnapshot(
         footageTimeline = footageTimeline,
         transitionConfigs = transitionConfigs.toMap(),
@@ -754,6 +760,50 @@ private fun GitzHome() {
     fun persistOverlayTimeline(updated: OverlayTimeline) {
         overlayTimeline = updated
         savedPreferences.edit().putString("overlay_timeline_v1", OverlayTimelineCodec.encode(updated)).apply()
+    }
+
+    fun deleteTimelineTarget(target: TimelineDeleteTarget) {
+        when (target.type) {
+            TimelineDeleteType.FOOTAGE -> {
+                val previousClips = footageTimeline.clips
+                val targetIndex = previousClips.indexOfFirst { it.id == target.id }
+                if (targetIndex < 0) return
+                val updated = footageTimeline.remove(target.id)
+                captionWords = rebaseCaptionWordsForTimeline(captionWords, previousClips, updated.clips)
+                val oldBoundaries = previousClips.zipWithNext().map { pair -> pair.first.id + "|" + pair.second.id }.toSet()
+                val newBoundaries = updated.clips.zipWithNext().map { pair -> pair.first.id + "|" + pair.second.id }.toSet()
+                transitionConfigs = transitionConfigs.filterKeys { it in (oldBoundaries intersect newBoundaries) }
+                persistFootageTimeline(updated)
+                val nextClip = updated.clips.getOrNull(targetIndex) ?: updated.clips.lastOrNull()
+                selectedFootageClipId = nextClip?.id
+                videoUri = nextClip?.sourceUri?.let(Uri::parse)
+                savedPreferences.edit().putString("last_video_uri", videoUri?.toString()).apply()
+                previewClips = null
+                previewGeneration += 1L
+                val duration = updated.clips.sumOf { it.durationMs }.coerceAtLeast(1L)
+                previewPlayheadPositionMs = previewPlayheadPositionMs.coerceIn(0L, (duration - 1L).coerceAtLeast(0L))
+                previewSeekRequestMs = previewPlayheadPositionMs
+                previewSeekRequestToken += 1L
+            }
+            TimelineDeleteType.OVERLAY -> {
+                if (overlayTimeline.clips.none { it.id == target.id }) return
+                persistOverlayTimeline(overlayTimeline.remove(target.id))
+                if (selectedOverlayClipId == target.id) { selectedOverlayClipId = null; overlaySettingsOpen = false }
+            }
+            TimelineDeleteType.CAPTION -> {
+                if (captionWords.none { it.blockId == target.id }) return
+                captionWords = captionWords.filterNot { it.blockId == target.id }
+                if (editingCaptionBlockId == target.id) editingCaptionBlockId = null
+            }
+        }
+        activeDeleteTarget = null
+        pendingDeleteTarget = null
+    }
+
+    fun requestDeleteSelected() {
+        val target = activeDeleteTarget ?: return
+        if (dontShowDeleteConfirmation) deleteTimelineTarget(target)
+        else { rememberDeleteChoice = false; pendingDeleteTarget = target }
     }
 
     fun addOverlayMedia(uri: Uri, isVideo: Boolean) {
@@ -1209,7 +1259,7 @@ private fun GitzHome() {
                 }
             } else {
                 Box(Modifier.fillMaxWidth()) {
-                VideoPreview(playlist = footageTimeline.clips.ifEmpty { listOf(FootageClip("single", videoUri!!.toString(), 1L, label = "Footage")) }, previewSourceOverrides = backgroundPreviewUris, selectedClipId = selectedFootageClipId, words = captionWords, captionStyle = captionStyle, clips = if (footageTimeline.clips.size <= 1) previewClips else null,
+                VideoPreview(playlist = footageTimeline.clips.ifEmpty { listOf(FootageClip("single", videoUri!!.toString(), 1L, label = "Footage")) }, previewSourceOverrides = backgroundPreviewUris, selectedClipId = selectedFootageClipId, canDeleteSelected = activeDeleteTarget != null, words = captionWords, captionStyle = captionStyle, clips = if (footageTimeline.clips.size <= 1) previewClips else null,
                     previewGeneration = previewGeneration, outputFormat = format, overlayImageUri = overlayImageUri, overlayClips = overlayTimeline.clips,
                     onCanvasTransformLiveChange = { clipId, scale, offsetX, offsetY ->
                         liveCanvasTransforms = liveCanvasTransforms + ((format + "|" + clipId) to Triple(scale, offsetX, offsetY))
@@ -1236,7 +1286,8 @@ private fun GitzHome() {
                     onRedoClick = { redoEdit() },
                     canUndo = undoHistory.isNotEmpty(),
                     canRedo = redoHistory.isNotEmpty(),
-                    onDeleteSelectedClick = { deleteSelectedRequestToken += 1 },
+                    canDeleteSelected = activeDeleteTarget != null,
+                    onDeleteSelectedClick = { requestDeleteSelected() },
                     onSplitClick = { splitAtMs ->
                         val clipIndex = footageTimeline.clips.indexOfFirst { it.id == selectedFootageClipId }
                         val clip = footageTimeline.clips.getOrNull(clipIndex)
@@ -1332,6 +1383,7 @@ private fun GitzHome() {
                 onCaptionWordTap = { word ->
                     val block = buildCaptionBlocksById(captionWords).firstOrNull { it.id == word.blockId }
                     if (block != null) {
+                        activeDeleteTarget = TimelineDeleteTarget(TimelineDeleteType.CAPTION, block.id, "Caption")
                         editingCaptionBlockId = block.id
                         editingCaptionLineText = block.text
                         editingCaptionLineOriginalText = block.text
@@ -1339,7 +1391,11 @@ private fun GitzHome() {
                 },
                 overlayClips = overlayTimeline.clips,
                 selectedOverlayClipId = selectedOverlayClipId,
-                onOverlayClipSelect = { selectedOverlayClipId = it; overlaySettingsOpen = true },
+                onOverlayClipSelect = {
+                    selectedOverlayClipId = it
+                    activeDeleteTarget = overlayTimeline.clips.firstOrNull { clip -> clip.id == it }?.let { clip -> TimelineDeleteTarget(TimelineDeleteType.OVERLAY, clip.id, clip.label) }
+                    overlaySettingsOpen = true
+                },
                 onOverlayClipMove = { id, positionMs ->
                     overlayTimeline.clips.firstOrNull { it.id == id }?.let { clip ->
                         val safePosition = positionMs.coerceAtLeast(0L)
@@ -1374,6 +1430,7 @@ private fun GitzHome() {
                 enabled = !isExporting && !captionBusy,
                 onAdd = { addMediaDialogOpen = true },
                 onSelect = { clip ->
+                    activeDeleteTarget = TimelineDeleteTarget(TimelineDeleteType.FOOTAGE, clip.id, clip.label)
                     selectedFootageClipId = clip.id
                     val selected = Uri.parse(clip.sourceUri)
                     videoUri = selected
@@ -1433,6 +1490,7 @@ private fun GitzHome() {
                         previewClips = null
                         previewGeneration += 1L
                         selectedOverlayClipId = overlay.id
+                        activeDeleteTarget = TimelineDeleteTarget(TimelineDeleteType.OVERLAY, overlay.id, overlay.label)
                         overlaySettingsOpen = false
                         previewStatus = "Video moved to OVERLAY. Its captions were removed."
                     }
@@ -3087,6 +3145,7 @@ private fun VideoPreview(
     onRedoClick: () -> Unit,
     canUndo: Boolean,
     canRedo: Boolean,
+    canDeleteSelected: Boolean,
     onDeleteSelectedClick: () -> Unit,
     onSplitClick: (Long) -> Unit,
     isExporting: Boolean,
@@ -3821,7 +3880,7 @@ DisposableEffect(player) {
               }
               onSplitClick(positionMs)
           })
-          PreviewIconControl(Icons.Outlined.Delete, "Delete footage", selectedClipId != null && !isExporting, onDeleteSelectedClick)
+          PreviewIconControl(Icons.Outlined.Delete, "Delete", canDeleteSelected && !isExporting, onDeleteSelectedClick)
       }
       toolsContent()
     }
@@ -3855,6 +3914,7 @@ private fun PreviewIconControl(
 private fun TimelineEditor(
     clips: List<FootageClip>,
     selectedClipId: String?,
+    canDeleteSelected: Boolean,
     playheadPositionMs: Long,
     isPlaying: Boolean,
     onTrimModeChange: (Boolean) -> Unit,
