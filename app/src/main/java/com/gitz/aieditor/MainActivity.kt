@@ -822,6 +822,7 @@ private fun GitzHome() {
         )
         persistOverlayTimeline(overlayTimeline.add(clip))
         selectedOverlayClipId = clip.id
+        activeDeleteTarget = TimelineDeleteTarget(TimelineDeleteType.OVERLAY, clip.id, clip.label)
         previewStatus = if (isVideo) "Video added to the OVERLAY track." else "Image added to the OVERLAY track."
     }
 
@@ -874,6 +875,7 @@ private fun GitzHome() {
                     savedPreferences.edit().putString("last_video_uri", first.toString()).apply()
                 }
                 selectedFootageClipId = additions.last().id
+                activeDeleteTarget = TimelineDeleteTarget(TimelineDeleteType.FOOTAGE, additions.last().id, additions.last().label)
                 captionStatus = "Footage added to the Timeline."
             }
         }
@@ -964,6 +966,7 @@ private fun GitzHome() {
                 videoUri = firstUri
                 savedPreferences.edit().putString("last_video_uri", firstUri.toString()).apply()
                 selectedFootageClipId = importedClips.first().id
+                activeDeleteTarget = TimelineDeleteTarget(TimelineDeleteType.FOOTAGE, importedClips.first().id, importedClips.first().label)
                 val existingProject = projectStore.list().firstOrNull { it.id == activeProjectId }
                 if (existingProject != null) {
                     runCatching {
@@ -1317,6 +1320,7 @@ private fun GitzHome() {
                                 }
                                 persistFootageTimeline(FootageTimeline(updatedClips))
                                 selectedFootageClipId = secondClipId
+                                activeDeleteTarget = TimelineDeleteTarget(TimelineDeleteType.FOOTAGE, secondClipId, secondPart.label)
                                 previewPlayheadPositionMs = splitAtMs
                                 previewGeneration += 1L
                                 previewClips = null
@@ -1410,6 +1414,7 @@ private fun GitzHome() {
                         selectedOverlayClipId = null
                         overlaySettingsOpen = false
                     }
+                    if (activeDeleteTarget?.type == TimelineDeleteType.OVERLAY && activeDeleteTarget?.id == id) activeDeleteTarget = null
                 },
                 overlayImageUri = overlayImageUri,
                 onAddOverlayImage = { overlayImagePicker.launch(arrayOf("image/*")) },
@@ -1790,6 +1795,7 @@ private fun GitzHome() {
                     )
                     persistFootageTimeline(initialTimeline)
                     selectedFootageClipId = initialTimeline.clips.firstOrNull()?.id
+                    activeDeleteTarget = selectedFootageClipId?.let { id -> initialTimeline.clips.firstOrNull { it.id == id }?.let { TimelineDeleteTarget(TimelineDeleteType.FOOTAGE, id, it.label) } }
                     videoUri = initialTimeline.clips.firstOrNull()?.sourceUri?.let(Uri::parse)
                     savedPreferences.edit()
                         .putString("last_video_uri", videoUri?.toString())
@@ -3915,7 +3921,6 @@ private fun PreviewIconControl(
 private fun TimelineEditor(
     clips: List<FootageClip>,
     selectedClipId: String?,
-    canDeleteSelected: Boolean,
     playheadPositionMs: Long,
     isPlaying: Boolean,
     onTrimModeChange: (Boolean) -> Unit,
