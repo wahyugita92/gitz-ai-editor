@@ -1816,6 +1816,7 @@ private fun GitzHome() {
                     overlayImageUri = null
                     overlayTimeline = OverlayTimeline()
                     selectedOverlayClipId = null
+                    activeDeleteTarget = selectedFootageClipId?.let { id -> initialTimeline.clips.firstOrNull { it.id == id }?.let { TimelineDeleteTarget(TimelineDeleteType.FOOTAGE, id, it.label) } }
                     savedPreferences.edit().remove("visual_uri").remove("overlay_image_uri").remove("overlay_timeline_v1").apply()
                     previewStatus = "Project reset to its initial state after importing footage."
                     captionStatus = "All editing settings have been reset."
@@ -1871,6 +1872,8 @@ private fun GitzHome() {
                                         footageTimeline = FootageTimeline()
                                         videoUri = null
                                         selectedFootageClipId = null
+                                        selectedOverlayClipId = null
+                                        activeDeleteTarget = null
                                         captionWords = emptyList()
                                         manualCutRanges = emptyList()
                                         previewClips = null
@@ -1928,6 +1931,8 @@ private fun GitzHome() {
                             footageTimeline = FootageTimeline()
                             videoUri = null
                             selectedFootageClipId = null
+                            selectedOverlayClipId = null
+                            activeDeleteTarget = null
                             captionWords = emptyList()
                             captionStyle = CaptionStyleConfig()
                             manualCutRanges = emptyList()
@@ -2063,6 +2068,7 @@ private fun GitzHome() {
                                         overlayImageUri = state.optString("overlayImageUri").takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
                                         overlayTimeline = OverlayTimelineCodec.decode(state.optString("overlayTimeline"))
                                         selectedOverlayClipId = overlayTimeline.clips.firstOrNull()?.id
+                                        activeDeleteTarget = selectedFootageClipId?.let { id -> footageTimeline.clips.firstOrNull { it.id == id }?.let { TimelineDeleteTarget(TimelineDeleteType.FOOTAGE, id, it.label) } }
                                         savedPreferences.edit().putString("overlay_image_uri", overlayImageUri?.toString())
                                             .putString("overlay_timeline_v1", OverlayTimelineCodec.encode(overlayTimeline)).apply()
                                         savedPreferences.edit().putString("last_video_uri", uri.toString()).apply()
