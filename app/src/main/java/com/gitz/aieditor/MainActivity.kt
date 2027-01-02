@@ -1505,27 +1505,7 @@ private fun GitzHome() {
                     captionWords = rebaseCaptionWordsForTimeline(captionWords, previousClips, updated.clips)
                     persistFootageTimeline(updated)
                 },
-                deleteRequestToken = deleteSelectedRequestToken,
-                onDeleteRequestHandled = { deleteSelectedRequestToken = 0 },
-                onDelete = { clip ->
-                    val previousClips = footageTimeline.clips
-                    val updated = footageTimeline.remove(clip.id)
-                    captionWords = rebaseCaptionWordsForTimeline(captionWords, previousClips, updated.clips)
-                    val oldBoundaries = previousClips.zipWithNext().map { (left, right) -> "${left.id}|${right.id}" }.toSet()
-                    val newBoundaries = updated.clips.zipWithNext().map { (left, right) -> "${left.id}|${right.id}" }.toSet()
-                    val preservedBoundaries = oldBoundaries intersect newBoundaries
-                    transitionConfigs = transitionConfigs.filterKeys { it in preservedBoundaries }
-                    persistFootageTimeline(updated)
-                    if (selectedFootageClipId == clip.id) {
-                        val nextClip = updated.clips.firstOrNull()
-                        selectedFootageClipId = nextClip?.id
-                        val next = nextClip?.sourceUri?.let { Uri.parse(it) }
-                        videoUri = next
-                        savedPreferences.edit().putString("last_video_uri", next?.toString()).apply()
-                        previewClips = null
-                        previewGeneration += 1L
-                    }
-                }
+
             )
         }
 
@@ -1607,14 +1587,7 @@ private fun GitzHome() {
             },
             confirmButton = { TextButton(onClick = { overlaySettingsOpen = false }) { AppText("Done") } },
             dismissButton = {
-                Row {
-                    TextButton(onClick = {
-                        persistOverlayTimeline(overlayTimeline.remove(clip.id))
-                        if (selectedOverlayClipId == clip.id) selectedOverlayClipId = null
-                        overlaySettingsOpen = false
-                    }) { AppText("Delete clip", color = Color(0xFFF87171)) }
-                    TextButton(onClick = { overlaySettingsOpen = false }) { AppText("Close") }
-                }
+                TextButton(onClick = { overlaySettingsOpen = false }) { AppText("Close") }
             }
         )
     }
@@ -2776,6 +2749,34 @@ private fun GitzHome() {
             containerColor = Panel,
             titleContentColor = Color.White,
             textContentColor = Muted
+        )
+    }
+
+    val deletingTarget = pendingDeleteTarget
+    if (deletingTarget != null) {
+        AlertDialog(
+            onDismissRequest = { pendingDeleteTarget = null },
+            title = { AppText("Delete item?", color = Color.White) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppText("Are you sure you want to remove ${deletingTarget.label} from the timeline? The original media file on your device will not be deleted.", color = Color(0xFFD1D5DB))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = rememberDeleteChoice, onCheckedChange = { rememberDeleteChoice = it })
+                        AppText("Don't show this confirmation again", color = Color(0xFFE5E7EB), fontSize = 12.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (rememberDeleteChoice) {
+                        dontShowDeleteConfirmation = true
+                        context.getSharedPreferences("gitz_editor_preferences", android.content.Context.MODE_PRIVATE).edit().putBoolean("skip_delete_confirmation", true).apply()
+                    }
+                    deleteTimelineTarget(deletingTarget)
+                }) { AppText("Delete", color = Color(0xFFF87171)) }
+            },
+            dismissButton = { TextButton(onClick = { pendingDeleteTarget = null }) { AppText("Cancel", color = Color(0xFFE5E7EB)) } },
+            containerColor = Panel, titleContentColor = Color.White, textContentColor = Color(0xFFD1D5DB)
         )
     }
 
@@ -3941,9 +3942,6 @@ private fun TimelineEditor(
     onTrimRange: (FootageClip, Long, Long) -> Unit,
     onMoveToOverlay: (FootageClip, Long) -> Unit,
     onMove: (FootageClip, Int) -> Unit,
-    deleteRequestToken: Int,
-    onDeleteRequestHandled: () -> Unit,
-    onDelete: (FootageClip) -> Unit
 ) {
     val selectedIndex = clips.indexOfFirst { it.id == selectedClipId }
     val selectedClip = clips.getOrNull(selectedIndex)
@@ -3971,28 +3969,6 @@ private fun TimelineEditor(
     var trimModeRulerStartMs by remember { mutableStateOf<Long?>(null) }
     var trimModeRulerClipDurationMs by remember { mutableStateOf<Long?>(null) }
     var trimModeRulerTotalDurationMs by remember { mutableStateOf<Long?>(null) }
-    var pendingDeleteClip by remember { mutableStateOf<FootageClip?>(null) }
-    val appContext = LocalContext.current
-    var dontShowDeleteConfirmation by remember {
-        mutableStateOf(
-            appContext.getSharedPreferences("gitz_editor_preferences", android.content.Context.MODE_PRIVATE)
-                .getBoolean("skip_delete_confirmation", false)
-        )
-    }
-    var rememberDeleteChoice by remember { mutableStateOf(false) }
-    LaunchedEffect(deleteRequestToken) {
-        if (deleteRequestToken > 0) {
-            val clip = clips.getOrNull(selectedIndex)
-            if (clip != null) {
-                if (dontShowDeleteConfirmation) onDelete(clip)
-                else {
-                    rememberDeleteChoice = false
-                    pendingDeleteClip = clip
-                }
-            }
-            onDeleteRequestHandled()
-        }
-    }
     // The ruler always represents the edited timeline duration. Opening trim mode
     // must not stretch the playback clock to the full source duration.
     val displayedTimelineDuration = trimModeRulerTotalDurationMs ?: totalDuration
@@ -4998,44 +4974,6 @@ private fun TimelineEditor(
                 }
             }
         }
-    }
-    val deletingClip = pendingDeleteClip
-    if (deletingClip != null) {
-        AlertDialog(
-            onDismissRequest = { pendingDeleteClip = null },
-            title = { AppText("Delete footage?", color = Color.White) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AppText(
-                        "Are you sure you want to remove " + deletingClip.label + " from the timeline? The original file on your device will not be deleted.",
-                        color = Color(0xFFD1D5DB)
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = rememberDeleteChoice, onCheckedChange = { rememberDeleteChoice = it })
-                        AppText("Don't show this confirmation again", color = Color(0xFFE5E7EB), fontSize = 12.sp)
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (rememberDeleteChoice) {
-                        dontShowDeleteConfirmation = true
-                        appContext.getSharedPreferences("gitz_editor_preferences", android.content.Context.MODE_PRIVATE)
-                            .edit().putBoolean("skip_delete_confirmation", true).apply()
-                    }
-                    onDelete(deletingClip)
-                    pendingDeleteClip = null
-                }) { AppText("Delete", color = Color(0xFFF87171)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingDeleteClip = null }) {
-                    AppText("Cancel", color = Color(0xFFE5E7EB))
-                }
-            },
-            containerColor = Panel,
-            titleContentColor = Color.White,
-            textContentColor = Color(0xFFD1D5DB)
-        )
     }
 
 }
