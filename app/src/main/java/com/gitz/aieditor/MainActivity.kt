@@ -1262,7 +1262,7 @@ private fun GitzHome() {
                 }
             } else {
                 Box(Modifier.fillMaxWidth()) {
-                VideoPreview(playlist = footageTimeline.clips.ifEmpty { listOf(FootageClip("single", videoUri!!.toString(), 1L, label = "Footage")) }, previewSourceOverrides = backgroundPreviewUris, selectedClipId = selectedFootageClipId, canDeleteSelected = activeDeleteTarget != null, words = captionWords, captionStyle = captionStyle, clips = if (footageTimeline.clips.size <= 1) previewClips else null,
+                VideoPreview(playlist = footageTimeline.clips.ifEmpty { listOf(FootageClip("single", videoUri!!.toString(), 1L, label = "Footage")) }, previewSourceOverrides = backgroundPreviewUris, selectedClipId = selectedFootageClipId, words = captionWords, captionStyle = captionStyle, clips = if (footageTimeline.clips.size <= 1) previewClips else null,
                     previewGeneration = previewGeneration, outputFormat = format, overlayImageUri = overlayImageUri, overlayClips = overlayTimeline.clips,
                     onCanvasTransformLiveChange = { clipId, scale, offsetX, offsetY ->
                         liveCanvasTransforms = liveCanvasTransforms + ((format + "|" + clipId) to Triple(scale, offsetX, offsetY))
